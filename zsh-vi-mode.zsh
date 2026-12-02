@@ -781,6 +781,7 @@ function zvm_escape_non_printed_characters() {
 
 # Backward remove characters of an emacs region in the line
 function zvm_backward_kill_region() {
+  local MATCH MBEGIN MEND match mbegin mend
   local bpos=$CURSOR-1 epos=$CURSOR
 
   # Backward search the boundary of current region
@@ -1176,6 +1177,7 @@ function zvm_vi_down_case() {
 
 # Opposite case of the visual selection
 function zvm_vi_opp_case() {
+  local MATCH MBEGIN MEND match mbegin mend
   local ret=($(zvm_selection))
   local bpos=${ret[1]} epos=${ret[2]}
   local content=${BUFFER:$bpos:$((epos-bpos))}
@@ -1420,6 +1422,9 @@ function zvm_vi_change_eol() {
 
 # Default handler for unhandled key events
 function zvm_default_handler() {
+  local MATCH MBEGIN MEND match mbegin mend
+  # Filled in by zvm_navigation_handler
+  local retval=
   local keys=$(zvm_keys)
   local extra_keys=$1
 
@@ -1510,6 +1515,8 @@ function zvm_readkeys_handler() {
   local keys=${2:-$KEYS}
   local key=
   local widget=
+  # Filled in by zvm_readkeys (via zvm_find_bindkey_widget)
+  local -a retval=()
 
   # Get the keymap if keymap is empty
   if [[ -z $keymap ]]; then
@@ -1605,6 +1612,7 @@ function zvm_find_and_move_cursor() {
 
 # Handle the navigation action
 function zvm_navigation_handler() {
+  local MATCH MBEGIN MEND match mbegin mend
   # Return if no keys provided
   [[ -z $1 ]] && return 1
 
@@ -1694,6 +1702,7 @@ function zvm_navigation_handler() {
 
 # Handle a range of characters
 function zvm_range_handler() {
+  local MATCH MBEGIN MEND match mbegin mend
   local keys=$1
   local cursor=$CURSOR
   local key=
@@ -1899,6 +1908,7 @@ function zvm_range_handler() {
   fi
 
   # Handle navigation
+  local cmd=
   case $navkey in
     '') exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE;;
     *[ia]?)
@@ -2039,6 +2049,7 @@ function zvm_range_handler() {
 
 # Repeat executing command
 function zvm_repeat_command {
+  local MATCH MBEGIN MEND match mbegin mend
   local cmd=$1
   local count=${2:-1}
 
@@ -2107,6 +2118,7 @@ function zvm_vi_edit_command_line() {
 
 # Check if content is valid in URL
 function zvm_is_url() {
+  local MATCH MBEGIN MEND match mbegin mend
   local content="$1"
 
   # Check if it starts with a valid scheme
@@ -2119,6 +2131,7 @@ function zvm_is_url() {
 
 # Check if content is a valid path
 function zvm_is_path() {
+  local MATCH MBEGIN MEND match mbegin mend
   local content="$1"
 
   # Expand ~ if present
@@ -2648,6 +2661,7 @@ function zvm_repeat_replace_chars() {
 
 # Select a word under the cursor
 function zvm_select_in_word() {
+  local MATCH MBEGIN MEND match mbegin mend
   local cursor=${1:-$CURSOR}
   local buffer=${2:-$BUFFER}
   local bpos=$cursor epos=$cursor
@@ -2676,6 +2690,7 @@ function zvm_select_in_word() {
 
 # Switch keyword
 function zvm_switch_keyword() {
+  local MATCH MBEGIN MEND match mbegin mend
   local bpos= epos= cpos=$CURSOR
 
   # Cursor position cases:
@@ -2730,6 +2745,7 @@ function zvm_switch_keyword() {
   fi
 
   # Execute extra commands
+  local handler
   for handler in $zvm_switch_keyword_handlers; do
     if ! zvm_exist_command ${handler}; then
       continue
@@ -2762,6 +2778,7 @@ function zvm_switch_keyword() {
 
 # Switch number keyword
 function zvm_switch_number {
+  local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=${2:-true}
   local result= bpos= epos=
@@ -2796,9 +2813,10 @@ function zvm_switch_number {
     fi
 
     # Fix the number truncated after 15 digits issue
+    local h=
     if (( $#number > 17 )); then
       local d=$(($#number - 15))
-      local h=${number:0:$d}
+      h=${number:0:$d}
       number="0x${number:$d}"
     fi
 
@@ -2864,9 +2882,10 @@ function zvm_switch_number {
     bpos=$((mbegin-1)) epos=$mend
 
     # Fix the number truncated after 63 digits issue
+    local h=
     if (( $#number > 65 )); then
       local d=$(($#number - 63))
-      local h=${number:0:$d}
+      h=${number:0:$d}
       number="0b${number:$d}"
     fi
 
@@ -2940,6 +2959,7 @@ function zvm_switch_number {
 
 # Switch boolean keyword
 function zvm_switch_boolean() {
+  local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
   local result=
@@ -2978,6 +2998,7 @@ function zvm_switch_boolean() {
 
 # Switch weekday keyword
 function zvm_switch_weekday() {
+  local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
   local result=${(L)word}
@@ -3038,6 +3059,7 @@ function zvm_switch_weekday() {
 
 # Switch operator keyword
 function zvm_switch_operator() {
+  local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
   local result=
@@ -3074,6 +3096,7 @@ function zvm_switch_operator() {
 
 # Switch month keyword
 function zvm_switch_month() {
+  local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
   local result=${(L)word}
@@ -3501,6 +3524,7 @@ function zvm_select_vi_mode() {
     local list=("${ZVM_LAZY_KEYBINDINGS_LIST[@]}")
     unset ZVM_LAZY_KEYBINDINGS_LIST
 
+    local r
     for r in "${list[@]}"; do
       eval "zvm_bindkey ${r}"
     done
@@ -3579,6 +3603,7 @@ function zvm_set_cursor() {
 
 # Get the escape sequence of cursor style
 function zvm_cursor_style() {
+  local MATCH MBEGIN MEND match mbegin mend
   local style=${(L)1}
   local term=${2:-$ZVM_TERM}
 
@@ -3678,6 +3703,7 @@ function zvm_update_highlight() {
 
 # Updates repeat commands
 function zvm_update_repeat_commands() {
+  local MATCH MBEGIN MEND match mbegin mend
   # We don't need to update the repeat commands if current
   # mode is already the repeat mode.
   $ZVM_REPEAT_MODE && return
