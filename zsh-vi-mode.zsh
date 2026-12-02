@@ -81,6 +81,11 @@
 #   ZVM_VI_HIGHLIGHT_BACKGROUND=#ff0000         # Hex value
 #   ZVM_VI_HIGHLIGHT_EXTRASTYLE=bold,underline  # bold and underline
 #
+# The visual selection style is also used as the `region` style of
+# zle_highlight (unless you set one yourself), so that highlighting
+# plugins such as zsh-syntax-highlighting draw the selection in the
+# same style.
+#
 # ZVM_VI_SURROUND_BINDKEY
 # the key binding mode for surround operating (default is 'classic')
 #
@@ -272,6 +277,18 @@ ZVM_KEYS=''
 
 # The region highlight information
 ZVM_REGION_HIGHLIGHT=()
+
+# Tag for our region_highlight entries, so that we only ever remove
+# our own entries and never those of highlighting plugins that happen
+# to cover the same range. The memo field needs zsh 5.9 or newer.
+ZVM_REGION_HIGHLIGHT_MEMO=
+if autoload -Uz is-at-least && is-at-least 5.9; then
+  ZVM_REGION_HIGHLIGHT_MEMO='memo=zsh-vi-mode'
+fi
+
+# The zle_highlight `region` entry managed by zsh-vi-mode (empty
+# when the user configured the region style themselves)
+ZVM_ZLE_HIGHLIGHT_REGION=
 
 # Default zvm readkey engines
 ZVM_READKEY_ENGINE_NEX='nex'
@@ -3145,6 +3162,44 @@ function zvm_switch_month() {
   echo $result 0 $#word
 }
 
+# Build a highlight specification (e.g. "fg=#eeeeee,bg=#cc0000,bold")
+# in REPLY from the given (or the configured) foreground, background
+# and extra style. The extra style `default` means no extra style; it is not a
+# valid zsh highlight attribute, and as such it would make zsh drop
+# the rest of a region_highlight entry (including our memo).
+function zvm_highlight_style() {
+  local fg=${1:-$ZVM_VI_HIGHLIGHT_FOREGROUND}
+  local bg=${2:-$ZVM_VI_HIGHLIGHT_BACKGROUND}
+  local es=${3:-$ZVM_VI_HIGHLIGHT_EXTRASTYLE}
+  REPLY="fg=$fg,bg=$bg"
+  if [[ -n $es && $es != default ]]; then
+    REPLY+=",$es"
+  fi
+}
+
+# Keep the `region` style of zle_highlight in sync with the visual
+# selection style, so that zle and highlighting plugins which re-apply
+# zle_highlight themselves (e.g. zsh-syntax-highlighting and
+# fast-syntax-highlighting) draw the selection in our colours, no
+# matter in which order their highlighting runs. A region style that
+# the user configured is left untouched.
+function zvm_sync_zle_highlight_region() {
+  local REPLY=
+  zvm_highlight_style
+  local entry="region:$REPLY"
+  local current=${zle_highlight[(r)region:*]}
+
+  # The region style is configured by the user
+  if [[ -n $current && $current != $ZVM_ZLE_HIGHLIGHT_REGION ]]; then
+    return
+  fi
+
+  if [[ $current != $entry ]]; then
+    zle_highlight=("${(@)zle_highlight:#region:*}" "$entry")
+    ZVM_ZLE_HIGHLIGHT_REGION=$entry
+  fi
+}
+
 # Highlight content
 function zvm_highlight() {
   local opt=${1:-mode}
@@ -3158,21 +3213,20 @@ function zvm_highlight() {
         $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
           local ret=($(zvm_calc_selection))
           local bpos=$((ret[1])) epos=$((ret[2]))
-          local bg=$ZVM_VI_HIGHLIGHT_BACKGROUND
-          local fg=$ZVM_VI_HIGHLIGHT_FOREGROUND
-          local es=$ZVM_VI_HIGHLIGHT_EXTRASTYLE
-          region=("$bpos $epos fg=$fg,bg=$bg,$es")
+          local REPLY=
+          zvm_highlight_style
+          region=("$bpos $epos $REPLY${ZVM_REGION_HIGHLIGHT_MEMO:+ $ZVM_REGION_HIGHLIGHT_MEMO}")
+          zvm_sync_zle_highlight_region
           ;;
       esac
       redraw=true
       ;;
     custom)
       local bpos=$2 epos=$3
-      local bg=${4:-$ZVM_VI_HIGHLIGHT_BACKGROUND}
-      local fg=${5:-$ZVM_VI_HIGHLIGHT_FOREGROUND}
-      local es=${6:-$ZVM_VI_HIGHLIGHT_EXTRASTYLE}
+      local REPLY=
+      zvm_highlight_style "$5" "$4" "$6"
       region=("${ZVM_REGION_HIGHLIGHT[@]}")
-      region+=("$bpos $epos fg=$fg,bg=$bg,$es")
+      region+=("$bpos $epos $REPLY${ZVM_REGION_HIGHLIGHT_MEMO:+ $ZVM_REGION_HIGHLIGHT_MEMO}")
       redraw=true
       ;;
     clear)
@@ -3188,24 +3242,38 @@ function zvm_highlight() {
     # Remove old region highlight
     local rawhighlight=()
     local i= j=
-    for ((i=1; i<=${#region_highlight[@]}; i++)); do
-      local raw=true
-      local spl=(${(@s/ /)region_highlight[i]})
-      local pat="${spl[1]} ${spl[2]}"
-      for ((j=1; j<=${#ZVM_REGION_HIGHLIGHT[@]}; j++)); do
-        if [[ "$pat" == "${ZVM_REGION_HIGHLIGHT[j]:0:$#pat}" ]]; then
-          raw=false
-          break
+    if [[ -n $ZVM_REGION_HIGHLIGHT_MEMO ]]; then
+      # Remove exactly our own (tagged) entries
+      rawhighlight=("${(@)region_highlight:#*${ZVM_REGION_HIGHLIGHT_MEMO}}")
+    else
+      # Without memo support, match our entries by their range
+      for ((i=1; i<=${#region_highlight[@]}; i++)); do
+        local raw=true
+        local spl=(${(@s/ /)region_highlight[i]})
+        local pat="${spl[1]} ${spl[2]}"
+        for ((j=1; j<=${#ZVM_REGION_HIGHLIGHT[@]}; j++)); do
+          if [[ "$pat" == "${ZVM_REGION_HIGHLIGHT[j]:0:$#pat}" ]]; then
+            raw=false
+            break
+          fi
+        done
+        if $raw; then
+          rawhighlight+=("${region_highlight[i]}")
         fi
       done
-      if $raw; then
-        rawhighlight+=("${region_highlight[i]}")
-      fi
-    done
+    fi
 
     # Assign new region highlight
     ZVM_REGION_HIGHLIGHT=("${region[@]}")
     region_highlight=("${rawhighlight[@]}" "${ZVM_REGION_HIGHLIGHT[@]}")
+
+    # If zsh dropped our memo (e.g. an invalid extra style was given),
+    # fall back to matching our entries by their range from now on
+    if [[ -n $ZVM_REGION_HIGHLIGHT_MEMO ]] &&
+      (( ${#ZVM_REGION_HIGHLIGHT[@]} > 0 )) &&
+      [[ ${region_highlight[-1]} != *${ZVM_REGION_HIGHLIGHT_MEMO} ]]; then
+      ZVM_REGION_HIGHLIGHT_MEMO=
+    fi
   fi
 
   # Check if we need to refresh the region highlight
@@ -3844,6 +3912,9 @@ function zvm_init() {
 
   # Open URL under cursor
   zvm_define_widget zvm_open_under_cursor
+
+  # Draw the visual selection region in our highlight style
+  zvm_sync_zle_highlight_region
 
   # Override standard widgets
   zvm_define_widget zle-line-pre-redraw zvm_zle-line-pre-redraw

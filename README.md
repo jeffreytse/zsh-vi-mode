@@ -968,6 +968,14 @@ ZVM_VI_HIGHLIGHT_BACKGROUND=#ff0000           # Hex value
 ZVM_VI_HIGHLIGHT_EXTRASTYLE=bold,underline    # bold and underline
 ```
 
+The visual selection style is also applied as the `region` style of
+`zle_highlight`, so highlighting plugins that redraw the selection
+themselves (e.g. [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting)
+and [fast-syntax-highlighting](https://github.com/zdharma-continuum/fast-syntax-highlighting))
+show it in the same style, regardless of the order the plugins are
+loaded in. If you set a `region` style in `zle_highlight` yourself, it
+is left untouched and used for the selection instead.
+
 Command Line Initial Mode
 --------
 
