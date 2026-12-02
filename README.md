@@ -690,9 +690,9 @@ ZVM_VI_INSERT_ESCAPE_BINDKEY=jk
 Readkey Engine
 --------
 
-This plugin has supported to choose the readkey engine for reading and
-processing the key events. It easy to do by the `ZVM_READKEY_ENGINE`option,
-currently the below engines are supported:
+This plugin lets you choose the readkey engine used to read and process
+key events. Set it with the `ZVM_READKEY_ENGINE` option. The following
+engines are supported:
 
 - `ZVM_READKEY_ENGINE_NEX`: It is a better readkey engine to replace ZLE (Beta).
 - `ZVM_READKEY_ENGINE_ZLE`: It is Zsh's default readkey engine (ZLE).
