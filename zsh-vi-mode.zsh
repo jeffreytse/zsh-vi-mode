@@ -3615,7 +3615,10 @@ function zvm_cursor_style() {
       $ZVM_MODE_VISUAL_LINE) old_style=$ZVM_VISUAL_LINE_MODE_CURSOR;;
     esac
 
-    if [[ $old_style =~ '\e\][0-9]+;.+\a' ]]; then
+    # Match the literal `\e]<n>;...\a` (OSC) text of a cursor color.
+    # `\e` and `\a` are not valid in a POSIX regex, and some regex
+    # libraries (e.g. FreeBSD, Cygwin) refuse to compile them.
+    if [[ $old_style =~ '\\e\][0-9]+;.+\\a' ]]; then
       style=$style'\e\e]112\a'
     fi
   fi
