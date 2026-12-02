@@ -3458,8 +3458,14 @@ function zvm_select_vi_mode() {
   # update the cursor, prompt and so on.
   zvm_exec_commands 'after_select_vi_mode'
 
-  # Stop and trigger reset-prompt
-  $reset_prompt && zvm_postpone_reset_prompt false true
+  # Stop postponing reset-prompt, and trigger it if asked. Always stop
+  # it, otherwise every later reset-prompt in this line (e.g. from fzf
+  # or completion widgets) would be swallowed, leaving a blank prompt.
+  if $reset_prompt; then
+    zvm_postpone_reset_prompt false true
+  else
+    ZVM_POSTPONE_RESET_PROMPT=-1
+  fi
 
   # Start the lazy keybindings when the first time entering the
   # normal mode, when the mode is the same as last mode, we get
@@ -3495,6 +3501,11 @@ function zvm_postpone_reset_prompt() {
   else
     if (($ZVM_POSTPONE_RESET_PROMPT > 0)); then
       ZVM_POSTPONE_RESET_PROMPT=-1
+      # A zle-keymap-select hook run by the mode switch may have shown
+      # a message (zle -M). Resetting the prompt in the same widget
+      # right after that makes zsh redraw one line too high, eating
+      # the line above the prompt, unless the display is flushed first.
+      (( ${+widgets[zle-keymap-select]} )) && zle -R
       zle reset-prompt
     else
       ZVM_POSTPONE_RESET_PROMPT=-1
