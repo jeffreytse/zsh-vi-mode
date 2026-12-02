@@ -5,9 +5,13 @@ cs"'	3	x "foo" y	2	n	x 'foo' y
 cs'"	3	x 'foo' y	2	n	x "foo" y
 cs"`	3	x "foo" y	2	n	x `foo` y
 cs)]	3	f(ab) x	1	n	f[ab] x
+cs([	3	f(ab) x	1	n	f[ ab ] x
+cs)(	3	f(ab) x	1	n	f( ab ) x
 cs])	3	x[ab] y	1	n	x(ab) y
+cs"(	3	x "foo" y	2	n	x ( foo ) y
 cs")	3	x "foo" y	2	n	x (foo) y
 cs"]	3	x "foo" y	2	n	x [foo] y
+cs"{	3	x "foo" y	2	n	x { foo } y
 cs"}	3	x "foo" y	2	n	x {foo} y
 cs">	3	x "foo" y	2	n	x <foo> y
 cs"'	1	x "foo" y	2	n	x 'foo' y
@@ -31,4 +35,41 @@ ys$"	4	foo bar	4	n	foo "bar"
 ysw"	0	foo bar	0	n	"foo" bar
 viwS"	4	foo bar	4	n	foo "bar"
 viwS)	4	foo bar	4	n	foo (bar)
+viwS(	4	foo bar	4	n	foo ( bar )
 vllS'	0	abcdef	0	n	'abc'def
+cs"'	6	x "foo" y	2	n	x 'foo' y
+cs"'	4	x "a\\"b" y	2	n	x 'a\\"b' y
+cs"'	8	"a" x "b"	6	n	"a" x 'b'
+ds(	5	f((a) b)	1	n	f(a) b
+ds(	2	f( ab ) x	1	n	fab x
+ds)	2	f( ab ) x	1	n	f ab  x
+dsb	3	f(ab) x	1	n	fab x
+csb]	3	f(ab) x	1	n	f[ab] x
+csr}	3	x[ab] y	1	n	x{ab} y
+csa)	3	x<ab> y	1	n	x(ab) y
+cs]{	4	x[ ab ] y	1	n	x{  ab  } y
+cs*"	3	x *ab* y	2	n	x "ab" y
+ds|	3	a|bc|d	1	n	abcd
+ds"	0	echo foo	0	n	echo foo
+cs({	4	f(a\nb) x	1	n	f{ a\nb } x
+dst	7	<b>bold</b>	0	n	bold
+dst	12	<a href="x">link</a>	0	n	link
+cst<em>	4	<b>bold</b>	0	n	<em>bold</em>
+csttem<CR>	13	<a href="x">link</a>	0	n	<em href="x">link</em>
+dst	10	<p><b>x</b> y</p>	3	n	<p>x y</p>
+yss)	2	foo bar	0	n	(foo bar)
+yss"	4	  foo bar  	2	n	  "foo bar"  
+ysiwb	4	foo bar	4	n	foo (bar)
+ysiwB	4	foo bar	4	n	foo {bar}
+ysiw*	4	foo bar	4	n	foo *bar*
+ysiwtem<CR>	4	foo bar	4	n	foo <em>bar</em>
+ysiwtem>	4	foo bar	4	n	foo <em>bar</em>
+ysiwfprint<CR>	4	foo bar	4	n	foo print(bar)
+ys2w"	0	a b c	0	n	"a b" c
+yst<Space>"	0	foo bar	0	n	"foo" bar
+ysiw"	1	a(b)c	1	n	a"("b)c
+ysj"	0	abc\ndef	0	n	"\nabc\ndef\n"
+yse(	0	foo bar	0	n	( foo ) bar
+vlS]	1	abcd	1	n	a[bc]d
+VS"	0	foo\nbar	0	n	"\n\tfoo\n"\nbar
+veStb<CR>	0	foo bar	0	n	<b>foo</b> bar

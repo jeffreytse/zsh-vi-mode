@@ -330,6 +330,17 @@ ZVM_RANGE_HANDLER_RET_CONTINUE=1
 ZVM_RANGE_HANDLER_RET_PUSHBACK=2
 ZVM_RANGE_HANDLER_RET_CANCEL=3
 
+# Own widgets of keys that also start longer bindings (NEX engine), by
+# "<keymap>:<key>"
+typeset -gA ZVM_NEX_KEY_WIDGETS
+
+# The count of the insert command (e.g. 3 of 3ia), and of the last one
+ZVM_INSERT_COUNT=1
+ZVM_REPEAT_INSERT_COUNT=1
+
+# Set while the range handler only selects a range (e.g. for ys)
+ZVM_RANGE_SELECT_ONLY=false
+
 # URL regex pattern
 ZVM_URL_SCHEME='^(http(s)?:\/\/.)?(ftp(s)?:\/\/.)?(file:\/\/.)?(www\.)?'
 ZVM_URL_HOST='[-a-zA-Z0-9@:%._\+~#=]{0,255}\.[a-z]{2,6}'
@@ -729,7 +740,26 @@ function zvm_bindkey() {
         bindkey -M isearch "${key}" self-insert
       fi
     fi
-    bindkey -M $keymap "${key}" zvm_readkeys_handler
+    # The first key of a longer binding (e.g. s of sd) goes to the readkey
+    # handler, so keep its own widget (e.g. s alone) for the handler to
+    # call when no longer binding is typed
+    local current=${${(z)$(bindkey -M $keymap "${key}")}[-1]}
+    if [[ $keys == "$key" && $widget == zvm_readkeys_handler ]]; then
+      unset "ZVM_NEX_KEY_WIDGETS[$keymap:$key]"
+    elif [[ $keys == "$key" ]]; then
+      ZVM_NEX_KEY_WIDGETS[$keymap:$key]=$widget
+      if [[ $current == zvm_readkeys_handler ]] &&
+        [[ -n $(bindkey -M $keymap -p "${key}" 2>/dev/null | sed -n 2p) ]]; then
+        return
+      fi
+    else
+      # Only widgets defined with zle -N (not zle's builtin defaults, which
+      # zvm handles itself)
+      if [[ $current != zvm_readkeys_handler && ${widgets[$current]} == user:* ]]; then
+        : ${ZVM_NEX_KEY_WIDGETS[$keymap:$key]:=$current}
+      fi
+      bindkey -M $keymap "${key}" zvm_readkeys_handler
+    fi
   fi
 
   # Wrap params to a new widget
@@ -849,6 +879,7 @@ function zvm_exchange_point_and_mark() {
 # Open line below
 function zvm_open_line_below() {
   local i=$CURSOR
+  ZVM_INSERT_COUNT=${NUMERIC:-1}
 
   # If there is a completion suffix, we should break at the
   # position of suffix begin, otherwise, it should break when
@@ -872,6 +903,7 @@ function zvm_open_line_below() {
 # Open line above
 function zvm_open_line_above() {
   local i=$CURSOR
+  ZVM_INSERT_COUNT=${NUMERIC:-1}
 
   # Break when backward finding out the first newline character.
   for ((; i>0; i--)); do
@@ -1002,8 +1034,19 @@ function zvm_vi_replace_chars() {
   esac
 
   if [[ $ZVM_MODE == $ZVM_MODE_NORMAL ]]; then
-    cmds+=($key)
-    BUFFER[$CURSOR+1]=$key
+    # A count replaces that many characters, and does nothing when the
+    # line doesn't have them
+    local count=${NUMERIC:-1} i=
+    for ((i=0; i<count; i++)); do
+      case ${BUFFER:$((CURSOR+i)):1} in
+        ''|$'\n') return;;
+      esac
+    done
+    for ((i=0; i<count; i++)); do
+      cmds+=($key)
+      BUFFER[$CURSOR+1+i]=$key
+    done
+    CURSOR=$((CURSOR+count-1))
   else
     local ret=($(zvm_calc_selection))
     local bpos=${ret[1]} epos=${ret[2]}
@@ -1018,20 +1061,67 @@ function zvm_vi_replace_chars() {
       BUFFER[$bpos]=$key
     done
     zvm_exit_visual_mode
+    CURSOR=${ret[1]}
   fi
 
   # Reset the repeat commands
   zvm_reset_repeat_commands $ZVM_MODE r $cmds
 }
 
+# Move the cursor to the first non-blank character of line number n
+# (1-based, clamped to the buffer), like Vim does for gg, G and _
+function zvm_goto_line() {
+  local n=$1 pos=0 line=1 nl=$'\n' next=
+  while (( line < n )); do
+    next=${BUFFER[(ib:pos+1:)$nl]}
+    (( next > $#BUFFER )) && break
+    pos=$next
+    ((line++))
+  done
+  while [[ ${BUFFER:$pos:1} == [[:blank:]] ]]; do ((pos++)); done
+  CURSOR=$pos
+}
+
+# Get the line number (1-based) of a position and the number of lines
+function zvm_line_number() {
+  local pos=${1:-$CURSOR}
+  local head=${BUFFER:0:$pos}
+  local all=${BUFFER//[^$'\n']/}
+  head=${head//[^$'\n']/}
+  echo $(( $#head + 1 )) $(( $#all + 1 ))
+}
+
+# gg: go to the first line (or line N), at its first non-blank character
+function zvm_vi_goto_first_line() {
+  zvm_goto_line ${NUMERIC:-1}
+}
+
+# G: go to the last line (or line N), at its first non-blank character
+function zvm_vi_goto_last_line() {
+  local ret=($(zvm_line_number))
+  zvm_goto_line ${NUMERIC:-${ret[2]}}
+}
+
+# _: go to the first non-blank character of the line N-1 lines down
+function zvm_vi_first_non_blank_line() {
+  local ret=($(zvm_line_number))
+  zvm_goto_line $(( ret[1] + ${NUMERIC:-1} - 1 ))
+}
+
 # Substitute characters of selection
 function zvm_vi_substitute() {
   # Substitute one character in normal mode
   if [[ $ZVM_MODE == $ZVM_MODE_NORMAL ]]; then
-    CUTBUFFER=${BUFFER:$CURSOR:1}
+    # A count substitutes that many characters (up to the end of line)
+    local count=${NUMERIC:-1} n=0
+    while (( n < count )) && [[ -n ${BUFFER:$((CURSOR+n)):1} &&
+      ${BUFFER:$((CURSOR+n)):1} != $'\n' ]]; do
+      ((n++))
+    done
+    CUTBUFFER=${BUFFER:$CURSOR:$n}
     zvm_clipboard_copy_buffer
-    BUFFER="${BUFFER:0:$CURSOR}${BUFFER:$((CURSOR+1))}"
-    zvm_reset_repeat_commands $ZVM_MODE c 0 1
+    BUFFER="${BUFFER:0:$CURSOR}${BUFFER:$((CURSOR+n))}"
+    zvm_reset_repeat_commands $ZVM_MODE c 0 $n
     zvm_select_vi_mode $ZVM_MODE_INSERT
   else
     zvm_vi_change
@@ -1044,12 +1134,33 @@ function zvm_vi_builtin_with_copy() {
   zle $1
   local ret=$?
   zvm_clipboard_copy_buffer
+  zvm_record_widget_repeat $WIDGET
   return $ret
 }
 
 function zvm_vi_delete_char() { zvm_vi_builtin_with_copy vi-delete-char }
 function zvm_vi_backward_delete_char() { zvm_vi_builtin_with_copy vi-backward-delete-char }
 function zvm_vi_kill_eol() { zvm_vi_builtin_with_copy vi-kill-eol }
+
+# Record a widget (with the count) for repeating it with .
+function zvm_record_widget_repeat() {
+  $ZVM_REPEAT_MODE && return
+  ZVM_REPEAT_COMMANDS=($ZVM_MODE_NORMAL : $1 ${NUMERIC:-})
+}
+
+# Run zle's case operators and leave repeating them to zle (they read
+# their motion themselves, e.g. gUiw)
+function zvm_vi_builtin_change() {
+  zle $1
+  local ret=$?
+  $ZVM_REPEAT_MODE || ZVM_REPEAT_COMMANDS=($ZVM_MODE_NORMAL zle)
+  return $ret
+}
+
+function zvm_vi_swap_case() { zvm_vi_builtin_change vi-swap-case }
+function zvm_vi_oper_up_case() { zvm_vi_builtin_change vi-up-case }
+function zvm_vi_oper_down_case() { zvm_vi_builtin_change vi-down-case }
+function zvm_vi_oper_swap_case() { zvm_vi_builtin_change vi-oper-swap-case }
 
 # Yank the whole line (Y is yy in Vim): linewise like yy, so that p puts
 # it on its own line, and copied to the system clipboard
@@ -1140,7 +1251,7 @@ function zvm_calc_selection() {
       rpos=$bpos
     else
       # Get the head position of above line
-      for ((hpos=$((bpos-2)); $hpos>0; hpos--)); do
+      for ((hpos=$((bpos-2)); $hpos>=0; hpos--)); do
         if [[ "${BUFFER:$hpos:1}" == $'\n' ]]; then
           break
         fi
@@ -1152,15 +1263,10 @@ function zvm_calc_selection() {
       rpos=$hpos
     fi
 
-    # Calculate the cursor position, the indent must be
-    # less than the line characters.
+    # The cursor goes to the first non-blank character of that line, like
+    # Vim (with 'startofline')
     for ((cpos=$hpos; $cpos<$#BUFFER; cpos++)); do
-      if [[ "${BUFFER:$cpos:1}" == $'\n' ]]; then
-        break
-      fi
-      if (( $hpos + $indent <= $cpos )); then
-        break
-      fi
+      [[ "${BUFFER:$cpos:1}" == [[:blank:]] ]] || break
     done
 
     cpos=$((rpos+cpos-hpos))
@@ -1182,39 +1288,46 @@ function zvm_yank() {
 }
 
 # Up case of the visual selection
-function zvm_vi_up_case() {
-  local ret=($(zvm_selection))
-  local bpos=${ret[1]} epos=${ret[2]}
-  local content=${BUFFER:$bpos:$((epos-bpos))}
-  BUFFER="${BUFFER:0:$bpos}${(U)content}${BUFFER:$epos}"
-  zvm_exit_visual_mode
-}
-
-# Down case of the visual selection
-function zvm_vi_down_case() {
-  local ret=($(zvm_selection))
-  local bpos=${ret[1]} epos=${ret[2]}
-  local content=${BUFFER:$bpos:$((epos-bpos))}
-  BUFFER="${BUFFER:0:$bpos}${(L)content}${BUFFER:$epos}"
-  zvm_exit_visual_mode
-}
-
-# Opposite case of the visual selection
-function zvm_vi_opp_case() {
+# Change the case of the visual selection (whole lines in visual-line
+# mode), the cursor moves to the beginning of the selection like Vim
+function zvm_vi_change_case() {
   local MATCH MBEGIN MEND match mbegin mend
-  local ret=($(zvm_selection))
+  local how=$1
+  local ret=($(zvm_calc_selection))
   local bpos=${ret[1]} epos=${ret[2]}
   local content=${BUFFER:$bpos:$((epos-bpos))}
   local i=
-  for ((i=1; i<=$#content; i++)); do
-    if [[ ${content[i]} =~ [A-Z] ]]; then
-      content[i]=${(L)content[i]}
-    elif [[ ${content[i]} =~ [a-z] ]]; then
-      content[i]=${(U)content[i]}
-    fi
-  done
+  case $how in
+    upper) content=${(U)content};;
+    lower) content=${(L)content};;
+    *)
+      for ((i=1; i<=$#content; i++)); do
+        if [[ ${content[i]} =~ [A-Z] ]]; then
+          content[i]=${(L)content[i]}
+        elif [[ ${content[i]} =~ [a-z] ]]; then
+          content[i]=${(U)content[i]}
+        fi
+      done
+      ;;
+  esac
   BUFFER="${BUFFER:0:$bpos}${content}${BUFFER:$epos}"
   zvm_exit_visual_mode
+  CURSOR=$bpos
+}
+
+# Upcase the visual selection
+function zvm_vi_up_case() {
+  zvm_vi_change_case upper
+}
+
+# Downcase the visual selection
+function zvm_vi_down_case() {
+  zvm_vi_change_case lower
+}
+
+# Toggle the case of the visual selection
+function zvm_vi_opp_case() {
+  zvm_vi_change_case toggle
 }
 
 # Yank characters of the visual selection
@@ -1286,6 +1399,8 @@ function zvm_vi_put_after() {
   # Refresh display and highlight the put text
   zvm_highlight clear
   zvm_highlight_put $(($#head+$offset)) $(($#head+$#repeated+$offset))
+
+  zvm_record_widget_repeat zvm_vi_put_after
 }
 
 # Put cutbuffer before the cursor
@@ -1293,6 +1408,9 @@ function zvm_vi_put_before() {
   local count=${NUMERIC:-1}
   local head= foot=
   local content=${CUTBUFFER}
+
+  # Nothing to put
+  [[ -z $content ]] && return
 
   if [[ ${content: -1} == $'\n' ]]; then
     local pos=$CURSOR
@@ -1339,6 +1457,8 @@ function zvm_vi_put_before() {
   # Refresh display and highlight the put text
   zvm_highlight clear
   zvm_highlight_put $#head $(($#head+$#repeated))
+
+  zvm_record_widget_repeat zvm_vi_put_before
 }
 
 # Replace a selection
@@ -1563,9 +1683,12 @@ function zvm_readkeys_handler() {
 
   ZVM_KEYS="${keys}"
 
-  # If the widget is current handler, we should call the default handler
+  # If the widget is current handler, use the own widget of the keys when
+  # they also start longer bindings (e.g. s of sd), otherwise we should
+  # call the default handler
   if [[ "${widget}" == "${funcstack[1]}" ]]; then
-    widget=
+    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$(zvm_escape_non_printed_characters "$keys")]}
+    [[ $widget == zvm_default_handler ]] && widget=
   fi
 
   # If the widget isn't matched, we should call the default handler
@@ -1590,6 +1713,11 @@ function zvm_readkeys_handler() {
     fi
   else
     zle $widget
+    # A key that didn't extend the matched keys (e.g. X after s, which
+    # also starts sd, sr...) is handled after the widget
+    if [[ -n "$key" ]]; then
+      zle -U -- "$key"
+    fi
   fi
 
   ZVM_KEYS=
@@ -1676,14 +1804,28 @@ function zvm_navigation_handler() {
 
     cmd=(zvm_find_and_move_cursor $key $count $forward $skip)
     count=1
-  # Handle G command
+  # Handle G command (line N, or the last line)
   elif [[ $keys =~ '^([1-9][0-9]*)?G$' ]]; then
-    count=${match[1]:-1}
-    cmd=(CURSOR=$#BUFFER)
-  # Handle gg command
+    local lines=($(zvm_line_number))
+    cmd=(zvm_goto_line ${match[1]:-${lines[2]}})
+    count=1
+  # Handle gg command (line N, or the first line)
   elif [[ $keys =~ '^([1-9][0-9]*)?gg$' ]]; then
+    cmd=(zvm_goto_line ${match[1]:-1})
+    count=1
+  # Handle _ command (the first non-blank character N-1 lines down)
+  elif [[ $keys =~ '^([1-9][0-9]*)?_$' ]]; then
+    local lines=($(zvm_line_number))
+    cmd=(zvm_goto_line $((lines[1] + ${match[1]:-1} - 1)))
+    count=1
+  # Handle ge and gE commands
+  elif [[ $keys =~ '^([1-9][0-9]*)?g([eE])$' ]]; then
     count=${match[1]:-1}
-    cmd=(CURSOR=0)
+    if [[ ${match[2]} == e ]]; then
+      cmd=(zle vi-backward-word-end)
+    else
+      cmd=(zle vi-backward-blank-word-end)
+    fi
   else
     count=${keys:0:-1}
     case ${keys: -1} in
@@ -1701,6 +1843,7 @@ function zvm_navigation_handler() {
       'E') cmd=(zle vi-forward-blank-word-end);;
       'b') cmd=(zle vi-backward-word);;
       'B') cmd=(zle vi-backward-blank-word);;
+      '%') cmd=(zvm_move_around_surround);;
     esac
   fi
 
@@ -1789,11 +1932,13 @@ function zvm_range_handler() {
   # Enter visual mode or visual line mode
   if [[ $ZVM_MODE != $ZVM_MODE_VISUAL &&
     $ZVM_MODE != $ZVM_MODE_VISUAL_LINE ]]; then
-    case "${keys}" in
-      [cdy][jk]) mode=$ZVM_MODE_VISUAL_LINE;;
-      cc|dd|yy) mode=$ZVM_MODE_VISUAL_LINE;;
-      *) mode=$ZVM_MODE_VISUAL;;
-    esac
+    # Linewise motions (j, k, G, gg, _ and the doubled operators, e.g. dd)
+    mode=$ZVM_MODE_VISUAL
+    if [[ $keys =~ '^[cdy]([1-9][0-9]*)?([jk_]|G|gg)$' ]]; then
+      mode=$ZVM_MODE_VISUAL_LINE
+    elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?[cdy]$' && ${keys[1]} == ${keys[-1]} ]]; then
+      mode=$ZVM_MODE_VISUAL_LINE
+    fi
     # Select the mode
     if [[ ! -z $mode ]]; then
       zvm_select_vi_mode $mode false
@@ -1907,12 +2052,15 @@ function zvm_range_handler() {
     count=${match[1]:-1}
     navkey=l
   elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?G$' ]]; then
-    count=${match[1]:-1}
-    navkey=G
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?gg$' ]]; then
-    MARK=$((MARK-1))
-    count=${match[1]:-1}
-    navkey=gg
+    navkey=${match[1]}G
+    count=
+  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?(gg|_)$' ]]; then
+    navkey=${match[1]}${match[2]}
+    count=
+  elif [[ $keys =~ '^([cdy])([1-9][0-9]*)?([cdy])$' && ${keys[1]} == ${keys[-1]} ]]; then
+    # dd, cc and yy with a count take the lines below too
+    count=${match[2]:-1}
+    navkey=${keys[1]}${keys[1]}
   elif [[ $keys =~ '^.([1-9][0-9]*)?([^0-9]+)$' ]]; then
     count=${match[1]:-1}
     navkey=${match[2]}
@@ -1920,9 +2068,13 @@ function zvm_range_handler() {
     navkey=
   fi
 
-  # Fold the leading count in (2c2w acts like c4w, like vim)
+  # Fold the leading count in (2c2w acts like c4w, like vim), a leading
+  # count of G and gg is the line number
   if (( leading > 1 )); then
-    (( count = leading * count ))
+    case $navkey in
+      G|gg|_) navkey=${leading}${navkey};;
+      *) (( count = leading * ${count:-1} ));;
+    esac
   fi
 
   # `[cdy]Nl` covers N characters, so the cursor only moves N-1
@@ -1935,6 +2087,14 @@ function zvm_range_handler() {
   local cmd=
   case $navkey in
     '') exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE;;
+    cc|dd|yy)
+      # Extend the lines down by the count
+      local lines=($(zvm_line_number))
+      if (( count > 1 )); then
+        zvm_goto_line $(( lines[1] + count - 1 ))
+        keys="${keys[1]}${count}${keys[1]}"
+      fi
+      ;;
     *[ia]?)
       # At least 1 time
       if [[ -z $count ]]; then
@@ -1952,7 +2112,15 @@ function zvm_range_handler() {
 
       if [[ -n "$cmd" ]]; then
         zvm_repeat_command "$cmd" $count
-      elif [[ -n "$(zvm_match_surround "${keys[-1]}")" ]]; then
+      elif $ZVM_RANGE_SELECT_ONLY; then
+        # Select a surround text object (e.g. i" for ysi")
+        local -a range=($(zvm_text_object_range ${navkey: -2:1} "${keys[-1]}"))
+        if (( $#range )); then
+          MARK=${range[1]} CURSOR=$((range[2]-1))
+        else
+          exit_code=$ZVM_RANGE_HANDLER_RET_CANCEL
+        fi
+      elif [[ -n "$(zvm_match_surround "${keys[-1]}")" || "${keys[-1]}" == t ]]; then
         ZVM_KEYS="${keys}"
         exit_code=$ZVM_RANGE_HANDLER_RET_PUSHBACK
       elif [[ "${keys[1]}" == 'v' ]]; then
@@ -2047,6 +2215,11 @@ function zvm_range_handler() {
     fi
   else
     cursor=$CURSOR
+  fi
+
+  # Only select the range (e.g. for ys)
+  if $ZVM_RANGE_SELECT_ONLY; then
+    return $ZVM_RANGE_HANDLER_RET_OK
   fi
 
   # Handle operation
@@ -2267,8 +2440,8 @@ function zvm_parse_surround_keys() {
   local action=
   local surround=
   case "${keys}" in
-    vS*) action=S; surround=${keys:2};;
-    vsa*) action=a; surround=${keys:3};;
+    [vV]S*) action=S; surround=${keys:2};;
+    [vV]sa*) action=a; surround=${keys:3};;
     s[dr]*) action=${keys:1:1}; surround=${keys:2};;
     [acd]s*) action=${keys:0:1}; surround=${keys:2};;
     [cdvy][ia]*) action=${keys:0:2}; surround=${keys:2};;
@@ -2276,54 +2449,38 @@ function zvm_parse_surround_keys() {
   echo $action ${surround// /$ZVM_ESCAPE_SPACE}
 }
 
-# Move around code structure (e.g. (..), {..})
+# Jump to the bracket matching the one under or after the cursor on the
+# current line (Vim's %)
 function zvm_move_around_surround() {
-  local slen=
-  local bpos=-1
-  local epos=-1
-  local i= s=
-  for ((i=$CURSOR;i>=0;i--)); do
-    # Check if it's one of the surrounds
-    for s in {\',\",\`,\(,\[,\{,\<}; do
-      slen=${#s}
-      if [[ ${BUFFER:$i:$slen} == "$s" ]]; then
-        bpos=$i
-        break
-      fi
-    done
-    if (($bpos == -1)); then
-      continue
-    fi
-    # Search the nearest surround
-    local ret=($(zvm_search_surround "$s"))
-    if [[ -z ${ret[@]} ]]; then
-      continue
-    fi
-    bpos=${ret[1]}
-    epos=${ret[2]}
-    # Move between the opening and close surrounds
-    if (( $CURSOR > $((bpos-1)) )) && (( $CURSOR < $((bpos+slen)) )); then
-      CURSOR=$epos
-    else
-      CURSOR=$bpos
-    fi
-    break
+  local i= c= le=$#BUFFER
+  for ((i=CURSOR; i<$#BUFFER; i++)); do
+    [[ ${BUFFER:$i:1} == $'\n' ]] && { le=$i; break }
   done
+  for ((i=CURSOR; i<le; i++)); do
+    c=${BUFFER:$i:1}
+    [[ $c == [\(\)\[\]\{\}] ]] && break
+  done
+  (( i < le )) || return 1
+  local ret=($(zvm_match_surround "$c"))
+  ret=($(zvm_search_bracket ${ret[1]} ${ret[2]} $i))
+  (( $#ret )) || return 1
+  if [[ $c == [\(\[\{] ]]; then
+    CURSOR=${ret[2]}
+  else
+    CURSOR=${ret[1]}
+  fi
 }
 
-# Match the surround pair from the part
+# Match the surround pair from the part (b and B are Vim's aliases of
+# the parentheses and braces)
 function zvm_match_surround() {
   local bchar=${1// /$ZVM_ESCAPE_SPACE}
   local echar=$bchar
   case $bchar in
-    '(') echar=')';;
-    '[') echar=']';;
-    '{') echar='}';;
-    '<') echar='>';;
-    ')') bchar='(';echar=')';;
-    ']') bchar='[';echar=']';;
-    '}') bchar='{';echar='}';;
-    '>') bchar='<';echar='>';;
+    '('|')'|b) bchar='('; echar=')';;
+    '['|']') bchar='['; echar=']';;
+    '{'|'}'|B) bchar='{'; echar='}';;
+    '<'|'>') bchar='<'; echar='>';;
     "'") ;;
     '"') ;;
     '`') ;;
@@ -2332,26 +2489,203 @@ function zvm_match_surround() {
   echo $bchar $echar
 }
 
-# Search surround from the string
+# Search the surround pair around the cursor, prints the positions of
+# the opening and closing surrounds and their lengths:
+#   <bpos> <epos> <blen> <elen>
 function zvm_search_surround() {
-  local ret=($(zvm_match_surround "$1"))
-  local bchar=${${ret[1]//$ZVM_ESCAPE_SPACE/ }:- }
-  local echar=${${ret[2]//$ZVM_ESCAPE_SPACE/ }:- }
-  local bpos=$(zvm_substr_pos $BUFFER $bchar $CURSOR false)
-  local epos=$(zvm_substr_pos $BUFFER $echar $CURSOR true)
-  if [[ $bpos == $epos ]]; then
-      epos=$(zvm_substr_pos $BUFFER $echar $((CURSOR+1)) true)
-      if [[ $epos == -1 ]]; then
-        epos=$(zvm_substr_pos $BUFFER $echar $((CURSOR-1)) false)
-        if [[ $epos != -1 ]]; then
-          local tmp=$epos; epos=$bpos; bpos=$tmp
-        fi
-      fi
+  local c=$1 cursor=${2:-$CURSOR}
+  case "$c" in
+    t|T) zvm_search_tag $cursor; return;;
+    \'|\"|\`) zvm_search_quote "$c" $cursor; return;;
+  esac
+  local ret=($(zvm_match_surround "$c"))
+  if (( $#ret )); then
+    zvm_search_bracket ${ret[1]} ${ret[2]} $cursor
+  elif [[ -n $c ]]; then
+    zvm_search_char "$c" $cursor
   fi
-  if [[ $bpos == -1 ]] || [[ $epos == -1 ]]; then
+}
+
+# Search the innermost bracket pair around the cursor, nested pairs are
+# skipped (e.g. `f((a) b)` with the cursor at `b` gets the outer pair)
+function zvm_search_bracket() {
+  local open=$1 close=$2 cursor=${3:-$CURSOR}
+  local i= c= depth=0 bpos=-1 epos=-1
+  if [[ ${BUFFER:$cursor:1} == "$open" ]]; then
+    bpos=$cursor
+  else
+    for ((i=cursor-1; i>=0; i--)); do
+      c=${BUFFER:$i:1}
+      if [[ $c == "$close" ]]; then
+        ((depth++))
+      elif [[ $c == "$open" ]]; then
+        (( depth == 0 )) && { bpos=$i; break }
+        ((depth--))
+      fi
+    done
+  fi
+  (( bpos >= 0 )) || return
+  depth=0
+  for ((i=bpos+1; i<$#BUFFER; i++)); do
+    c=${BUFFER:$i:1}
+    if [[ $c == "$open" ]]; then
+      ((depth++))
+    elif [[ $c == "$close" ]]; then
+      (( depth == 0 )) && { epos=$i; break }
+      ((depth--))
+    fi
+  done
+  (( epos >= 0 )) || return
+  echo $bpos $epos 1 1
+}
+
+# Find the next unescaped quote at or after a position, before `end`
+function zvm_find_next_quote() {
+  local q=$1 i=$2 end=$3
+  for ((; i<end; i++)); do
+    case ${BUFFER:$i:1} in
+      \\) ((i++));;
+      "$q") echo $i; return;;
+    esac
+  done
+  echo -1
+}
+
+# Find the previous unescaped quote before a position, after `start`
+function zvm_find_prev_quote() {
+  local q=$1 i=$2 start=$3 n= j=
+  while (( i > start )); do
+    ((i--))
+    n=0
+    for ((j=i-1; j>=start; j--)); do
+      [[ ${BUFFER:$j:1} == \\ ]] || break
+      ((n++))
+    done
+    (( n % 2 )) && continue
+    [[ ${BUFFER:$i:1} == "$q" ]] && { echo $i; return }
+  done
+  echo -1
+}
+
+# Search the quote pair on the cursor line like Vim's quote text objects:
+# quotes pair up from the start of the line when the cursor is on one,
+# otherwise the quotes around the cursor are used, or the next pair
+# after the cursor when there is no quote before it
+function zvm_search_quote() {
+  local q=$1 cursor=${2:-$CURSOR}
+  local ls=0 le=$#BUFFER i= bpos=-1 epos=-1
+  for ((i=cursor-1; i>=0; i--)); do
+    [[ ${BUFFER:$i:1} == $'\n' ]] && { ls=$((i+1)); break }
+  done
+  for ((i=cursor; i<$#BUFFER; i++)); do
+    [[ ${BUFFER:$i:1} == $'\n' ]] && { le=$i; break }
+  done
+  if [[ ${BUFFER:$cursor:1} == "$q" ]]; then
+    bpos=$ls
+    while :; do
+      bpos=$(zvm_find_next_quote "$q" $bpos $le)
+      (( bpos < 0 || bpos > cursor )) && return
+      epos=$(zvm_find_next_quote "$q" $((bpos+1)) $le)
+      (( epos < 0 )) && return
+      (( bpos <= cursor && cursor <= epos )) && break
+      bpos=$((epos+1))
+    done
+  else
+    bpos=$(zvm_find_prev_quote "$q" $cursor $ls)
+    if (( bpos < 0 )); then
+      bpos=$(zvm_find_next_quote "$q" $cursor $le)
+      (( bpos < 0 )) && return
+    fi
+    epos=$(zvm_find_next_quote "$q" $((bpos+1)) $le)
+    (( epos < 0 )) && return
+  fi
+  echo $bpos $epos 1 1
+}
+
+# Search the innermost tag pair (e.g. <a href="x">...</a>) around the
+# cursor
+function zvm_search_tag() {
+  local MATCH MBEGIN MEND match mbegin mend
+  local cursor=${1:-$CURSOR}
+  local p= gt= name= i= depth= rest= cend=
+  for ((p=cursor; p>=0; p--)); do
+    [[ ${BUFFER:$p:1} == '<' && ${BUFFER:$((p+1)):1} == [[:alpha:]] ]] || continue
+    rest=${BUFFER:$p}
+    [[ $rest =~ '^<([^[:space:]/>]+)[^>]*>' ]] || continue
+    [[ $MATCH == */\> ]] && continue
+    name=${match[1]}
+    gt=$((p+${#MATCH}-1))
+    # Find the matching closing tag, skipping nested ones of the same name
+    depth=0
+    for ((i=gt+1; i<$#BUFFER; i++)); do
+      [[ ${BUFFER:$i:1} == '<' ]] || continue
+      rest=${BUFFER:$i}
+      if [[ $rest =~ "^</${(b)name}[[:space:]]*>" ]]; then
+        if (( depth == 0 )); then
+          cend=$((i+${#MATCH}))
+          if (( cend > cursor )); then
+            echo $p $i $((gt-p+1)) ${#MATCH}
+            return
+          fi
+          break
+        fi
+        ((depth--))
+      elif [[ $rest =~ "^<${(b)name}([[:space:]][^>]*)?>" && $MATCH != */\> ]]; then
+        ((depth++))
+      fi
+    done
+  done
+}
+
+# Search a pair of any other character (e.g. *, |, a space) around the
+# cursor on the current line, like vim-surround
+function zvm_search_char() {
+  local c=$1 cursor=${2:-$CURSOR}
+  local ls=0 le=$#BUFFER i= bpos=-1 epos=-1
+  for ((i=cursor-1; i>=0; i--)); do
+    [[ ${BUFFER:$i:1} == $'\n' ]] && { ls=$((i+1)); break }
+  done
+  for ((i=cursor; i<$#BUFFER; i++)); do
+    [[ ${BUFFER:$i:1} == $'\n' ]] && { le=$i; break }
+  done
+  for ((i=cursor-1; i>=ls; i--)); do
+    [[ ${BUFFER:$i:1} == "$c" ]] && { bpos=$i; break }
+  done
+  if (( bpos < 0 )); then
+    [[ ${BUFFER:$cursor:1} == "$c" ]] || return
+    bpos=$cursor
+  fi
+  for ((i=bpos+2; i<le; i++)); do
+    [[ ${BUFFER:$i:1} == "$c" ]] && { epos=$i; break }
+  done
+  (( epos >= 0 )) || return
+  echo $bpos $epos 1 1
+}
+
+# Calculate the range of a surround text object (e.g. i", a(, it),
+# prints the beginning and end (exclusive) positions
+function zvm_text_object_range() {
+  local action=$1 surround=$2
+  local ret=($(zvm_search_surround "$surround"))
+  (( $#ret )) || return 1
+  local bpos=${ret[1]} epos=${ret[2]} blen=${ret[3]} elen=${ret[4]}
+  if [[ $action == i ]]; then
+    echo $((bpos+blen)) $epos
     return
   fi
-  echo $bpos $epos $bchar $echar
+  epos=$((epos+elen))
+  # a", a' and a` also take the white space after the closing quote, or
+  # before the opening quote when there is none after it
+  if [[ $surround == [\'\"\`] ]]; then
+    if [[ ${BUFFER:$epos:1} == [[:blank:]] ]]; then
+      while [[ ${BUFFER:$epos:1} == [[:blank:]] ]]; do ((epos++)); done
+    else
+      while (( bpos > 0 )) && [[ ${BUFFER:$((bpos-1)):1} == [[:blank:]] ]]; do
+        ((bpos--))
+      done
+    fi
+  fi
+  echo $bpos $epos
 }
 
 # Select surround and highlight it in visual mode
@@ -2359,90 +2693,305 @@ function zvm_select_surround() {
   local ret=($(zvm_parse_surround_keys))
   local action=${1:-${ret[1]}}
   local surround=${2:-${ret[2]//$ZVM_ESCAPE_SPACE/ }}
-  ret=($(zvm_search_surround ${surround}))
-  if [[ ${#ret[@]} == 0 ]]; then
+  ret=($(zvm_text_object_range ${action:1:1} "$surround"))
+  if (( ! $#ret )); then
     zvm_exit_visual_mode
     return
   fi
-  local bpos=${ret[1]}
-  local epos=${ret[2]}
-  if [[ ${action:1:1} == 'i' ]]; then
-    ((bpos++))
-  else
-    ((epos++))
-  fi
-  MARK=$bpos; CURSOR=$epos-1
+  MARK=${ret[1]}; CURSOR=$((ret[2]-1))
 
   # refresh for highlight redraw
   zle redisplay
 }
 
+# Read one key for a surround command, Esc and Ctrl-C cancel it
+function zvm_surround_read_key() {
+  local key=
+  zvm_enter_oppend_mode
+  read -k 1 key
+  zvm_exit_oppend_mode
+  case "$key" in
+    $'\e'|$'\x03'|"${ZVM_VI_ESCAPE_BINDKEY//\^\[/$'\e'}") return 1;;
+  esac
+  REPLY=$key
+}
+
+# Read a line of input (e.g. a tag name), shown after the prompt. Enter
+# ends it, so do the given keys (they are kept), Esc cancels it.
+function zvm_surround_input() {
+  local prompt=$1 enders=$2 input= key=
+  while :; do
+    zle -M "${prompt}${input}"
+    read -k 1 key || return 1
+    case "$key" in
+      $'\r'|$'\n') break;;
+      $'\e'|$'\x03') zle -M ''; return 1;;
+      $'\x7f'|$'\b') input=${input%?};;
+      *)
+        input+=$key
+        [[ -n $enders && $enders == *"$key"* ]] && break
+        ;;
+    esac
+  done
+  zle -M ''
+  REPLY=$input
+}
+
+# Wrap text in a new surround the way vim-surround does, the result is
+# in REPLY:
+#   ( [ {      add the brackets with a space inside: ( text )
+#   ) ] } >    add the brackets without spaces: (text)
+#   b B r a    aliases of ) } ] >
+#   t < T      a tag, asking for its name (and attributes)
+#   f F        a function call, asking for the function name
+#   s :        a leading space or colon
+#   p          surround with blank lines
+#   other      the same character on both sides, letters remove nothing
+# The type is v (characters) or V (lines); the removed surround of a
+# change keeps its tag attributes.
+function zvm_surround_wrap() {
+  setopt localoptions extendedglob
+  local MATCH MBEGIN MEND match mbegin mend
+  local newchar=$1 keeper=$2 type=${3:-v} removed=$4 special=${5:-false}
+  local before= after= pairs='b()B{}r[]a<>' initspaces= idx=
+  if [[ $type == V ]]; then
+    initspaces=${(M)keeper##[[:blank:]]#}
+  else
+    local ls=${LBUFFER##*$'\n'}
+    initspaces=${(M)ls##[[:blank:]]#}
+  fi
+  idx=${pairs[(i)${(b)newchar}]}
+  case "$newchar" in
+    ' ') ;;
+    p) before=$'\n'; after=$'\n\n';;
+    s) before=' ';;
+    :) before=':';;
+    t|T|'<')
+      local default=
+      if [[ $newchar == T ]]; then
+        default=${${removed#<}%%>*}
+      fi
+      zvm_surround_input '<' '>' || return 1
+      local tag=${REPLY:-$default}
+      [[ -z $tag ]] && return 1
+      local keep_attributes=true attributes=
+      [[ $tag == *'>' ]] && keep_attributes=false
+      tag=${tag%%>#}
+      if $keep_attributes && [[ $removed =~ '^<[^[:space:]>]+([^>]*)>' ]]; then
+        attributes=${match[1]}
+      fi
+      if [[ $tag == */ ]]; then
+        before="<${tag%/}${attributes} />"
+      else
+        before="<${tag}${attributes}>"
+        after="</${tag%% *}>"
+      fi
+      ;;
+    f|F)
+      zvm_surround_input 'function: ' || return 1
+      [[ -z $REPLY ]] && return 1
+      before="${REPLY%\(}("
+      after=')'
+      if [[ $newchar == F ]]; then
+        before+=' '; after=" $after"
+      fi
+      ;;
+    *)
+      if (( idx <= $#pairs )); then
+        local spc=
+        (( (idx - 1) % 3 == 1 )) && spc=' '
+        idx=$(( (idx - 1) / 3 * 3 + 1 ))
+        before=${pairs[idx+1]}$spc
+        after=$spc${pairs[idx+2]}
+      elif [[ $newchar != [[:alpha:]] ]]; then
+        before=$newchar
+        after=$newchar
+      fi
+      ;;
+  esac
+  after=${after//$'\n'/$'\n'$initspaces}
+  if [[ $type == V ]]; then
+    before=${before%%[ ]#}
+    after=${after##[ ]#}
+    [[ $after != $'\n'* ]] && after=$initspaces$after
+    if [[ $keeper != *$'\n' && $after != $'\n'* ]]; then
+      keeper+=$'\n'
+    elif [[ $keeper == *$'\n' && $after == $'\n'* ]]; then
+      after=${after:1}
+    fi
+    if [[ $keeper != $'\n'* && ! $before =~ $'\n[[:blank:]]*$' ]]; then
+      before+=$'\n'
+      $special && before+=$'\t'
+    elif [[ $keeper == $'\n'* && $before =~ $'\n[[:blank:]]*$' ]]; then
+      keeper=${keeper:1}
+    fi
+    before=$initspaces$before
+  fi
+  # Indent the text by the white space at the end of before (S in
+  # visual-line mode puts a tab there)
+  if [[ $before =~ $'\n([[:blank:]]+)$' ]]; then
+    local padding=${match[1]}
+    before=${before%$padding}
+    local -a lines=("${(@f)keeper}")
+    local i=
+    for ((i=1; i<=$#lines; i++)); do
+      [[ -n ${lines[i]} ]] && lines[i]=$padding${lines[i]}
+    done
+    keeper=${(pj:\n:)lines}
+  fi
+  REPLY=$before$keeper$after
+}
+
+# Add a surround around a range (S and sa in visual mode, ys and sa with
+# a motion), the range is the visual selection when not given. Trailing
+# white space of a motion range is kept outside of the surround.
+function zvm_surround_add() {
+  setopt localoptions extendedglob
+  local newchar=$1 bpos=$2 epos=$3 type=${4:-v} motion=${5:-false}
+  local ret=
+  if [[ -z $bpos ]]; then
+    if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]]; then
+      type=V
+      ret=($(zvm_calc_selection $ZVM_MODE_VISUAL_LINE))
+    else
+      ret=($(zvm_selection))
+    fi
+    bpos=${ret[1]} epos=${ret[2]}
+  fi
+  if [[ -z $newchar ]]; then
+    if ! zvm_surround_read_key; then
+      zvm_exit_visual_mode
+      return 1
+    fi
+    newchar=$REPLY
+  fi
+  local keeper=${BUFFER:$bpos:$((epos-bpos))} append=
+  if [[ $type == v ]] && $motion; then
+    append=${(M)keeper%%[[:blank:]]#}
+    keeper=${keeper%%[[:blank:]]#}
+  fi
+  # S in visual-line mode also indents the lines
+  local special=false
+  [[ $type == V ]] && ! $motion && special=true
+  if ! zvm_surround_wrap "$newchar" "$keeper" $type "" $special; then
+    zvm_exit_visual_mode
+    return 1
+  fi
+  BUFFER="${BUFFER:0:$bpos}${REPLY}${append}${BUFFER:$epos}"
+  case $ZVM_MODE in
+    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
+      zvm_exit_visual_mode false
+      ;;
+  esac
+  CURSOR=$bpos
+}
+
+# Add a surround with a motion or text object (ys in classic mode, sa in
+# s-prefix mode), yss surrounds the current line
+function zvm_surround_operator() {
+  local key=
+  zvm_enter_oppend_mode
+  read -k 1 key
+  zvm_exit_oppend_mode
+  case "$key" in
+    $'\e'|$'\x03') return;;
+  esac
+  local cursor=$CURSOR
+  if [[ $key == s ]]; then
+    # The current line without its leading and trailing white space
+    local bpos=$CURSOR epos=$CURSOR
+    while (( bpos > 0 )) && [[ ${BUFFER:$((bpos-1)):1} != $'\n' ]]; do ((bpos--)); done
+    while (( epos < $#BUFFER )) && [[ ${BUFFER:$epos:1} != $'\n' ]]; do ((epos++)); done
+    while [[ ${BUFFER:$bpos:1} == [[:blank:]] ]] && (( bpos < epos )); do ((bpos++)); done
+    zvm_surround_add "" $bpos $epos v true
+    return
+  fi
+  # Select the range with the motion like the y operator does
+  ZVM_RANGE_SELECT_ONLY=true
+  zvm_range_handler "y${key}"
+  local ret=$?
+  ZVM_RANGE_SELECT_ONLY=false
+  if [[ $ret != $ZVM_RANGE_HANDLER_RET_OK ]]; then
+    zvm_exit_visual_mode false
+    CURSOR=$cursor
+    return
+  fi
+  local type=v
+  [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]] && type=V
+  local -a range
+  if [[ $type == V ]]; then
+    range=($(zvm_calc_selection $ZVM_MODE_VISUAL_LINE))
+  else
+    range=($(zvm_selection))
+  fi
+  zvm_exit_visual_mode false
+  zvm_surround_add "" ${range[1]} ${range[2]} $type true || CURSOR=$cursor
+}
+
 # Change surround in vicmd or visual mode
 function zvm_change_surround() {
+  setopt localoptions extendedglob
   local ret=($(zvm_parse_surround_keys))
   local action=${1:-${ret[1]}}
   local surround=${2:-${ret[2]//$ZVM_ESCAPE_SPACE/ }}
   local bpos=${3} epos=${4}
-  local is_appending=false
+
   case $action in
-    S|y|a) is_appending=true;;
+    S|y|a)
+      zvm_surround_add "$surround" $bpos $epos
+      return
+      ;;
   esac
-  if $is_appending; then
-    if [[ -z $bpos && -z $epos ]]; then
-      ret=($(zvm_selection))
-      bpos=${ret[1]} epos=${ret[2]}
-    fi
-  else
-    ret=($(zvm_search_surround "$surround"))
-    (( ${#ret[@]} )) || return
-    bpos=${ret[1]} epos=${ret[2]}
-    zvm_highlight custom $bpos $(($bpos+1))
-    zvm_highlight custom $epos $(($epos+1))
+
+  # The surround to change or delete
+  if [[ -z $surround ]]; then
+    zvm_surround_read_key || return
+    surround=$REPLY
   fi
-  local key=
+  local target=$surround spc=false
+  if [[ $target == ' '? ]]; then
+    target=${target:1}; spc=true
+  fi
+  case $target in
+    a) target='>';;
+    r) target=']';;
+  esac
+  ret=($(zvm_search_surround "$target"))
+  (( ${#ret[@]} )) || return
+  bpos=${ret[1]} epos=${ret[2]}
+  local blen=${ret[3]} elen=${ret[4]}
+  local head=${BUFFER:0:$bpos}
+  local keeper=${BUFFER:$((bpos+blen)):$((epos-bpos-blen))}
+  local foot=${BUFFER:$((epos+elen))}
+  local removed=${BUFFER:$bpos:$blen}
+
+  # An opening bracket (or T) also removes the white space inside
+  if [[ $target == [\[\(\{\<T] ]] || $spc; then
+    keeper=${keeper##[[:space:]]#}
+    keeper=${keeper%%[[:space:]]#}
+  fi
+
   case $action in
     c|r)
-      zvm_enter_oppend_mode
-      read -k 1 key
-      zvm_exit_oppend_mode
-      ;;
-    S|y|a)
-      if [[ -z $surround ]]; then
-        zvm_enter_oppend_mode
-        read -k 1 key
-        zvm_exit_oppend_mode
-      else
-        key=$surround
+      zvm_highlight custom $bpos $((bpos+blen))
+      zvm_highlight custom $epos $((epos+elen))
+      zle redisplay
+      if ! zvm_surround_read_key; then
+        zvm_highlight clear
+        return
       fi
-      if [[ $ZVM_MODE == $ZVM_MODE_VISUAL ]]; then
-        zle visual-mode
+      if ! zvm_surround_wrap "$REPLY" "$keeper" v "$removed"; then
+        zvm_highlight clear
+        return
       fi
+      keeper=$REPLY
       ;;
   esac
 
-  # Check if it is ESCAPE key (<ESC> or ZVM_VI_ESCAPE_BINDKEY)
-  case "$key" in
-    $'\e'|"${ZVM_VI_ESCAPE_BINDKEY//\^\[/$'\e'}")
-      zvm_highlight clear
-      return
-  esac
-
-  # Start changing surround
-  ret=($(zvm_match_surround "$key"))
-  local bchar=${${ret[1]//$ZVM_ESCAPE_SPACE/ }:-$key}
-  local echar=${${ret[2]//$ZVM_ESCAPE_SPACE/ }:-$key}
-  local value=$($is_appending && echo 0 || echo 1 )
-  local head=${BUFFER:0:$bpos}
-  local body=${BUFFER:$((bpos+value)):$((epos-(bpos+value)))}
-  local foot=${BUFFER:$((epos+value))}
-  BUFFER="${head}${bchar}${body}${echar}${foot}"
+  BUFFER="${head}${keeper}${foot}"
 
   # Clear highliht
   zvm_highlight clear
-
-  case $action in
-    S|y|a) zvm_select_vi_mode $ZVM_MODE_NORMAL;;
-  esac
 
   # Like vim-surround, leave the cursor on the opening surround
   CURSOR=$bpos
@@ -2453,18 +3002,13 @@ function zvm_change_surround_text_object() {
   local ret=($(zvm_parse_surround_keys))
   local action=${1:-${ret[1]}}
   local surround=${2:-${ret[2]//$ZVM_ESCAPE_SPACE/ }}
-  ret=($(zvm_search_surround "${surround}"))
-  if [[ ${#ret[@]} == 0 ]]; then
+  ret=($(zvm_text_object_range ${action:1:1} "$surround"))
+  if (( ! ${#ret[@]} )); then
     zvm_select_vi_mode $ZVM_MODE_NORMAL
     return
   fi
   local bpos=${ret[1]}
   local epos=${ret[2]}
-  if [[ ${action:1:1} == 'i' ]]; then
-    ((bpos++))
-  else
-    ((epos++))
-  fi
   CUTBUFFER=${BUFFER:$bpos:$(($epos-$bpos))}
   zvm_clipboard_copy_buffer
   case ${action:0:1} in
@@ -2475,6 +3019,9 @@ function zvm_change_surround_text_object() {
       ;;
     d)
       BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
+      CURSOR=$bpos
+      ;;
+    y)
       CURSOR=$bpos
       ;;
   esac
@@ -2491,11 +3038,29 @@ function zvm_repeat_change() {
 
   local cmd=${ZVM_REPEAT_COMMANDS[2]}
 
+  # A recorded widget runs once, a count given to . replaces its count
+  if [[ $cmd == : ]]; then
+    local count=${ZVM_REPEAT_COMMANDS[4]}
+    (( times > 1 )) && count=$times
+    if [[ -n $count ]]; then
+      zle ${ZVM_REPEAT_COMMANDS[3]} -n $count
+    else
+      zle ${ZVM_REPEAT_COMMANDS[3]}
+    fi
+    times=0
+  fi
+
   # Handle repeat command for the specified number of times
   local i=
   for ((i=0; i<$times; i++)); do
     case $cmd in
-      [aioAIO]) zvm_repeat_insert;;
+      [aioAIO]|gI)
+        zvm_repeat_insert
+        zvm_repeat_insert_count ${ZVM_REPEAT_INSERT_COUNT:-1}
+        # Like leaving insert mode, the cursor moves onto the last
+        # inserted character
+        zle vi-backward-char
+        ;;
       c) zvm_repeat_vi_change;;
       [cd]*) zvm_repeat_range_change;;
       R) zvm_repeat_replace;;
@@ -2528,12 +3093,21 @@ function zvm_repeat_insert() {
       CURSOR=$((CURSOR+1))
       ;;
     I) zle vi-first-non-blank;;
+    gI) zle beginning-of-line;;
     O)
       zle vi-digit-or-beginning-of-line
       LBUFFER+=$'\n'
       CURSOR=$((CURSOR-1))
       ;;
   esac
+
+  zvm_repeat_insert_text
+}
+
+# Insert the recorded characters at the cursor
+function zvm_repeat_insert_text() {
+  local cmds=(${ZVM_REPEAT_COMMANDS[3,-1]})
+  local cmd=
 
   # Insert characters
   local i=
@@ -2718,6 +3292,54 @@ function zvm_select_in_word() {
 # Switch keyword
 function zvm_switch_keyword() {
   local MATCH MBEGIN MEND match mbegin mend
+  local count=${NUMERIC:-1} n=
+  local increase=
+  case $ZVM_SWITCH_KEYWORD_DIRECTION in
+    increase) increase=true;;
+    decrease) increase=false;;
+    *)
+      if [[ $(zvm_keys) == $'\x01' ]]; then
+        increase=true
+      else
+        increase=false
+      fi
+      ;;
+  esac
+  local widget=zvm_switch_keyword_increase
+  $increase || widget=zvm_switch_keyword_decrease
+
+  # A keyword under the cursor (e.g. true, Monday, &&), switched count
+  # times, or else a number at or after the cursor like Vim
+  for ((n=0; n<count; n++)); do
+    zvm_switch_keyword_once $increase || break
+  done
+  if (( n == 0 )); then
+    if (( ! ${zvm_switch_keyword_handlers[(Ie)zvm_switch_number]} )) ||
+      ! zvm_switch_number_on_line $increase $count; then
+      return 1
+    fi
+  fi
+
+  zvm_record_widget_repeat $widget
+  zle reset-prompt
+}
+
+# Ctrl-A and Ctrl-X with a direction, for repeating them with .
+function zvm_switch_keyword_increase() {
+  local ZVM_SWITCH_KEYWORD_DIRECTION=increase
+  zvm_switch_keyword
+}
+
+function zvm_switch_keyword_decrease() {
+  local ZVM_SWITCH_KEYWORD_DIRECTION=decrease
+  zvm_switch_keyword
+}
+
+# Switch the keyword under the cursor once with the keyword handlers
+# (numbers are left to zvm_switch_number_on_line)
+function zvm_switch_keyword_once() {
+  local MATCH MBEGIN MEND match mbegin mend
+  local increase=$1
   local bpos= epos= cpos=$CURSOR
 
   # Cursor position cases:
@@ -2763,18 +3385,11 @@ function zvm_switch_keyword() {
   fi
 
   local word=${BUFFER:$bpos:$((epos-bpos))}
-  local keys=$(zvm_keys)
-
-  if [[ $keys == '' ]]; then
-    local increase=true
-  else
-    local increase=false
-  fi
 
   # Execute extra commands
   local handler
   for handler in $zvm_switch_keyword_handlers; do
-    if ! zvm_exist_command ${handler}; then
+    if [[ $handler == zvm_switch_number ]] || ! zvm_exist_command ${handler}; then
       continue
     fi
 
@@ -2797,10 +3412,65 @@ function zvm_switch_keyword() {
 
     BUFFER="${BUFFER:0:$bpos}${result[1]}${BUFFER:$epos}"
     CURSOR=$((bpos + ${#result[1]} - 1))
-
-    zle reset-prompt
-    return
+    return 0
   done
+  return 1
+}
+
+# Add a count to the number at or after the cursor on the line, like
+# Vim's Ctrl-A and Ctrl-X: decimal (a - right before it is its sign, the
+# width of leading zeros is kept), hexadecimal (0x) and binary (0b)
+function zvm_switch_number_on_line() {
+  local MATCH MBEGIN MEND match mbegin mend
+  local increase=$1 count=${2:-1}
+  local ls=$CURSOR le=$CURSOR
+  while (( ls > 0 )) && [[ ${BUFFER:$((ls-1)):1} != $'\n' ]]; do ((ls--)); done
+  while (( le < $#BUFFER )) && [[ ${BUFFER:$le:1} != $'\n' ]]; do ((le++)); done
+  local line=${BUFFER:$ls:$((le-ls))} col=$((CURSOR-ls))
+  local rest=$line off=0 token= bpos= epos=
+  while [[ -n $rest && $rest =~ '0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+' ]]; do
+    bpos=$((off+MBEGIN-1)) epos=$((off+MEND))
+    if (( epos > col )); then
+      token=$MATCH
+      break
+    fi
+    rest=${rest:$MEND}
+    off=$epos
+  done
+  [[ -n $token ]] || return 1
+
+  local new=$token i=
+  case $token in
+    0[xX]*|0[bB]*)
+      local -a ret
+      for ((i=0; i<count; i++)); do
+        ret=($(zvm_switch_number $new $increase))
+        new=${ret[1]}
+      done
+      ;;
+    *)
+      local negative=false
+      if (( bpos > 0 )) && [[ ${line:$((bpos-1)):1} == - ]]; then
+        negative=true
+        ((bpos--))
+      fi
+      local -i value=$(( 10#$token ))
+      $negative && value=$(( -value ))
+      if $increase; then
+        value=$(( value + count ))
+      else
+        value=$(( value - count ))
+      fi
+      local digits=${value#-}
+      if [[ $token == 0?* ]] && (( ${#digits} < ${#token} )); then
+        digits=${(l:${#token}::0:)digits}
+      fi
+      new=$digits
+      (( value < 0 )) && new="-$digits"
+      ;;
+  esac
+  BUFFER="${BUFFER:0:$((ls+bpos))}${new}${BUFFER:$((ls+epos))}"
+  CURSOR=$((ls + bpos + ${#new} - 1))
 }
 
 # Switch number keyword
@@ -3407,6 +4077,7 @@ function zvm_exit_visual_mode() {
 # Enter the vi insert mode
 function zvm_enter_insert_mode() {
   local keys=${1:-$(zvm_keys)}
+  ZVM_INSERT_COUNT=${NUMERIC:-1}
 
   if [[ $keys == 'i' ]]; then
     ZVM_INSERT_MODE='i'
@@ -3424,7 +4095,33 @@ function zvm_enter_insert_mode() {
 # Exit the vi insert mode
 function zvm_exit_insert_mode() {
   ZVM_INSERT_MODE=
+  # A count before the insert command repeats the insert (e.g. 3ia)
+  local count=$ZVM_INSERT_COUNT
+  ZVM_INSERT_COUNT=1
+  if ! $ZVM_REPEAT_MODE; then
+    ZVM_REPEAT_INSERT_COUNT=$count
+    zvm_repeat_insert_count $count
+  fi
   zvm_select_vi_mode $ZVM_MODE_NORMAL ${1:-true}
+}
+
+# Insert the recorded text count-1 more times (o and O open more lines)
+function zvm_repeat_insert_count() {
+  local count=$1 i=
+  (( count > 1 )) || return
+  case ${ZVM_REPEAT_COMMANDS[2]} in
+    [aioAIO]|gI) ;;
+    *) return;;
+  esac
+  local repeat_mode=$ZVM_REPEAT_MODE
+  ZVM_REPEAT_MODE=true
+  for ((i=1; i<count; i++)); do
+    case ${ZVM_REPEAT_COMMANDS[2]} in
+      [oO]) zvm_repeat_insert;;
+      *) zvm_repeat_insert_text;;
+    esac
+  done
+  ZVM_REPEAT_MODE=$repeat_mode
 }
 
 # Enter the vi operator pending mode
@@ -3442,6 +4139,7 @@ function zvm_exit_oppend_mode() {
 # Insert at the beginning of the line
 function zvm_insert_bol() {
   ZVM_INSERT_MODE='I'
+  ZVM_INSERT_COUNT=${NUMERIC:-1}
   zle vi-first-non-blank
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT
@@ -3449,8 +4147,19 @@ function zvm_insert_bol() {
 }
 
 # Append at the end of the line
+# Insert at the beginning of the line (gI)
+function zvm_insert_bol_column0() {
+  ZVM_INSERT_MODE='gI'
+  ZVM_INSERT_COUNT=${NUMERIC:-1}
+  zle beginning-of-line
+  zvm_exit_visual_mode false
+  zvm_select_vi_mode $ZVM_MODE_INSERT
+  zvm_reset_repeat_commands $ZVM_MODE_NORMAL $ZVM_INSERT_MODE
+}
+
 function zvm_append_eol() {
   ZVM_INSERT_MODE='A'
+  ZVM_INSERT_COUNT=${NUMERIC:-1}
   zle vi-end-of-line
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT
@@ -3764,12 +4473,12 @@ function zvm_update_repeat_commands() {
 
   # If current key is backspace key, we should remove last
   # one, until it has only the mode and initial command
-  if [[ "$KEYS" == '' ]]; then
+  if [[ "$KEYS" == '' || "$KEYS" == $'\b' ]]; then
     if ((${#ZVM_REPEAT_COMMANDS[@]} > 2)) &&
       [[ ${ZVM_REPEAT_COMMANDS[-1]} != '' ]]; then
       ZVM_REPEAT_COMMANDS=(${ZVM_REPEAT_COMMANDS[@]:0:-1})
     elif (($#LBUFFER > 0)); then
-      ZVM_REPEAT_COMMANDS+=($KEYS)
+      ZVM_REPEAT_COMMANDS+=('')
     fi
   else
     ZVM_REPEAT_COMMANDS+=($char)
@@ -3898,6 +4607,7 @@ function zvm_paste_clipboard_after() {
   CUTBUFFER=$content
   zvm_vi_put_after
   CUTBUFFER=$saved
+  zvm_record_widget_repeat zvm_paste_clipboard_after
 }
 
 # Paste content from system clipboard before cursor
@@ -3908,6 +4618,7 @@ function zvm_paste_clipboard_before() {
   CUTBUFFER=$content
   zvm_vi_put_before
   CUTBUFFER=$saved
+  zvm_record_widget_repeat zvm_paste_clipboard_before
 }
 
 # Paste content from system clipboard in visual mode
@@ -4043,6 +4754,7 @@ function zvm_init() {
   zvm_define_widget zvm_viins_undo
   zvm_define_widget zvm_select_surround
   zvm_define_widget zvm_change_surround
+  zvm_define_widget zvm_surround_operator
   zvm_define_widget zvm_move_around_surround
   zvm_define_widget zvm_change_surround_text_object
   zvm_define_widget zvm_enter_insert_mode
@@ -4064,6 +4776,16 @@ function zvm_init() {
   zvm_define_widget zvm_vi_change
   zvm_define_widget zvm_vi_change_eol
   zvm_define_widget zvm_vi_delete_char
+  zvm_define_widget zvm_switch_keyword_increase
+  zvm_define_widget zvm_switch_keyword_decrease
+  zvm_define_widget zvm_insert_bol_column0
+  zvm_define_widget zvm_vi_swap_case
+  zvm_define_widget zvm_vi_oper_up_case
+  zvm_define_widget zvm_vi_oper_down_case
+  zvm_define_widget zvm_vi_oper_swap_case
+  zvm_define_widget zvm_vi_goto_first_line
+  zvm_define_widget zvm_vi_goto_last_line
+  zvm_define_widget zvm_vi_first_non_blank_line
   zvm_define_widget zvm_vi_backward_delete_char
   zvm_define_widget zvm_vi_kill_eol
   zvm_define_widget zvm_vi_yank_whole_line
@@ -4149,6 +4871,7 @@ function zvm_init() {
   zvm_bindkey vicmd 'i'  zvm_enter_insert_mode
   zvm_bindkey vicmd 'a'  zvm_enter_insert_mode
   zvm_bindkey vicmd 'I'  zvm_insert_bol
+  zvm_bindkey vicmd 'gI' zvm_insert_bol_column0
   zvm_bindkey vicmd 'A'  zvm_append_eol
 
   # Other key bindings
@@ -4163,6 +4886,13 @@ function zvm_init() {
   zvm_bindkey vicmd  'S' zvm_vi_substitute_whole_line
   zvm_bindkey vicmd  'C' zvm_vi_change_eol
   zvm_bindkey vicmd  'x' zvm_vi_delete_char
+  zvm_bindkey vicmd  '~' zvm_vi_swap_case
+  zvm_bindkey vicmd  'gU' zvm_vi_oper_up_case
+  zvm_bindkey vicmd  'gu' zvm_vi_oper_down_case
+  zvm_bindkey vicmd  'g~' zvm_vi_oper_swap_case
+  zvm_bindkey vicmd  'gg' zvm_vi_goto_first_line
+  zvm_bindkey vicmd  'G' zvm_vi_goto_last_line
+  zvm_bindkey vicmd  '_' zvm_vi_first_non_blank_line
   zvm_bindkey vicmd  'X' zvm_vi_backward_delete_char
   zvm_bindkey vicmd  'D' zvm_vi_kill_eol
   zvm_bindkey vicmd  'Y' zvm_vi_yank_whole_line
@@ -4236,8 +4966,7 @@ function zvm_init() {
     zvm_bindkey vicmd "$c" $default_handler_widget
   done
 
-  # Surround text-object
-  # Enable surround text-objects (quotes, brackets)
+  # Surround text objects (quotes, brackets and tags)
   local surrounds=()
 
   # Append brackets
@@ -4245,12 +4974,11 @@ function zvm_init() {
     surrounds+=($s)
   done
 
-  # Append quotes
-  for s in {\',\",\`,\ ,'^['}; do
+  # Append quotes, Vim's b and B aliases and tags
+  for s in {\',\",\`,\ ,'^[',b,B,t}; do
     surrounds+=($s)
   done
 
-  # Surround key bindings
   for s in $surrounds; do
     for c in {a,i}${s}; do
       zvm_bindkey visual "$c" zvm_select_surround
@@ -4258,22 +4986,20 @@ function zvm_init() {
     for c in {c,d,y}{a,i}${s}; do
       zvm_bindkey vicmd "$c" zvm_change_surround_text_object
     done
-    if [[ $ZVM_VI_SURROUND_BINDKEY == 's-prefix' ]]; then
-      for c in s{d,r}${s}; do
-        zvm_bindkey vicmd "$c" zvm_change_surround
-      done
-      for c in sa${s}; do
-        zvm_bindkey visual "$c" zvm_change_surround
-      done
-    else
-      for c in {d,c}s${s}; do
-        zvm_bindkey vicmd "$c" zvm_change_surround
-      done
-      for c in S${s}; do
-        zvm_bindkey visual "$c" zvm_change_surround
-      done
-    fi
   done
+
+  # Surround key bindings, the surrounds are read by the widgets
+  if [[ $ZVM_VI_SURROUND_BINDKEY == 's-prefix' ]]; then
+    zvm_bindkey vicmd  'sd' zvm_change_surround
+    zvm_bindkey vicmd  'sr' zvm_change_surround
+    zvm_bindkey vicmd  'sa' zvm_surround_operator
+    zvm_bindkey visual 'sa' zvm_change_surround
+  else
+    zvm_bindkey vicmd  'ds' zvm_change_surround
+    zvm_bindkey vicmd  'cs' zvm_change_surround
+    zvm_bindkey vicmd  'ys' zvm_surround_operator
+    zvm_bindkey visual 'S'  zvm_change_surround
+  fi
 
   # Moving around surrounds
   zvm_bindkey vicmd '%' zvm_move_around_surround
@@ -4281,6 +5007,7 @@ function zvm_init() {
   # Fix BACKSPACE was stuck in zsh
   # Since normally '^?' (backspace) is bound to vi-backward-delete-char
   zvm_bindkey viins '^?' backward-delete-char
+  zvm_bindkey viins '^H' backward-delete-char
 
   # Initialize ZVM_MODE value
   case ${ZVM_LINE_INIT_MODE:-$ZVM_MODE_INSERT} in

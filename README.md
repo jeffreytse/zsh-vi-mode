@@ -381,16 +381,33 @@ There are 2 kinds of keybinding mode for surround operating, default is
 `classic` mode, you can choose the mode by setting `ZVM_VI_SURROUND_BINDKEY`
 option.
 
+It follows [vim-surround](https://github.com/tpope/vim-surround):
+
 1. `classic` mode (verb->s->surround)
 
+- `ys{motion}"` : Add `"` around a motion or text object (`ysiw"`)
+- `yss"`  : Add `"` around the current line
 - `S"`    : Add `"` for visual selection
 - `cs"'`  : Change `"` to `'`
 - `ds"`   : Delete `"`
 
  2. `s-prefix` mode (s->verb->surround)
+- `sa{motion}"` : Add `"` around a motion or text object (`saiw"`)
 - `sa"`   : Add `"` for visual selection
 - `sd"`   : Delete `"`
 - `sr"'`  : Change `"` to `'`
+
+The surround can be:
+
+- A closing bracket `)` `]` `}` `>` (or the aliases `b` `r` `B` `a`): no space
+  is added, `ysiw)` => `(object)`
+- An opening bracket `(` `[` `{` `<`: a space is added inside,
+  `ysiw(` => `( object )`; changing from an opening bracket also drops the
+  spaces inside, `cs(}` on `( object )` => `{object}`
+- A tag: `t` or `<` asks for a tag name, `ysiwtem<CR>` => `<em>object</em>`;
+  `dst` and `cst` work on the nearest tag
+- A function call: `f` asks for a name, `ysiwfprint<CR>` => `print(object)`
+- Quotes and any other character, put on both sides
 
 Note that key sequences must be pressed in fairly quick succession to avoid a timeout. You may extend this timeout with the [`ZVM_KEYTIMEOUT` option](#readkey-engine).
   
@@ -403,8 +420,9 @@ Then you can do any operation for the selection:
 
 1. Add surrounds for text object
 
-- `vi"` -> `S[` or `sa[` => `"object"` -> `"[object]"`
-- `va"` -> `S[` or `sa[` => `"object"` -> `["object"]`
+- `vi"` -> `S]` or `sa]` => `"object"` -> `"[object]"`
+- `va"` -> `S]` or `sa]` => `"object"` -> `["object"]`
+- `vi"` -> `S[` or `sa[` => `"object"` -> `"[ object ]"`
 
 2. Delete/Yank/Change text object
 
@@ -417,7 +435,8 @@ Increment and Decrement
 
 In normal mode, typing `ctrl-a` will increase to the next keyword, and typing
 `ctrl-x` will decrease to the next keyword. The keyword can be at the cursor,
-or to the right of the cursor (on the same line). The keyword could be as
+or to the right of the cursor (on the same line). Like Vim, a count adds that
+much (`5 ctrl-a`), leading zeros are kept (`007` => `008`), and `.` repeats it. The keyword could be as
 below:
 
 - Number (Decimal, Hexadecimal, Binary...)

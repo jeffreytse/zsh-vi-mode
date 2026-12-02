@@ -5,7 +5,6 @@ aX<Esc> 2 abc
 aX<Esc> 0 abc
 IX<Esc> 4   abc
 AX<Esc> 0 abc
-@known-bug gI is not supported
 gIX<Esc> 4   abc
 iX 2 abc
 aX 2 abc
@@ -15,20 +14,16 @@ i<Esc> 2 abc
 a<Esc> 2 abc
 i<Esc> 0 abc
 iab<BS><Esc> 0 xyz
-@known-bug a count before i/a/o doesn't repeat the insert
 3iab<Esc> 0 x
-@known-bug a count before i/a/o doesn't repeat the insert
 2aX<Esc> 0 y
 oX<Esc> 0 abc
 OX<Esc> 0 abc
 oX<Esc> 0 abc\ndef
 OX<Esc> 5 abc\ndef
 o<Esc> 0 abc
-@known-bug a count before i/a/o doesn't repeat the insert
 3oX<Esc> 0 a
 i<C-w><Esc> 11 foo bar baz
 a<C-w><Esc> 10 foo bar baz
-@known-bug Ctrl-H in insert mode can't delete before where the insert started
 i<C-h><Esc> 2 abc
 i<Left>X<Esc> 2 abc
 i<Right>X<Esc> 0 abc

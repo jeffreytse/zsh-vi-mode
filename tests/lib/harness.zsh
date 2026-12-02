@@ -8,7 +8,7 @@
 # several problems. Call `skip "reason"` to skip the current test.
 
 typeset -g ZT_ROOT=${ZT_ROOT:-${${(%):-%x}:A:h:h:h}}
-typeset -g ZT_PLUGIN=$ZT_ROOT/zsh-vi-mode.zsh
+typeset -g ZT_PLUGIN=${ZT_PLUGIN:-$ZT_ROOT/zsh-vi-mode.zsh}
 typeset -gi ZT_FAILED=0
 typeset -g ZT_SKIP_REASON=
 typeset -g ZT_KNOWN_BUG=

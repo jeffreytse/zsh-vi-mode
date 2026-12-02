@@ -35,7 +35,7 @@ source ${(q)ZT_PLUGIN}
 zvm_after_init_commands+=('print ready > ${TM_DIR}/ready')
 RC
   tm -f /dev/null new-session -d -x 100 -y 30 \
-    "env -i HOME=${(q)TM_DIR} ZDOTDIR=${(q)TM_DIR} PATH=${(q)PATH} TERM=tmux-256color LANG=${(q)${LANG:-en_US.UTF-8}} zsh -i" \
+    "env -i HOME=${(q)TM_DIR} ZDOTDIR=${(q)TM_DIR} PATH=${(q)PATH} TERM=tmux-256color LANG=${(q)${LANG:-en_US.UTF-8}} zsh -d -i" \
     || { zt_fail "could not start tmux"; return 1 }
   local until=$(( EPOCHREALTIME + 10 ))
   while [[ ! -f $TM_DIR/ready ]]; do

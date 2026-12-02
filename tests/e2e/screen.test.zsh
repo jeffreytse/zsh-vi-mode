@@ -18,7 +18,7 @@ RC
   print -r -- "startup_message off" > $SC_DIR/screenrc
   env -i HOME=$SC_DIR ZDOTDIR=$SC_DIR PATH=$PATH TERM=xterm-256color \
     LANG=${LANG:-en_US.UTF-8} SHELL=${commands[zsh]} \
-    screen -c $SC_DIR/screenrc -D -m -S $SC_NAME ${commands[zsh]} -i &!
+    screen -c $SC_DIR/screenrc -D -m -S $SC_NAME ${commands[zsh]} -d -i &!
   local until=$(( EPOCHREALTIME + 10 ))
   while [[ ! -f $SC_DIR/ready ]]; do
     (( EPOCHREALTIME > until )) && { zt_fail "zsh did not start in screen"; return 1 }

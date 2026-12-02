@@ -13,6 +13,8 @@ vim.o.startofline = true
 -- Drop Neovim's default mappings (e.g. Y is y$ in Neovim, yy in Vim) before
 -- plugins add their own
 vim.cmd("mapclear | mapclear! | tmapclear")
+-- vim-surround: don't re-indent with C rules, a shell line has none
+vim.g.surround_indent = 0
 
 -- Optional Vim plugins (e.g. vim-surround), as paths separated by ":"
 for dir in string.gmatch(os.getenv("ZT_VIM_PLUGINS") or "", "[^:]+") do

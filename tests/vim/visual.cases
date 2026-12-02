@@ -11,7 +11,6 @@ vlloh 1 abcdef
 viw 5 foo bar baz
 vaw 5 foo bar baz
 vi" 4 x "foo" y
-@known-bug a" (around quotes) doesn't include the trailing whitespace
 va" 4 x "foo" y
 vi( 3 f(ab) x
 V 2 abc
@@ -40,22 +39,16 @@ vlcX<Esc> 0 abcd
 vlsX<Esc> 0 abcd
 vlyP 0 abcd
 vly$p 0 abcd
-@known-bug after a visual case change or r the cursor stays at the end instead of the start
 vlU 0 abc
-@known-bug after a visual case change or r the cursor stays at the end instead of the start
 vlu 0 ABC
-@known-bug after a visual case change or r the cursor stays at the end instead of the start
 vl~ 0 aBc
-@known-bug after a visual case change or r the cursor stays at the end instead of the start
 vlrx 0 abcd
 Vd 4 abc\ndef\nghi
 Vjd 0 abc\ndef\nghi
 Vx 0 abc\ndef
 VyP 4 abc\ndef
 Vyp 0 abc\ndef
-@known-bug U/u in visual-line mode only change one character
 VU 0 abc def
-@known-bug U/u in visual-line mode only change one character
 Vu 0 ABC DEF
 VcX<Esc> 0 abc def
 yiwwviwp 0 foo bar

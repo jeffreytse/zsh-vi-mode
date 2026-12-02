@@ -17,5 +17,4 @@ yyjP 0 abc\ndef
 ddp 0 abc\ndef
 ddP 4 abc\ndef
 p 0 abc
-@known-bug P with an empty register moves the cursor
 P 2 abc

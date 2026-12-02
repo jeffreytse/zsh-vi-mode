@@ -18,7 +18,6 @@ de 0 foo bar
 dE 0 a.b c.d
 db 8 foo bar baz
 dB 8 a.b c.d e
-@known-bug dge deletes one character too few (Vim's ge is inclusive)
 dge 8 foo bar baz
 d$ 4 foo bar baz
 D 4 foo bar baz
@@ -31,21 +30,14 @@ dto 0 hello world
 dFo 10 hello world
 dTo 10 hello world
 d2fo 0 hello world foo
-@known-bug d% is not supported
 d% 4 x (a b) y
 dd 0 foo bar
-@known-bug after a linewise delete the cursor keeps its column instead of moving to the first non-blank
 dd 5 abc\ndef\nghi
-@known-bug after a linewise delete the cursor keeps its column instead of moving to the first non-blank
 dd 9 abc\ndef\nghi
-@known-bug a count before dd is ignored
 2dd 0 abc\ndef\nghi
 dj 0 abc\ndef\nghi
-@known-bug after a linewise delete the cursor keeps its column instead of moving to the first non-blank
 dk 5 abc\ndef\nghi
-@known-bug dG/dgg aren't linewise
 dG 4 abc\ndef\nghi
-@known-bug dG/dgg aren't linewise
 dgg 5 abc\ndef\nghi
 
 # --- Change ---------------------------------------------------------------
@@ -62,7 +54,6 @@ ccX<Esc> 2 foo bar
 SX<Esc> 2 foo bar
 ccX<Esc> 5 abc\ndef\nghi
 sX<Esc> 0 abc
-@known-bug a count before s is ignored
 3sX<Esc> 0 abcdef
 cfoX<Esc> 0 hello world
 ctoX<Esc> 0 hello world
@@ -81,7 +72,6 @@ yfoP 0 hello world
 yyp 0 abc
 yyP 4 abc\ndef
 yyp 4 abc\ndef
-@known-bug a count before yy is ignored
 2yyP 0 a\nb
 yjP 0 a\nb
 Yp 0 abc
@@ -91,9 +81,7 @@ Yjp 2 abc\ndef
 # --- Replace and case -----------------------------------------------------
 rx 0 abc
 rx 2 abc
-@known-bug a count before r is ignored
 3rx 0 abcdef
-@known-bug r with a count past the end of the line should do nothing
 9rx 0 abc
 ~ 0 abc
 ~ 2 abc
