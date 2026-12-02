@@ -4054,12 +4054,30 @@ function zvm_init() {
   zvm_bindkey viins '^_' undo
 
   # Mode agnostic editing
-  zvm_bindkey viins '^[[H'  beginning-of-line
-  zvm_bindkey vicmd '^[[H'  beginning-of-line
-  zvm_bindkey viins '^[[F'  end-of-line
-  zvm_bindkey vicmd '^[[F'  end-of-line
-  zvm_bindkey viins '^[[3~' delete-char
-  zvm_bindkey vicmd '^[[3~' delete-char
+  # Home/End/Delete send different sequences depending on the terminal
+  # and on whether keypad mode (smkx) is enabled, so bind the common
+  # ones plus whatever terminfo reports for the current terminal.
+  local -a home_keys=('^[[H' '^[OH' '^[[1~' '^[[7~')
+  local -a end_keys=('^[[F' '^[OF' '^[[4~' '^[[8~')
+  local -a del_keys=('^[[3~')
+  if zmodload zsh/terminfo 2>/dev/null; then
+    [[ -n ${terminfo[khome]} ]] && home_keys+=("${(V)terminfo[khome]}")
+    [[ -n ${terminfo[kend]} ]] && end_keys+=("${(V)terminfo[kend]}")
+    [[ -n ${terminfo[kdch1]} ]] && del_keys+=("${(V)terminfo[kdch1]}")
+  fi
+  local k
+  for k in ${(u)home_keys}; do
+    zvm_bindkey viins "$k" beginning-of-line
+    zvm_bindkey vicmd "$k" beginning-of-line
+  done
+  for k in ${(u)end_keys}; do
+    zvm_bindkey viins "$k" end-of-line
+    zvm_bindkey vicmd "$k" end-of-line
+  done
+  for k in ${(u)del_keys}; do
+    zvm_bindkey viins "$k" delete-char
+    zvm_bindkey vicmd "$k" delete-char
+  done
 
   # History search
   zvm_bindkey viins '^R' history-incremental-search-backward
