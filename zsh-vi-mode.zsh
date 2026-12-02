@@ -1028,12 +1028,36 @@ function zvm_vi_replace_chars() {
 function zvm_vi_substitute() {
   # Substitute one character in normal mode
   if [[ $ZVM_MODE == $ZVM_MODE_NORMAL ]]; then
+    CUTBUFFER=${BUFFER:$CURSOR:1}
+    zvm_clipboard_copy_buffer
     BUFFER="${BUFFER:0:$CURSOR}${BUFFER:$((CURSOR+1))}"
     zvm_reset_repeat_commands $ZVM_MODE c 0 1
     zvm_select_vi_mode $ZVM_MODE_INSERT
   else
     zvm_vi_change
   fi
+}
+
+# Run a zle builtin that fills CUTBUFFER (x, X, D), then copy
+# CUTBUFFER to the system clipboard as zvm's own widgets do
+function zvm_vi_builtin_with_copy() {
+  zle $1
+  local ret=$?
+  zvm_clipboard_copy_buffer
+  return $ret
+}
+
+function zvm_vi_delete_char() { zvm_vi_builtin_with_copy vi-delete-char }
+function zvm_vi_backward_delete_char() { zvm_vi_builtin_with_copy vi-backward-delete-char }
+function zvm_vi_kill_eol() { zvm_vi_builtin_with_copy vi-kill-eol }
+
+# Yank the whole line (Y is yy in Vim): linewise like yy, so that p puts
+# it on its own line, and copied to the system clipboard
+function zvm_vi_yank_whole_line() {
+  local cursor=$CURSOR
+  zvm_select_vi_mode $ZVM_MODE_VISUAL_LINE false
+  zvm_vi_yank
+  CURSOR=$cursor
 }
 
 # Substitute all characters of a line
@@ -2419,6 +2443,9 @@ function zvm_change_surround() {
   case $action in
     S|y|a) zvm_select_vi_mode $ZVM_MODE_NORMAL;;
   esac
+
+  # Like vim-surround, leave the cursor on the opening surround
+  CURSOR=$bpos
 }
 
 # Change surround text object
@@ -3834,7 +3861,9 @@ function zvm_clipboard_copy_osc52() {
   local osc52="\033]52;c;${encoded}\a"
 
   # Check if we should wrap for tmux
-  if [[ -n $ZVM_CLIPBOARD_OSC52_TMUX ]] || [[ -n $TMUX && -z $ZVM_CLIPBOARD_OSC52_TMUX ]]; then
+  # true: always wrap, false: never wrap, unset: wrap inside tmux
+  if [[ $ZVM_CLIPBOARD_OSC52_TMUX == true ]] ||
+    [[ -n $TMUX && $ZVM_CLIPBOARD_OSC52_TMUX != false ]]; then
     osc52="\033Ptmux;\033${osc52}\033\\"
   fi
 
@@ -4034,6 +4063,10 @@ function zvm_init() {
   zvm_define_widget zvm_vi_substitute_whole_line
   zvm_define_widget zvm_vi_change
   zvm_define_widget zvm_vi_change_eol
+  zvm_define_widget zvm_vi_delete_char
+  zvm_define_widget zvm_vi_backward_delete_char
+  zvm_define_widget zvm_vi_kill_eol
+  zvm_define_widget zvm_vi_yank_whole_line
   zvm_define_widget zvm_vi_delete
   zvm_define_widget zvm_vi_yank
   zvm_define_widget zvm_vi_put_after
@@ -4129,6 +4162,10 @@ function zvm_init() {
   zvm_bindkey vicmd  's' zvm_vi_substitute
   zvm_bindkey vicmd  'S' zvm_vi_substitute_whole_line
   zvm_bindkey vicmd  'C' zvm_vi_change_eol
+  zvm_bindkey vicmd  'x' zvm_vi_delete_char
+  zvm_bindkey vicmd  'X' zvm_vi_backward_delete_char
+  zvm_bindkey vicmd  'D' zvm_vi_kill_eol
+  zvm_bindkey vicmd  'Y' zvm_vi_yank_whole_line
   zvm_bindkey visual 'c' zvm_vi_change
   zvm_bindkey visual 'd' zvm_vi_delete
   zvm_bindkey visual 'x' zvm_vi_delete

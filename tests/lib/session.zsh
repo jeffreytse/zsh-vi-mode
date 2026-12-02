@@ -1,0 +1,248 @@
+# Drive a real interactive zsh with zsh-vi-mode loaded, through a
+# pseudo-terminal (zsh/zpty), and read back the line editor's state.
+#
+#   zs_start [setup-line...]   start a session; setup lines run before the
+#                              plugin is sourced (put config there)
+#   zs_reset <buffer> [cursor] [mode]
+#                              begin a fresh line with this buffer, cursor
+#                              and mode (n/i, default n)
+#   zs_keys <keys>             type keys in Vim notation, then read state
+#   zs_eval <code>             run code inside a ZLE widget, then read state
+#   zs_send <bytes>            write raw bytes (no state read)
+#   zs_type <keys>             type keys without reading state
+#   zs_run <command>           run a command line, output in ZS_OUT
+#   zs_wait_output <text>      wait until the terminal output contains text
+#   zs_dump                    read state now
+#   zs_mark                    clear the captured terminal output
+#   zs_stop                    end the session
+#
+# After a state read these are set:
+#   zs_buffer zs_cursor zs_mode zs_mark zs_region_active zs_cutbuffer
+#   zs_keymap zs_region_highlight (array) zs_v (assoc, see ZS_DUMP_VARS)
+# and ZS_OUT holds the raw terminal output since the last zs_mark.
+
+zmodload zsh/zpty zsh/datetime zsh/zselect 2>/dev/null
+source ${${(%):-%x}:A:h}/keys.zsh
+
+typeset -g ZS_DIR= ZS_OUT= ZS_LAST_OUT=
+typeset -gi ZS_SEQ=0
+typeset -ga ZS_DUMP_VARS=() ZS_ENV=()
+typeset -gA zs_v
+typeset -ga zs_region_highlight
+typeset -g ZS_TERM=${ZS_TERM:-xterm-256color}
+# Long enough to cover ZVM_KEYTIMEOUT below, so an ambiguous key prefix
+# has resolved before the state is read.
+typeset -g ZS_SETTLE=${ZS_SETTLE:-0.3}
+typeset -g ZS_ESC_PAUSE=${ZS_ESC_PAUSE:-0.12}
+
+# Read whatever output is available without blocking.
+zs_drain() {
+  local chunk
+  while zpty -rt ZT chunk 2>/dev/null; do
+    ZS_OUT+=$chunk
+    ZS_LAST_OUT+=$chunk
+  done
+  (( ${#ZS_LAST_OUT} > 4000 )) && ZS_LAST_OUT=${ZS_LAST_OUT: -4000}
+  return 0
+}
+
+# zs_sleep <seconds>  -- wait while draining output
+zs_sleep() {
+  local until=$(( EPOCHREALTIME + $1 ))
+  while (( EPOCHREALTIME < until )); do
+    zselect -t 1 2>/dev/null
+    zs_drain
+  done
+}
+
+zs_start() {
+  zs_stop 2>/dev/null
+  ZS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/zvm-test.XXXXXX") || return 1
+  ZS_SEQ=0 ZS_OUT= ZS_LAST_OUT=
+  local setup=${(F)@}
+  local dump_vars=${(j: :)ZS_DUMP_VARS}
+  cat > $ZS_DIR/rc.zsh <<EOF
+stty cols 200 rows 50 2>/dev/null
+print -r -- \$\$ > \$ZT_DIR/pid
+PS1='\$ '; RPS1=; PS2='> '
+unsetopt beep
+HISTFILE=; SAVEHIST=0
+ZVM_LINE_INIT_MODE=i
+ZVM_KEYTIMEOUT=0.15
+# Never open a real editor (vv) in a test session
+ZVM_VI_EDITOR=true
+EDITOR=true VISUAL=true
+ZVM_READKEY_ENGINE=${ZVM_TEST_ENGINE:-nex}
+$setup
+source ${(q)ZT_PLUGIN}
+_zt_seq=0
+_zt_dump_vars=($dump_vars)
+_zt_dump() {
+  if [[ -f \$ZT_DIR/cmd ]]; then
+    source \$ZT_DIR/cmd
+    command rm -f \$ZT_DIR/cmd
+  fi
+  (( _zt_seq++ ))
+  local v
+  {
+    print -r -- "zs_buffer=\${(q+)BUFFER}"
+    print -r -- "zs_cursor=\$CURSOR"
+    print -r -- "zs_mode=\${(q+)ZVM_MODE}"
+    print -r -- "zs_mark=\$MARK"
+    print -r -- "zs_region_active=\$REGION_ACTIVE"
+    print -r -- "zs_cutbuffer=\${(q+)CUTBUFFER}"
+    print -r -- "zs_keymap=\${(q+)KEYMAP}"
+    print -r -- "zs_region_highlight=(\${(@q+)region_highlight})"
+    print -r -- "zs_v=()"
+    for v in \$_zt_dump_vars; do
+      print -r -- "zs_v[\$v]=\${(q+)\${(j: :)\${(P)v}}}"
+    done
+    print -r -- "zs_seq=\$_zt_seq"
+  } > \$ZT_DIR/state.tmp && command mv -f \$ZT_DIR/state.tmp \$ZT_DIR/state
+}
+zle -N _zt_dump
+_zt_after_init() {
+  bindkey -M viins "^T" _zt_dump
+  bindkey -M vicmd "^T" _zt_dump
+  bindkey -M visual "^T" _zt_dump
+  print ready > \$ZT_DIR/ready
+}
+# With ZVM_INIT_MODE=sourcing zvm_init has already run
+if \$ZVM_INIT_DONE; then _zt_after_init; else zvm_after_init_commands+=(_zt_after_init); fi
+EOF
+  zpty ZT "env -i HOME=${(q)ZS_DIR} PATH=${(q)PATH} TERM=${(q)ZS_TERM} LANG=${(q)${LANG:-en_US.UTF-8}} ZT_DIR=${(q)ZS_DIR} ${(j: :)${(@q)ZS_ENV}} zsh -f -i" || return 1
+  zs_sleep 0.2
+  zpty -w ZT "source ${(q)ZS_DIR}/rc.zsh"
+  local until=$(( EPOCHREALTIME + 10 ))
+  while [[ ! -f $ZS_DIR/ready ]]; do
+    (( EPOCHREALTIME > until )) && { zt_fail "session did not start: $(zt_show "${ZS_LAST_OUT: -300}")"; return 1 }
+    zs_sleep 0.02
+  done
+  zs_sleep 0.1
+  zs_dump
+}
+
+zs_stop() {
+  # The session may ignore SIGHUP (e.g. when started from a background
+  # job), so kill it explicitly before releasing the pty.
+  if [[ -n $ZS_DIR && -f $ZS_DIR/pid ]]; then
+    kill -KILL $(<$ZS_DIR/pid) 2>/dev/null
+  fi
+  zpty -d ZT 2>/dev/null
+  [[ -n $ZS_DIR && -d $ZS_DIR ]] && command rm -rf -- $ZS_DIR
+  ZS_DIR=
+  return 0
+}
+
+zs_send() {
+  zpty -wn ZT "$1"
+}
+
+# Ask the session to write its state, then load it.
+zs_dump() {
+  local want=$(( ZS_SEQ + 1 ))
+  zpty -wn ZT $'\x14'   # ^T
+  local until=$(( EPOCHREALTIME + 5 )) resend=$(( EPOCHREALTIME + 1 ))
+  while :; do
+    zs_drain
+    # A key sent while zsh was between lines can be dropped; ask again
+    if (( EPOCHREALTIME > resend )); then
+      zpty -wn ZT $'\x14'
+      resend=$(( EPOCHREALTIME + 1 ))
+    fi
+    if [[ -f $ZS_DIR/state ]]; then
+      source $ZS_DIR/state
+      (( zs_seq >= want )) && break
+    fi
+    if (( EPOCHREALTIME > until )); then
+      zt_fail "no state from session (stuck?); last output: $(zt_show "${ZS_LAST_OUT: -300}")"
+      return 1
+    fi
+    zselect -t 1 2>/dev/null
+  done
+  ZS_SEQ=$zs_seq
+}
+
+# zs_eval <code>  -- run code inside a widget, then read state
+zs_eval() {
+  print -r -- "$1" > $ZS_DIR/cmd
+  zs_dump
+}
+
+# zs_reset <buffer> [cursor] [mode]
+zs_reset() {
+  local buf=$1 cur=${2:-0} mode=${3:-n}
+  local sel
+  case $mode in
+    n) sel='zvm_select_vi_mode $ZVM_MODE_NORMAL';;
+    i) sel='zvm_select_vi_mode $ZVM_MODE_INSERT';;
+    *) sel=":";;
+  esac
+  # ^C: abandon the line, fresh undo history. zsh discards typeahead on
+  # ^C, so wait for the new prompt before sending anything else.
+  zs_mark
+  zpty -wn ZT $'\x03'
+  local until=$(( EPOCHREALTIME + 1 ))
+  while [[ $ZS_OUT != *'$ '* ]] && (( EPOCHREALTIME < until )); do
+    zselect -t 1 2>/dev/null
+    zs_drain
+  done
+  print -r -- "CUTBUFFER=; killring=(); ZVM_REPEAT_COMMANDS=(\$ZVM_MODE_NORMAL i)
+BUFFER=${(q)buf}; $sel; CURSOR=$cur; REGION_ACTIVE=0
+zle split-undo; UNDO_LIMIT_NO=\$UNDO_CHANGE_NO" > $ZS_DIR/cmd
+  zs_dump
+  ZS_OUT=
+}
+
+# zs_keys <keys>  -- type keys (Vim notation), wait, read state
+zs_keys() {
+  local chunk
+  zt_keys_to_chunks "$1"
+  for chunk in $reply; do
+    zpty -wn ZT "$chunk"
+    [[ $chunk == *$'\e' ]] && zs_sleep $ZS_ESC_PAUSE
+  done
+  zs_sleep $ZS_SETTLE
+  zs_dump
+}
+
+zs_mark() {
+  zs_drain
+  ZS_OUT=
+}
+
+# zs_type <keys>  -- type keys (Vim notation) without reading state, e.g.
+# to look at the terminal output while zvm waits for more keys
+zs_type() {
+  local chunk
+  zt_keys_to_chunks "$1"
+  for chunk in $reply; do
+    zpty -wn ZT "$chunk"
+    [[ $chunk == *$'\e' ]] && zs_sleep $ZS_ESC_PAUSE
+  done
+  zs_sleep $ZS_SETTLE
+}
+
+# zs_run <command>  -- accept a command line and wait until it has run;
+# the command's output is in ZS_OUT
+zs_run() {
+  zs_reset "$1" ${#1} i
+  zs_mark
+  zpty -wn ZT $'\r'
+  zs_sleep 0.3
+  zs_dump
+}
+
+# zs_wait_output <text> [timeout=2]  -- wait until ZS_OUT contains text;
+# fails the test if it doesn't show up. Prefer this over fixed sleeps.
+zs_wait_output() {
+  local until=$(( EPOCHREALTIME + ${2:-2} ))
+  while [[ $ZS_OUT != *"$1"* ]]; do
+    if (( EPOCHREALTIME > until )); then
+      zt_fail "terminal output never contained: $(zt_show "$1")"$'\n'"      output: $(zt_show "${ZS_OUT: -300}")"
+      return 1
+    fi
+    zselect -t 1 2>/dev/null
+    zs_drain
+  done
+}

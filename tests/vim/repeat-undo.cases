@@ -1,0 +1,37 @@
+# Repeat (.), undo (u) and redo (Ctrl-R).
+
+# --- Repeat ---------------------------------------------------------------
+dw. 0 a b c d
+@known-bug . doesn't repeat x
+x.. 0 abcdef
+@known-bug . doesn't repeat x
+3x. 0 abcdefgh
+dw2. 0 a b c d e
+@known-bug . after dd leaves an empty line and zvm waits for more keys
+dd. 0 a\nb\nc
+ciwX<Esc>w. 0 foo bar
+cwX<Esc>w. 0 foo bar
+AX<Esc>. 0 ab
+@known-bug after repeating an insert with . the cursor is one character too far right
+iX<Esc>. 1 ab
+aX<Esc>l. 0 ab
+oX<Esc>. 0 a
+rXl. 0 abc
+@known-bug . doesn't repeat ~
+~. 0 abcd
+dfo. 0 foo bar boo
+@known-bug . doesn't repeat gU/gu/g~
+gUiww. 0 abc def
+@known-bug . doesn't repeat p
+xp. 0 abcd
+
+# --- Undo / redo ----------------------------------------------------------
+xu 0 abc
+dwu 0 foo bar
+dwdwu 0 a b c
+xxuu 0 abc
+xu<C-r> 0 abc
+ciwX<Esc>u 4 foo bar
+AX<Esc>u 0 abc
+ddu 4 abc\ndef
+u 0 abc

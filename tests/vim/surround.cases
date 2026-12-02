@@ -1,0 +1,70 @@
+# Surround keys, checked against tpope/vim-surround (zsh-vi-mode's
+# default "classic" surround keybindings follow it).
+@vim-plugin tpope/vim-surround@3d188ed2113431cf8dac77be61b842acb64433d9
+
+# --- Change (cs) ----------------------------------------------------------
+cs"' 3 x "foo" y
+cs'" 3 x 'foo' y
+cs"` 3 x "foo" y
+cs)] 3 f(ab) x
+@note zsh-vi-mode adds no inner spaces for an opening bracket (README: S[ gives [object]), unlike vim-surround
+@expect 1 n f[ab] x
+cs([ 3 f(ab) x
+@note zsh-vi-mode adds no inner spaces for an opening bracket (README: S[ gives [object]), unlike vim-surround
+@expect 1 n f(ab) x
+cs)( 3 f(ab) x
+cs]) 3 x[ab] y
+@note zsh-vi-mode adds no inner spaces for an opening bracket (README: S[ gives [object]), unlike vim-surround
+@expect 2 n x (foo) y
+cs"( 3 x "foo" y
+cs") 3 x "foo" y
+cs"] 3 x "foo" y
+@note zsh-vi-mode adds no inner spaces for an opening bracket (README: S[ gives [object]), unlike vim-surround
+@expect 2 n x {foo} y
+cs"{ 3 x "foo" y
+cs"} 3 x "foo" y
+cs"> 3 x "foo" y
+@known-bug no forward search for the surround when the cursor is before it
+cs"' 1 x "foo" y
+
+# --- Delete (ds) ----------------------------------------------------------
+ds" 3 x "foo" y
+ds' 3 x 'foo' y
+ds( 3 f(ab) x
+ds) 3 f(ab) x
+ds] 3 x[ab] y
+ds} 3 x{ab} y
+@known-bug no forward search for the surround when the cursor is before it
+ds" 1 x "foo" y
+
+# --- Add (ys) -------------------------------------------------------------
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysiw" 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysiw' 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysiw) 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysiw( 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysiw] 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysiw[ 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysiw} 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysaw" 4 foo bar baz
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysi"( 4 x "foo" y
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ys$" 4 foo bar
+@known-bug ys{motion}{char} is not supported (README lists only S, cs and ds)
+ysw" 0 foo bar
+
+# --- Visual (S) -----------------------------------------------------------
+viwS" 4 foo bar
+viwS) 4 foo bar
+@note zsh-vi-mode adds no inner spaces for an opening bracket (README: S[ gives [object]), unlike vim-surround
+@expect 4 n foo (bar)
+viwS( 4 foo bar
+vllS' 0 abcdef

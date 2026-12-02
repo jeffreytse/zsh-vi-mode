@@ -1,0 +1,36 @@
+# Ctrl-A / Ctrl-X on numbers (Neovim's default nrformats: bin,hex).
+
+<C-a> 0 12
+<C-x> 0 12
+@known-bug Ctrl-A/Ctrl-X don't search forward for a number after the cursor
+<C-a> 0 x 12 y
+<C-a> 4 x 12 y
+@known-bug Ctrl-A/Ctrl-X ignore a count
+5<C-a> 0 12
+@known-bug Ctrl-A/Ctrl-X ignore a count
+3<C-x> 0 2
+<C-a> 0 -1
+<C-x> 0 0
+<C-a> 0 -12
+<C-a> 0 9
+<C-x> 0 10
+<C-a> 0 0x0f
+<C-a> 0 0xff
+<C-x> 0 0x10
+<C-a> 0 0XFF
+<C-a> 0 0b101
+<C-x> 0 0b100
+<C-a> 4 abc 9
+@known-bug Ctrl-A/Ctrl-X don't search forward for a number after the cursor
+<C-x> 0 x-5
+<C-a> 3 abc
+@known-bug Ctrl-A/Ctrl-X don't find numbers inside words
+<C-a> 0 a1b2
+@known-bug Ctrl-A/Ctrl-X don't find numbers inside words
+<C-a> 2 a1b2
+@known-bug . doesn't repeat Ctrl-A/Ctrl-X
+<C-a>. 0 1
+@known-bug Ctrl-A/Ctrl-X drop leading zeros (007 becomes 8, Vim gives 008)
+<C-a> 0 007
+@known-bug Ctrl-A/Ctrl-X drop leading zeros (007 becomes 8, Vim gives 008)
+<C-x> 0 010
