@@ -519,6 +519,11 @@ function zvm_find_bindkey_widget() {
       # need to remove the escape backslash `\`
       if [[ ${prefix_keys: -1} == '\' ]]; then
         prefix_keys=${prefix_keys:0:-1}
+      # If the last key is a control key in caret notation (e.g.
+      # ^[, ^X) we need to remove the whole pair, as a dangling `^`
+      # matches no bindings at all
+      elif [[ ${prefix_keys: -1} == '^' ]]; then
+        prefix_keys=${prefix_keys:0:-1}
       fi
     fi
 
@@ -617,6 +622,17 @@ function zvm_readkeys() {
       pattern="${pattern}${k}"
     fi
 
+    # A lone escape never waits for more keys: escape sequences
+    # and alt-chords arrive within ZVM_ESCAPE_KEYTIMEOUT and have
+    # already been read above, so waiting any longer would only
+    # delay leaving insert mode (see #111). Only its exact binding
+    # matters, so skip the prefix scan as well.
+    if [[ "${keys}" == $'\e' ]]; then
+      zvm_find_bindkey_widget $keymap "$pattern"
+      key=; widget=${retval[2]}
+      break
+    fi
+
     # Find out widgets that match this key pattern
     zvm_find_bindkey_widget $keymap "$pattern" true
     result=(${retval[@]})
@@ -629,20 +645,7 @@ function zvm_readkeys() {
     esac
 
     # Evaluate the readkey timeout
-    # Special timeout for the escape sequence
-    if [[ "${keys}" == $'\e' ]]; then
-      timeout=$ZVM_ESCAPE_KEYTIMEOUT
-      # Check if there is any one custom escape sequence
-      local i=
-      for ((i=1; i<=${#result[@]}; i=i+2)); do
-        if [[ "${result[$i]}" =~ '^\^\[\[?[A-Z0-9]*~?\^\[' ]]; then
-          timeout=$ZVM_KEYTIMEOUT
-          break
-        fi
-      done
-    else
-      timeout=$ZVM_KEYTIMEOUT
-    fi
+    timeout=$ZVM_KEYTIMEOUT
 
     # Wait for reading next key, and we should save the widget
     # as the final widget if it is full matching
