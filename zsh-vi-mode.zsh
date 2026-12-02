@@ -288,6 +288,7 @@ fi
 # The zle_highlight `region` entry managed by zsh-vi-mode (empty
 # when the user configured the region style themselves)
 ZVM_ZLE_HIGHLIGHT_REGION=
+ZVM_PUT_HIGHLIGHT_STATE=
 
 # Default zvm readkey engines
 ZVM_READKEY_ENGINE_NEX='nex'
@@ -1198,6 +1199,7 @@ function zvm_vi_put_after() {
   local count=${NUMERIC:-1}
   local head= foot=
   local content=${CUTBUFFER}
+  local offset=1
 
   if [[ ${content: -1} == $'\n' ]]; then
     local pos=${CURSOR}
@@ -1228,6 +1230,7 @@ function zvm_vi_put_after() {
       repeated+="$content"
     done
 
+    offset=0
     BUFFER="${head}${repeated}${foot}"
     CURSOR=$pos
   else
@@ -1251,8 +1254,9 @@ function zvm_vi_put_after() {
     CURSOR=$CURSOR+$#repeated
   fi
 
-  # Refresh display
+  # Refresh display and highlight the put text
   zvm_highlight clear
+  zvm_highlight_put $(($#head+$offset)) $(($#head+$#repeated+$offset))
 }
 
 # Put cutbuffer before the cursor
@@ -1303,8 +1307,9 @@ function zvm_vi_put_before() {
     CURSOR=$((CURSOR-1))
   fi
 
-  # Refresh display
+  # Refresh display and highlight the put text
   zvm_highlight clear
+  zvm_highlight_put $#head $(($#head+$#repeated))
 }
 
 # Replace a selection
@@ -3194,6 +3199,25 @@ function zvm_sync_zle_highlight_region() {
   fi
 }
 
+# Highlight the text just put (p/P). Like the native vi put, the
+# highlight only lasts until the next change (cursor, buffer or mode).
+function zvm_highlight_put() {
+  zvm_highlight custom $1 $2
+  ZVM_PUT_HIGHLIGHT_STATE="$ZVM_MODE:$CURSOR:$BUFFER"
+}
+
+# Clear the put highlight once anything changed since the put, or
+# always with "force"
+function zvm_clear_put_highlight() {
+  [[ -z $ZVM_PUT_HIGHLIGHT_STATE ]] && return
+  if [[ $1 != force &&
+    $ZVM_PUT_HIGHLIGHT_STATE == "$ZVM_MODE:$CURSOR:$BUFFER" ]]; then
+    return
+  fi
+  ZVM_PUT_HIGHLIGHT_STATE=
+  zvm_highlight clear noredraw
+}
+
 # Highlight content
 function zvm_highlight() {
   local opt=${1:-mode}
@@ -3228,8 +3252,11 @@ function zvm_highlight() {
       redraw=true
       ;;
     clear)
-      zle redisplay
-      redraw=true
+      # No redraw from the zle-line-pre-redraw hook (see below)
+      if [[ $2 != noredraw ]]; then
+        zle redisplay
+        redraw=true
+      fi
       ;;
     redraw) redraw=true;;
   esac
@@ -3630,6 +3657,7 @@ function zvm_update_cursor() {
 
 # Updates highlight region
 function zvm_update_highlight() {
+  zvm_clear_put_highlight
   case "$ZVM_MODE" in
     $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
       zvm_highlight mode noredraw
@@ -3860,6 +3888,9 @@ function zvm_zle-line-finish() {
   local shape=$(zvm_cursor_style $ZVM_CURSOR_USER_DEFAULT)
   zvm_set_cursor $shape
   zvm_switch_keyword_history=()
+
+  # Don't leave the put highlight on the accepted line
+  zvm_clear_put_highlight force
 
   # Don't stop other zle-line-finish hooks (see zvm_zle-line-pre-redraw)
   return 0
