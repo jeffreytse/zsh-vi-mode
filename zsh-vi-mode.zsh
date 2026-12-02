@@ -3697,6 +3697,10 @@ function zvm_zle-line-pre-redraw() {
   fi
   zvm_update_highlight
   zvm_update_repeat_commands
+
+  # Always succeed: add-zle-hook-widget's dispatcher stops running
+  # the remaining hooks as soon as one of them returns non-zero.
+  return 0
 }
 
 # Start every prompt in the correct vi mode
@@ -3713,6 +3717,9 @@ function zvm_zle-line-init() {
     $ZVM_MODE_INSERT) zvm_select_vi_mode $ZVM_MODE_INSERT;;
     *) zvm_select_vi_mode $ZVM_MODE_NORMAL;;
   esac
+
+  # Don't stop other zle-line-init hooks (see zvm_zle-line-pre-redraw)
+  return 0
 }
 
 # Restore the user default cursor style after prompt finish
@@ -3727,6 +3734,9 @@ function zvm_zle-line-finish() {
   local shape=$(zvm_cursor_style $ZVM_CURSOR_USER_DEFAULT)
   zvm_set_cursor $shape
   zvm_switch_keyword_history=()
+
+  # Don't stop other zle-line-finish hooks (see zvm_zle-line-pre-redraw)
+  return 0
 }
 
 # Initialize vi-mode for widgets, keybindings, etc.
