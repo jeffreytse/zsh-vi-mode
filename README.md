@@ -486,11 +486,16 @@ Enable:
 ZVM_SYSTEM_CLIPBOARD_ENABLED=true
 ```
 
-Auto-detection:
+Auto-detection (first match wins, same order as Neovim's clipboard provider):
 
 - macOS: `pbcopy` and `pbpaste`
-- Wayland: `wl-copy` and `wl-paste -n`, or `waycopy` and `waypaste`
-- X11: `xclip` or `xsel`
+- Wayland (`$WAYLAND_DISPLAY` set): `wl-copy` and `wl-paste`, or `waycopy` and `waypaste`
+- X11 (`$DISPLAY` set): `xsel` or `xclip`
+- Remote: `lemonade`, `doitclient`
+- Windows: `win32yank.exe`, `putclip`/`getclip` (Cygwin), `clip.exe` and
+  `powershell.exe Get-Clipboard` (WSL), `clip` and `powershell` (Cygwin, MSYS2)
+- Termux: `termux-clipboard-set` and `termux-clipboard-get`
+- tmux (`$TMUX` set): `tmux load-buffer` and `tmux save-buffer`
 
 Override commands:
 
