@@ -448,6 +448,13 @@ function zvm_define_widget() {
   local func=$2 || $1
   local result=($(zle -l -L "${widget}"))
 
+  # Join add-zle-hook-widget's dispatcher rather than wrap it: a wrapper that
+  # calls azhw:<hook> loops once the dispatcher lists that wrapper.
+  if [[ ${#result[@]} == 4 && ${result[4]} == "azhw:${widget}" ]]; then
+    add-zle-hook-widget $widget $func
+    return
+  fi
+
   # Check if existing the same name
   if [[ ${#result[@]} == 4 ]]; then
     local rawfunc=${result[4]}
