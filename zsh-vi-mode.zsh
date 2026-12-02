@@ -3219,7 +3219,11 @@ function zvm_highlight() {
           zvm_sync_zle_highlight_region
           ;;
       esac
-      redraw=true
+      # Called from the zle-line-pre-redraw hook, the line is about
+      # to be redrawn anyway, an extra redraw here would paint an
+      # intermediate frame before the other pre-redraw hooks (e.g.
+      # highlighting plugins) run, which makes the selection flicker.
+      [[ $2 == noredraw ]] || redraw=true
       ;;
     custom)
       local bpos=$2 epos=$3
@@ -3623,7 +3627,7 @@ function zvm_update_cursor() {
 function zvm_update_highlight() {
   case "$ZVM_MODE" in
     $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
-      zvm_highlight
+      zvm_highlight mode noredraw
       ;;
   esac
 }
@@ -3800,8 +3804,28 @@ function zvm_zle-line-pre-redraw() {
   return 0
 }
 
+# Keep our zle-line-pre-redraw hook the last one run by the
+# add-zle-hook-widget dispatcher, so that our visual selection
+# highlight is applied on top of the highlights of other plugins
+# (e.g. zsh-syntax-highlighting) that are hooked after us.
+function zvm_keep_pre_redraw_hook_last() {
+  local hook=zle-line-pre-redraw
+  local -a hooks
+  zstyle -a $hook widgets hooks || return 0
+
+  # Hook entries are "index:widget", run in numeric index order
+  local mine=${(M)hooks[@]:#<->:(user:|)zvm_zle-line-pre-redraw}
+  [[ -z $mine ]] && return 0
+  [[ ${${(@On)hooks[@]}[1]} == $mine ]] && return 0
+
+  add-zle-hook-widget -d $hook ${mine#<->:}
+  add-zle-hook-widget $hook ${mine#<->:}
+}
+
 # Start every prompt in the correct vi mode
 function zvm_zle-line-init() {
+  zvm_keep_pre_redraw_hook_last
+
   # Save last mode
   local mode=${ZVM_MODE:-$ZVM_MODE_INSERT}
 
