@@ -2080,25 +2080,22 @@ function zvm_repeat_command {
 
 # Edit command line in EDITOR
 function zvm_vi_edit_command_line() {
-  # Create a temporary file and save the BUFFER to it
-  local tmp_file=$(mktemp ${ZVM_TMPDIR}/zshXXXXXX)
+  # Edit the BUFFER in a temporary file created (and deleted
+  # afterwards) by zsh itself, like zsh's own edit-command-line.
+  # The .zsh suffix lets editors pick the zsh syntax highlighting
+  # (TMPSUFFIX needs zsh >= 5.6, older versions just omit it).
+  local TMPPREFIX=${ZVM_TMPDIR%/}/zsh TMPSUFFIX=.zsh
+  () {
+    # Edit the file with the specific editor, in case of
+    # the warning about input not from a terminal (e.g.
+    # vim), we should tell the editor input is from the
+    # terminal and not from standard input.
+    "${(@Q)${(z)${ZVM_VI_EDITOR}}}" $1 </dev/tty
 
-  # Some users may config the noclobber option to prevent from
-  # overwriting existing files with the > operator, we should
-  # use >! operator to ignore the noclobber.
-  echo "$BUFFER" >! "$tmp_file"
-
-  # Edit the file with the specific editor, in case of
-  # the warning about input not from a terminal (e.g.
-  # vim), we should tell the editor input is from the
-  # terminal and not from standard input.
-  "${(@Q)${(z)${ZVM_VI_EDITOR}}}" $tmp_file </dev/tty
-
-  # Reload the content to the BUFFER from the temporary
-  # file after editing, and delete the temporary file.
-  # Avoid user aliases and functions (e.g. cat=bat, rm='rm -i').
-  BUFFER=$(<"$tmp_file")
-  command rm -f -- "$tmp_file"
+    # Reload the content to the BUFFER from the temporary file
+    # after editing, avoiding user aliases and functions (cat=bat)
+    BUFFER=$(<"$1")
+  } =(print -r -- "$BUFFER")
 
   # Exit the visual mode
   case $ZVM_MODE in
