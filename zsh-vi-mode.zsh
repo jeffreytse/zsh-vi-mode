@@ -3620,6 +3620,13 @@ function zvm_cursor_style() {
     fi
   fi
 
+  # GNU screen doesn't forward cursor style sequences to the outer
+  # terminal, so pass them through in a DCS. Only do it in a real GNU
+  # screen (which sets STY), as tmux may also report TERM=screen*.
+  if [[ -n $style && $term == screen* && -n $STY ]]; then
+    style='\eP'"$style"'\e\\'
+  fi
+
   echo $style
 }
 
