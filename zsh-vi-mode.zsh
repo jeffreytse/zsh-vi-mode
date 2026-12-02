@@ -1850,8 +1850,7 @@ function zvm_range_handler() {
     fi
   elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?l$' ]]; then
     count=${match[1]:-1}
-    count=$((count-1))
-    navkey=${count}l
+    navkey=l
   elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?G$' ]]; then
     count=${match[1]:-1}
     navkey=G
@@ -1869,6 +1868,12 @@ function zvm_range_handler() {
   # Fold the leading count in (2c2w acts like c4w, like vim)
   if (( leading > 1 )); then
     (( count = leading * count ))
+  fi
+
+  # `[cdy]Nl` covers N characters, so the cursor only moves N-1
+  # characters to the right (the range is inclusive)
+  if [[ $navkey == l ]]; then
+    count=$((count-1))
   fi
 
   # Handle navigation
@@ -1952,6 +1957,11 @@ function zvm_range_handler() {
 
       if zvm_navigation_handler "${count}${navkey}"; then
         keys="${keys[1]}${retval}"
+        # Record the real character count for `l` (it moved count
+        # characters but covers count+1), so repeating it is exact
+        if [[ $navkey == l ]]; then
+          keys="${keys[1]}$((count+1))l"
+        fi
       else
         exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE
       fi
@@ -2414,6 +2424,9 @@ function zvm_change_surround_text_object() {
 # Repeat last change
 function zvm_repeat_change() {
   local times=${NUMERIC:-1}
+  # The count is applied by the loop below; clear it so the
+  # repeated commands don't apply it a second time
+  unset NUMERIC
   ZVM_REPEAT_MODE=true
   ZVM_RESET_PROMPT_DISABLED=true
 
