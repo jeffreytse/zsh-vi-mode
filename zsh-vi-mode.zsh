@@ -200,11 +200,14 @@
 # - For macOS, you can set it to `pbcopy` and `pbpaste`
 # - For Linux, you can set it to `xclip -selection clipboard` and
 #   `xclip -selection clipboard -o`)
-# - For Wayland, you can also use `wl-copy` and `wl-paste`, or `waycopy` and `waypaste`
+# - For Wayland, you can also use `wl-copy` and `wl-paste`, or `waycopy`
+#   and `waypaste`
 # - For WSL, you can also use `clip.exe`
 #
 # If you don't set these two commands, the plugin will try to detect them
-# automatically for you.
+# automatically for you, in the same order as Neovim: pbcopy, wl-copy,
+# waycopy (Wayland), xsel, xclip (X11), lemonade, doitclient, win32yank,
+# putclip, clip (WSL, Cygwin), termux-clipboard-set and tmux.
 #
 # ZVM_CLIPBOARD_USE_OSC52
 # use OSC 52 escape sequence for clipboard (default is false), this is useful
@@ -3717,31 +3720,68 @@ function zvm_clipboard_detect() {
   if [[ -n $ZVM_CLIPBOARD_COPY_CMD && -n $ZVM_CLIPBOARD_PASTE_CMD ]]; then
     return
   fi
+
+  # Follow the detection order of Neovim's clipboard provider. The copy
+  # command runs synchronously, so tools that would stay in the
+  # foreground to serve the selection are left to fork (e.g. no
+  # `xsel --nodetach` or `xclip -quiet`).
+  local copy= paste=
   if zvm_exist_command pbcopy && zvm_exist_command pbpaste; then
-    ZVM_CLIPBOARD_COPY_CMD='pbcopy'
-    ZVM_CLIPBOARD_PASTE_CMD='pbpaste'
-    return
+    copy='env -u LC_ALL LC_CTYPE=UTF-8 pbcopy'
+    paste='env -u LC_ALL LC_CTYPE=UTF-8 pbpaste'
+  elif [[ -n $WAYLAND_DISPLAY ]] &&
+    zvm_exist_command wl-copy && zvm_exist_command wl-paste; then
+    copy='wl-copy --type text/plain'
+    paste='wl-paste --no-newline'
+  elif [[ -n $WAYLAND_DISPLAY ]] &&
+    zvm_exist_command waycopy && zvm_exist_command waypaste; then
+    copy='waycopy'
+    paste='waypaste'
+  elif [[ -n $DISPLAY ]] && zvm_exist_command xsel &&
+    xsel -o -b >/dev/null 2>&1; then
+    copy='xsel --clipboard -i'
+    paste='xsel --clipboard -o'
+  elif [[ -n $DISPLAY ]] && zvm_exist_command xclip; then
+    copy='xclip -selection clipboard'
+    paste='xclip -selection clipboard -o'
+  elif zvm_exist_command lemonade; then
+    copy='lemonade copy'
+    paste='lemonade paste'
+  elif zvm_exist_command doitclient; then
+    copy='doitclient wclip'
+    paste='doitclient wclip -r'
+  elif zvm_exist_command win32yank.exe; then
+    copy='win32yank.exe -i --crlf'
+    paste='win32yank.exe -o --lf'
+  elif zvm_exist_command putclip && zvm_exist_command getclip; then
+    copy='putclip'
+    paste='getclip'
+  elif zvm_exist_command clip.exe && zvm_exist_command powershell.exe; then
+    # WSL
+    copy='clip.exe'
+    paste="powershell.exe -NoProfile -NoLogo -Command Get-Clipboard | tr -d '\\r'"
+  elif zvm_exist_command clip && zvm_exist_command powershell; then
+    # Cygwin, MSYS2
+    copy='clip'
+    paste="powershell -NoProfile -NoLogo -Command Get-Clipboard | tr -d '\\r'"
+  elif zvm_exist_command termux-clipboard-set &&
+    zvm_exist_command termux-clipboard-get; then
+    copy='termux-clipboard-set'
+    paste='termux-clipboard-get'
+  elif [[ -n $TMUX ]] && zvm_exist_command tmux; then
+    # tmux >= 3.2 can also forward the buffer to the system clipboard
+    local version=${${(s: :)$(tmux -V 2>/dev/null)}[2]}
+    if autoload -Uz is-at-least &&
+      is-at-least 3.2 ${version//[^0-9.]/}; then
+      copy='tmux load-buffer -w -'
+    else
+      copy='tmux load-buffer -'
+    fi
+    paste='tmux refresh-client -l && sleep 0.05 && tmux save-buffer -'
   fi
-  if zvm_exist_command wl-copy && zvm_exist_command wl-paste; then
-    ZVM_CLIPBOARD_COPY_CMD='wl-copy'
-    ZVM_CLIPBOARD_PASTE_CMD='wl-paste -n'
-    return
-  fi
-  if zvm_exist_command waycopy && zvm_exist_command waypaste; then
-    ZVM_CLIPBOARD_COPY_CMD='waycopy'
-    ZVM_CLIPBOARD_PASTE_CMD='waypaste'
-    return
-  fi
-  if zvm_exist_command xclip; then
-    ZVM_CLIPBOARD_COPY_CMD='xclip -selection clipboard'
-    ZVM_CLIPBOARD_PASTE_CMD='xclip -selection clipboard -o'
-    return
-  fi
-  if zvm_exist_command xsel; then
-    ZVM_CLIPBOARD_COPY_CMD='xsel --clipboard -i'
-    ZVM_CLIPBOARD_PASTE_CMD='xsel --clipboard -o'
-    return
-  fi
+
+  ZVM_CLIPBOARD_COPY_CMD=$copy
+  ZVM_CLIPBOARD_PASTE_CMD=$paste
 }
 
 # Check if clipboard is available
