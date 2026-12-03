@@ -40,7 +40,7 @@ removed along with the fix.
 | `behavior/` | features through real key presses: highlighting, cursor shapes, clipboard, key sequences, hooks, `vv`, the public API (`api.test.zsh`), other plugins (`interop.test.zsh`) | an interactive `zsh -i` driven through a pseudo-terminal (`zsh/zpty`), once per readkey engine |
 | `vim/` | Vim motions, operators, text objects, visual mode, repeat, surround... | each case is typed into zsh-vi-mode and compared with what **Neovim** does |
 | `e2e/` | what a user sees in a real terminal: cursor shape, colours, prompt redraw | zsh inside tmux / GNU screen |
-| `perf/` | timing: sourcing the plugin, `zvm_init`, the first prompt, time per key | `make perf`, one test at a time, once per readkey engine |
+| `perf/` | timing: sourcing the plugin, `zvm_init`, the first prompt, the first Esc, time per key | `make perf`, one test at a time, once per readkey engine |
 
 ## Timing budgets (`tests/perf/`)
 
@@ -51,6 +51,7 @@ prints every number, and fails when one goes over its budget:
 source (lazy init): 6.2 ms (budget 40 ms)
 zvm_init: 62.7 ms (budget 450 ms)
 first prompt: 72.1 ms (budget 500 ms)
+first Esc (lazy keybindings): 170.6 ms (budget 750 ms)
 w in normal mode, per key: 0.1 ms (budget 2 ms)
 ```
 

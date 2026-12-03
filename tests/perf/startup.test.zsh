@@ -40,3 +40,22 @@ test_first_prompt() {
   samples=(${(on)samples})
   zt_perf_check "first prompt" ${samples[3]} 500
 }
+
+test_first_escape() {
+  # The first time a line enters normal mode, zvm binds the normal mode
+  # keys it put off (ZVM_LAZY_KEYBINDINGS), so that first Esc is slower
+  local -a samples=()
+  local i
+  for i in {1..5}; do
+    zs_start 'zmodload zsh/datetime' \
+      'zvm_before_lazy_keybindings_commands+=("zt_t0=\$EPOCHREALTIME")' \
+      'zvm_after_lazy_keybindings_commands+=("printf %.3f \$(( (EPOCHREALTIME - zt_t0) * 1000 )) > \$ZT_DIR/first-escape")' || return
+    zs_send $'\e'
+    zs_dump
+    [[ -f $ZS_DIR/first-escape ]] || { zt_fail "the lazy keybindings did not run on the first Esc"; return }
+    samples+=($(<$ZS_DIR/first-escape))
+    zs_stop
+  done
+  samples=(${(on)samples})
+  zt_perf_check "first Esc (lazy keybindings)" ${samples[3]} 750
+}
