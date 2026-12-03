@@ -746,6 +746,10 @@ other key presses come in, it is handled as a standalone escape.
 For the NEX engine, we can use `ZVM_ESCAPE_KEYTIMEOUT` option to adjust
 the waiting timeout for the escape key, default is `0.03` seconds.
 
+The ZLE engine can't tell a standalone escape apart from the escape
+sequences of arrow keys and bracketed paste any sooner, so it waits for
+the whole `ZVM_KEYTIMEOUT` before leaving insert mode.
+
 Configuration Function
 --------
 
