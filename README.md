@@ -26,6 +26,11 @@
       alt="Release Version" />
   </a>
 
+  <a href="https://github.com/jeffreytse/zsh-vi-mode/actions/workflows/test.yml?query=branch%3Amaster">
+    <img src="https://img.shields.io/github/actions/workflow/status/jeffreytse/zsh-vi-mode/test.yml?branch=master&label=tests"
+      alt="Tests" />
+  </a>
+
   <a href="https://opensource.org/licenses/MIT">
     <img src="https://img.shields.io/badge/License-MIT-brightgreen.svg"
       alt="License: MIT" />
