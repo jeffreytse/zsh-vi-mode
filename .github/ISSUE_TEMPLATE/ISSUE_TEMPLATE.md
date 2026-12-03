@@ -12,6 +12,11 @@ assignees: ""
 TIP: Please search to see if an issue already exists for the bug you encountered.
 -->
 
+<!--
+TIP: Please report security problems privately as described in SECURITY.md
+(https://github.com/jeffreytse/zsh-vi-mode/blob/master/SECURITY.md), not here.
+-->
+
 <!-- TIP: Hit 'Preview' for a more readable version of this template -->
 
 ## General information

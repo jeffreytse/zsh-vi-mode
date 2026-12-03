@@ -5,7 +5,9 @@ you're not sure about a change, [open an issue](https://github.com/jeffreytse/zs
 first and we'll work it out together.
 
 Everyone taking part is expected to follow our
-[Code of Conduct](CODE_OF_CONDUCT.md).
+[Code of Conduct](CODE_OF_CONDUCT.md). Please report security problems
+privately as described in the [Security Policy](SECURITY.md), not in a
+public issue.
 
 ## Getting started
 
