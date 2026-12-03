@@ -745,7 +745,8 @@ function zvm_bindkey() {
     # call when no longer binding is typed
     local current=${${(z)$(bindkey -M $keymap "${key}")}[-1]}
     if [[ $keys == "$key" && $widget == zvm_readkeys_handler ]]; then
-      unset "ZVM_NEX_KEY_WIDGETS[$keymap:$key]"
+      # Emptied rather than unset: zsh < 5.9 can't unset a key like ^[
+      ZVM_NEX_KEY_WIDGETS[$keymap:$key]=
     elif [[ $keys == "$key" ]]; then
       ZVM_NEX_KEY_WIDGETS[$keymap:$key]=$widget
       if [[ $current == zvm_readkeys_handler ]] &&
@@ -754,8 +755,10 @@ function zvm_bindkey() {
       fi
     else
       # Only widgets defined with zle -N (not zle's builtin defaults, which
-      # zvm handles itself)
-      if [[ $current != zvm_readkeys_handler && ${widgets[$current]} == user:* ]]; then
+      # zvm handles itself, even when another plugin such as
+      # zsh-autosuggestions has wrapped them: a builtin has a .name copy)
+      if [[ $current != zvm_readkeys_handler && ${widgets[$current]} == user:* ]] &&
+        (( ! ${+widgets[.$current]} )); then
         : ${ZVM_NEX_KEY_WIDGETS[$keymap:$key]:=$current}
       fi
       bindkey -M $keymap "${key}" zvm_readkeys_handler
@@ -1687,7 +1690,8 @@ function zvm_readkeys_handler() {
   # they also start longer bindings (e.g. s of sd), otherwise we should
   # call the default handler
   if [[ "${widget}" == "${funcstack[1]}" ]]; then
-    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$(zvm_escape_non_printed_characters "$keys")]}
+    local escaped=$(zvm_escape_non_printed_characters "$keys")
+    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$escaped]}
     [[ $widget == zvm_default_handler ]] && widget=
   fi
 
@@ -1924,8 +1928,9 @@ function zvm_range_handler() {
 
   # Handle escape in operator pending mode
   # escape non-printed characters (e.g. ^[)
-  if [[ $(zvm_escape_non_printed_characters "$keys") =~
-    ${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[} ]]; then
+  local escaped=$(zvm_escape_non_printed_characters "$keys")
+  local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
+  if [[ $escaped =~ $escape_pattern ]]; then
     return $ZVM_RANGE_HANDLER_RET_CANCEL
   fi
 
@@ -3882,6 +3887,33 @@ function zvm_switch_month() {
   echo $result 0 $#word
 }
 
+# Whether zsh takes #rrggbb colours in highlight styles (zsh 5.7+)
+ZVM_HIGHLIGHT_TRUE_COLOR=false
+if autoload -Uz is-at-least && is-at-least 5.7; then
+  ZVM_HIGHLIGHT_TRUE_COLOR=true
+fi
+
+# Set REPLY to the xterm 256-colour index nearest to a #rrggbb colour;
+# any other colour (e.g. red, 160) is kept as it is
+function zvm_256_color() {
+  REPLY=$1
+  local x='[0-9a-fA-F]'
+  [[ $1 == \#$~x$~x$~x$~x$~x$~x ]] || return 0
+  local -a c=($(( 16#${1:1:2} )) $(( 16#${1:3:2} )) $(( 16#${1:5:2} )))
+  local -i i= v=
+  for i in 1 2 3; do
+    v=${c[i]}
+    if (( v < 48 )); then
+      c[i]=0
+    elif (( v < 115 )); then
+      c[i]=1
+    else
+      c[i]=$(( (v - 35) / 40 ))
+    fi
+  done
+  REPLY=$(( 16 + 36 * c[1] + 6 * c[2] + c[3] ))
+}
+
 # Build a highlight specification (e.g. "fg=#eeeeee,bg=#cc0000,bold")
 # in REPLY from the given (or the configured) foreground, background
 # and extra style. The extra style `default` means no extra style; it is not a
@@ -3891,6 +3923,12 @@ function zvm_highlight_style() {
   local fg=${1:-$ZVM_VI_HIGHLIGHT_FOREGROUND}
   local bg=${2:-$ZVM_VI_HIGHLIGHT_BACKGROUND}
   local es=${3:-$ZVM_VI_HIGHLIGHT_EXTRASTYLE}
+  # zsh < 5.7 has no #rrggbb colours and would drop the whole style
+  # (the default colours are #rrggbb): use the nearest of 256 colours
+  if ! $ZVM_HIGHLIGHT_TRUE_COLOR; then
+    zvm_256_color $fg; fg=$REPLY
+    zvm_256_color $bg; bg=$REPLY
+  fi
   REPLY="fg=$fg,bg=$bg"
   if [[ -n $es && $es != default ]]; then
     REPLY+=",$es"
@@ -5028,8 +5066,13 @@ function zvm_exist_command() {
 
 # Execute commands
 function zvm_exec_commands() {
-  local commands="zvm_${1}_commands"
-  commands=(${(P)commands})
+  # Locals here are seen by the commands run (e.g. a plugin sourced
+  # from zvm_after_init_commands), so keep their names unusual. Never
+  # "commands": that would hide zsh's $commands table, and such a
+  # plugin couldn't even load add-zle-hook-widget.
+  local _zvm_name="zvm_${1}_commands"
+  local -a _zvm_cmds=(${(P)_zvm_name})
+  local _zvm_cmd
 
   # Execute the default command
   if zvm_exist_command "zvm_$1"; then
@@ -5037,11 +5080,11 @@ function zvm_exec_commands() {
   fi
 
   # Execute extra commands
-  for cmd in $commands; do
-    if zvm_exist_command ${cmd}; then
-      cmd="$cmd ${@:2}"
+  for _zvm_cmd in $_zvm_cmds; do
+    if zvm_exist_command ${_zvm_cmd}; then
+      _zvm_cmd="$_zvm_cmd ${@:2}"
     fi
-    eval $cmd
+    eval $_zvm_cmd
   done
 }
 

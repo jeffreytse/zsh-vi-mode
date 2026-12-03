@@ -11,9 +11,19 @@ make test ARGS="-v"       # list every test, and the known bugs
 zsh tests/run.zsh tests/behavior/keys.test.zsh   # a single file
 ```
 
-Requirements: Zsh 5.1+. tmux and GNU screen are optional: the terminal tests
+Requirements: Zsh 5.3+. tmux and GNU screen are optional: the terminal tests
 that need them are skipped when they are missing. Neovim is only needed to
-regenerate fixtures (`make fixtures`).
+regenerate fixtures (`make fixtures`). The interop tests clone
+zsh-syntax-highlighting and zsh-autosuggestions at pinned commits into
+`tests/.deps` (see `lib/deps.zsh`) and are skipped when offline.
+
+To test another copy of the plugin, e.g. to check a new test fails without
+your fix, set `ZT_PLUGIN`:
+
+```sh
+git show master:zsh-vi-mode.zsh > /tmp/old.zsh
+ZT_PLUGIN=/tmp/old.zsh zsh tests/run.zsh tests/behavior/interop.test.zsh
+```
 
 The result line counts passed, failed, skipped tests and **known bugs**:
 tests that document a place where zsh-vi-mode differs from Vim today. They are
@@ -26,7 +36,7 @@ removed along with the fix.
 | Directory | What it tests | How |
 |-----------|---------------|-----|
 | `unit/` | single functions: cursor sequences, clipboard detection, Ctrl-A/Ctrl-X keywords | sources the plugin, no terminal; each test runs in a subshell |
-| `behavior/` | features through real key presses: highlighting, cursor shapes, clipboard, key sequences, hooks, `vv` | an interactive `zsh -i` driven through a pseudo-terminal (`zsh/zpty`), once per readkey engine |
+| `behavior/` | features through real key presses: highlighting, cursor shapes, clipboard, key sequences, hooks, `vv`, the public API (`api.test.zsh`), other plugins (`interop.test.zsh`) | an interactive `zsh -i` driven through a pseudo-terminal (`zsh/zpty`), once per readkey engine |
 | `vim/` | Vim motions, operators, text objects, visual mode, repeat, surround... | each case is typed into zsh-vi-mode and compared with what **Neovim** does |
 | `e2e/` | what a user sees in a real terminal: cursor shape, colours, prompt redraw | zsh inside tmux / GNU screen |
 
@@ -75,6 +85,7 @@ source $ZT_ROOT/tests/lib/session.zsh
 
 setup_file() {
   zs_start 'ZVM_VI_HIGHLIGHT_BACKGROUND=red'   # config lines run before the plugin
+  # (lines in the ZS_POST_SETUP array run right after it)
 }
 
 test_visual_selection_is_highlighted() {

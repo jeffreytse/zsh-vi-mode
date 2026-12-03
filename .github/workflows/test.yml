@@ -32,3 +32,50 @@ jobs:
 
       - name: Test
         run: make test
+
+  # The oldest zsh the README supports, and a few releases since, built
+  # from source (cached). CI has no controlling tty for configure to probe
+  # tcsetpgrp with, hence --with-tcsetpgrp
+  old-zsh:
+    name: test (zsh ${{ matrix.zsh }})
+    strategy:
+      fail-fast: false
+      matrix:
+        zsh: ['5.3.1', '5.5.1', '5.7.1', '5.8.1']
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ZSH_PREFIX: ${{ github.workspace }}/../zsh-${{ matrix.zsh }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y tmux screen
+
+      - name: Cache zsh
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.ZSH_PREFIX }}
+          key: zsh-${{ matrix.zsh }}-${{ runner.os }}-1
+
+      - name: Build zsh
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y build-essential autoconf libncurses-dev
+          git clone -q --depth 1 -b zsh-${{ matrix.zsh }} https://github.com/zsh-users/zsh.git /tmp/zsh-src
+          cd /tmp/zsh-src
+          ./Util/preconfig
+          CFLAGS='-O2 -std=gnu89 -Wno-error' ./configure -q --prefix="$ZSH_PREFIX" --disable-gdbm --with-tcsetpgrp
+          make -C Src -j4
+          make install.bin install.modules install.fns
+
+      - name: Versions
+        run: |
+          echo "$ZSH_PREFIX/bin" >> "$GITHUB_PATH"
+          "$ZSH_PREFIX/bin/zsh" --version
+
+      - name: Test
+        # The sessions under test start "zsh" from PATH, so this version
+        # runs both the runner and the shells it drives
+        run: make test

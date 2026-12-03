@@ -2,7 +2,8 @@
 # pseudo-terminal (zsh/zpty), and read back the line editor's state.
 #
 #   zs_start [setup-line...]   start a session; setup lines run before the
-#                              plugin is sourced (put config there)
+#                              plugin is sourced (put config there), the
+#                              lines in ZS_POST_SETUP right after it
 #   zs_reset <buffer> [cursor] [mode]
 #                              begin a fresh line with this buffer, cursor
 #                              and mode (n/i, default n)
@@ -26,10 +27,16 @@ source ${${(%):-%x}:A:h}/keys.zsh
 
 typeset -g ZS_DIR= ZS_OUT= ZS_LAST_OUT=
 typeset -gi ZS_SEQ=0
-typeset -ga ZS_DUMP_VARS=() ZS_ENV=()
+typeset -ga ZS_DUMP_VARS=() ZS_ENV=() ZS_POST_SETUP=()
 typeset -gA zs_v
 typeset -ga zs_region_highlight
 typeset -g ZS_TERM=${ZS_TERM:-xterm-256color}
+# zvm tags its region_highlight entries with memo=zsh-vi-mode, which
+# zsh supports from 5.9 on; before that its entries carry no tag
+autoload -Uz is-at-least
+typeset -g ZS_MEMO=
+is-at-least 5.9 && ZS_MEMO=' memo=zsh-vi-mode'
+
 # Long enough to cover ZVM_KEYTIMEOUT below, so an ambiguous key prefix
 # has resolved before the state is read.
 typeset -g ZS_SETTLE=${ZS_SETTLE:-0.3}
@@ -61,6 +68,7 @@ zs_start() {
   ZS_SEQ=0 ZS_OUT= ZS_LAST_OUT=
   local setup=${(F)@}
   local dump_vars=${(j: :)ZS_DUMP_VARS}
+  local post_setup=${(F)ZS_POST_SETUP}
   cat > $ZS_DIR/rc.zsh <<EOF
 stty cols 200 rows 50 2>/dev/null
 print -r -- \$\$ > \$ZT_DIR/pid
@@ -75,6 +83,7 @@ EDITOR=true VISUAL=true
 ZVM_READKEY_ENGINE=${ZVM_TEST_ENGINE:-nex}
 $setup
 source ${(q)ZT_PLUGIN}
+$post_setup
 _zt_seq=0
 _zt_dump_vars=($dump_vars)
 _zt_dump() {
@@ -85,17 +94,17 @@ _zt_dump() {
   (( _zt_seq++ ))
   local v
   {
-    print -r -- "zs_buffer=\${(q+)BUFFER}"
+    print -r -- "zs_buffer=\${(qq)BUFFER}"
     print -r -- "zs_cursor=\$CURSOR"
-    print -r -- "zs_mode=\${(q+)ZVM_MODE}"
+    print -r -- "zs_mode=\${(qq)ZVM_MODE}"
     print -r -- "zs_mark=\$MARK"
     print -r -- "zs_region_active=\$REGION_ACTIVE"
-    print -r -- "zs_cutbuffer=\${(q+)CUTBUFFER}"
-    print -r -- "zs_keymap=\${(q+)KEYMAP}"
-    print -r -- "zs_region_highlight=(\${(@q+)region_highlight})"
+    print -r -- "zs_cutbuffer=\${(qq)CUTBUFFER}"
+    print -r -- "zs_keymap=\${(qq)KEYMAP}"
+    print -r -- "zs_region_highlight=(\${(@qq)region_highlight})"
     print -r -- "zs_v=()"
     for v in \$_zt_dump_vars; do
-      print -r -- "zs_v[\$v]=\${(q+)\${(j: :)\${(P)v}}}"
+      print -r -- "zs_v[\$v]=\${(qq)\${(j: :)\${(P)v}}}"
     done
     print -r -- "zs_seq=\$_zt_seq"
   } > \$ZT_DIR/state.tmp && command mv -f \$ZT_DIR/state.tmp \$ZT_DIR/state
@@ -182,7 +191,8 @@ zs_reset() {
   # ^C, so wait for the new prompt before sending anything else.
   zs_mark
   zpty -wn ZT $'\x03'
-  local until=$(( EPOCHREALTIME + 1 ))
+  # (generous: a busy CI machine can take a while to redraw)
+  local until=$(( EPOCHREALTIME + 3 ))
   while [[ $ZS_OUT != *'$ '* ]] && (( EPOCHREALTIME < until )); do
     zselect -t 1 2>/dev/null
     zs_drain

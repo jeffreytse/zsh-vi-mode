@@ -1,0 +1,173 @@
+# Living with other plugins: add-zle-hook-widget users, user key bindings,
+# zsh-syntax-highlighting and zsh-autosuggestions (pinned, cloned into
+# tests/.deps on first use; skipped when offline).
+
+source $ZT_ROOT/tests/lib/session.zsh
+source $ZT_ROOT/tests/lib/deps.zsh
+
+ZSH_SYNTAX_HIGHLIGHTING=zsh-users/zsh-syntax-highlighting@db085e4661f6aafd24e5acb5b2e17e4dd5dddf3e # 0.8.0
+ZSH_AUTOSUGGESTIONS=zsh-users/zsh-autosuggestions@e52ee8ca55bcc56a17c828767a3f98f22a68d4eb # v0.7.1
+
+teardown() {
+  ZS_POST_SETUP=() ZS_DUMP_VARS=()
+  zs_stop
+}
+
+# zsh plugin <owner/repo>@<commit> -> REPLY=path, or skip the test
+need_plugin() {
+  zt_dep zsh $1 || { skip "cannot fetch ${1%%@*} (offline?)"; return 1 }
+}
+
+# Hooks counting their calls in n_<tag>_<hook>, registered with
+# add-zle-hook-widget for zle-line-init, -pre-redraw and -finish
+HOOKS='autoload -Uz add-zle-hook-widget
+count_hooks() {
+  local h
+  for h in init pre_redraw finish; do
+    typeset -gi n_$1_$h=0
+    eval "_count_$1_$h() { (( ++n_$1_$h )) }"
+    add-zle-hook-widget zle-line-${h/_/-} _count_$1_$h
+  done
+}'
+
+test_hooks_added_before_and_after_zvm_all_run() {
+  local h
+  ZS_DUMP_VARS=()
+  for h in init pre_redraw finish; do ZS_DUMP_VARS+=(n_early_$h n_late_$h); done
+  zs_start "$HOOKS" 'count_hooks early' \
+    'zvm_after_init_commands+=("count_hooks late")' || return
+  # The late hooks only exist from the first prompt on: count from here
+  zs_reset 'print AA BB' 0 i
+  zs_eval 'for h in init pre_redraw finish; do typeset -gi n_early_$h=0 n_late_$h=0; done' 
+  zs_keys '<Esc>0wdw'
+  assert_eq "$zs_buffer" 'print BB' "zvm's own edit still works"
+  zs_run 'true'
+  for h in init pre_redraw finish; do
+    assert_ne "${zs_v[n_late_$h]}" 0 "$h hook added after zvm ran"
+    assert_eq "${zs_v[n_late_$h]}" "${zs_v[n_early_$h]}" "$h hooks before and after zvm ran as often"
+  done
+}
+
+test_zvm_hooks_succeed() {
+  # add-zle-hook-widget's dispatcher stops at the first hook that fails
+  zs_start || return
+  zs_reset 'abc' 0 n
+  ZS_DUMP_VARS=()
+  zs_eval 'zvm_zle-line-pre-redraw; st1=$?; zvm_zle-line-init; st2=$?; zvm_zle-line-finish; st3=$?; BUFFER="$st1$st2$st3"'
+  assert_eq "$zs_buffer" '000'
+}
+
+test_user_binding_after_init_is_kept() {
+  # The README recipe for bindings zvm would otherwise override
+  zs_start 'my_widget() { BUFFER=custom }; zle -N my_widget' \
+    'zvm_after_init_commands+=("bindkey -M viins \"^R\" my_widget")' || return
+  zs_reset 'abc' 3 i
+  zs_keys '<C-r>'
+  assert_eq "$zs_buffer" custom
+}
+
+test_user_widget_in_normal_mode_after_lazy_bindings() {
+  zs_start 'my_widget() { BUFFER=custom }; zle -N my_widget' \
+    'zvm_after_lazy_keybindings_commands+=("bindkey -M vicmd \"gz\" my_widget")' || return
+  zs_reset 'abc' 0 i
+  zs_keys '<Esc>gz'
+  assert_eq "$zs_buffer" custom
+}
+
+# zsh-syntax-highlighting's entries in region_highlight. Before zsh 5.9
+# (no memo=), zvm's are told apart by its default colours (256 colours
+# before zsh 5.7).
+if [[ -n $ZS_MEMO ]]; then
+  ZVM_ENTRY="*${(b)ZS_MEMO}"
+elif is-at-least 5.7; then
+  ZVM_ENTRY="*${(b):-fg=#eeeeee,bg=#cc0000}"
+else
+  ZVM_ENTRY='*fg=231,bg=160'
+fi
+zsh_entries() {
+  reply=(${zs_region_highlight:#$~ZVM_ENTRY})
+}
+
+start_with_syntax_highlighting() {
+  need_plugin $ZSH_SYNTAX_HIGHLIGHTING || return
+  # Loaded after zvm's init, the way the README recommends
+  zs_start "zvm_after_init_commands+=('source ${(q)REPLY}/zsh-syntax-highlighting.zsh')" || return
+}
+
+test_syntax_highlighting_follows_normal_mode_edits() {
+  start_with_syntax_highlighting || return
+  zs_reset 'echo hi' 0 i
+  zs_keys 'x'
+  zsh_entries
+  local before=${(j:|:)reply}
+  assert_ne "$before" '' "zsh-syntax-highlighting highlights the line"
+  zs_keys '<Esc>0cwnosuchcommand<Esc>'
+  zsh_entries
+  assert_ne "${(j:|:)reply}" "$before" "highlight updated after a normal mode change"
+}
+
+test_visual_highlight_on_top_of_syntax_highlighting() {
+  start_with_syntax_highlighting || return
+  zs_reset 'echo hi' 0 n
+  zs_keys 'vl'
+  assert_match "${zs_region_highlight[-1]}" "0 2 $ZVM_ENTRY" "zvm's selection is applied last"
+  zsh_entries
+  assert_ne "$#reply" 0 "zsh-syntax-highlighting entries kept"
+  zs_keys '<Esc>'
+  zsh_entries
+  assert_eq "$#reply" "$#zs_region_highlight" "selection cleared"
+}
+
+test_syntax_highlighting_loaded_first() {
+  need_plugin $ZSH_SYNTAX_HIGHLIGHTING || return
+  zs_start "source ${(q)REPLY}/zsh-syntax-highlighting.zsh" || return
+  zs_reset 'echo hi' 0 n
+  zs_keys 'vl'
+  assert_match "${zs_region_highlight[-1]}" "0 2 $ZVM_ENTRY" "zvm's selection is applied last"
+  # Separate keys: highlighting every key is slow on a busy machine
+  zs_keys '<Esc>'
+  zs_keys '0dw'
+  assert_eq "$zs_buffer" 'hi'
+}
+
+start_with_autosuggestions() {
+  need_plugin $ZSH_AUTOSUGGESTIONS || return
+  ZS_DUMP_VARS=(POSTDISPLAY)
+  zs_start 'print -s "echo hello world"' \
+    "zvm_after_init_commands+=('source ${(q)REPLY}/zsh-autosuggestions.zsh')" || return
+}
+
+test_autosuggestion_shown_in_insert_mode() {
+  start_with_autosuggestions || return
+  zs_reset '' 0 i
+  zs_keys 'echo h'
+  assert_eq "${zs_v[POSTDISPLAY]}" 'ello world'
+}
+
+test_autosuggestion_accepted_at_end_of_line() {
+  start_with_autosuggestions || return
+  zs_reset '' 0 i
+  # Separate keys: zsh-autosuggestions doesn't fetch while keys are queued
+  zs_keys 'echo h'
+  zs_keys '<Right>'
+  assert_eq "$zs_buffer" 'echo hello world' "<Right> accepts"
+  zs_reset '' 0 i
+  zs_keys 'echo h'
+  zs_keys '<C-e>'
+  assert_eq "$zs_buffer" 'echo hello world' "<C-e> accepts"
+}
+
+test_normal_mode_edits_with_autosuggestions() {
+  # zsh-autosuggestions wraps zle's builtin widgets; zvm must still treat
+  # them as builtins (d, x... used to stop working on the NEX engine).
+  # Whether the suggestion is cleared isn't checked: zsh-autosuggestions
+  # keeps the old one while keys are queued, so that depends on timing.
+  start_with_autosuggestions || return
+  zs_reset '' 0 i
+  zs_keys 'echo h'
+  zs_keys '<Esc>dd'
+  assert_eq "$zs_buffer" '' "dd deletes the line"
+  zs_keys 'iecho h'
+  zs_keys '<Esc>x'
+  assert_eq "$zs_buffer" 'echo ' "x in normal mode"
+}

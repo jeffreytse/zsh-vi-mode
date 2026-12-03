@@ -112,7 +112,7 @@ smile suddenly appeared on your face like regaining a good life.
 
 ## 💼 Requirements
 
-ZSH: >= 5.1.0
+ZSH: >= 5.3.0
 
 ## 🛠️ Installation
 
@@ -1070,15 +1070,16 @@ Issues and Pull Requests are greatly appreciated. If you've never contributed to
 
 You can start by [opening an issue](https://github.com/jeffreytse/zsh-vi-mode/issues/new) describing the problem that you're looking to resolve and we'll go from there.
 
-Please run the tests before sending a change:
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work on the plugin. Please run the tests before sending a change:
 
 ```sh
 make test
 ```
 
 This runs the unit tests, real Zsh sessions on both readkey engines, the Vim
-behaviour cases (checked against Neovim) and, when tmux or GNU screen is
-installed, terminal tests. See [tests/README.md](tests/README.md) for running
+behaviour cases (checked against Neovim), checks with other plugins
+(zsh-syntax-highlighting, zsh-autosuggestions) and, when tmux or GNU screen
+is installed, terminal tests. See [tests/README.md](tests/README.md) for running
 a subset, adding cases and regenerating the Neovim fixtures.
 
 ## 🌈 License

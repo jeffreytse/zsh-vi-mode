@@ -1,0 +1,70 @@
+# Contributing to zsh-vi-mode
+
+Thanks for helping! Bug reports, fixes and features are all welcome. If
+you're not sure about a change, [open an issue](https://github.com/jeffreytse/zsh-vi-mode/issues/new)
+first and we'll work it out together.
+
+## Getting started
+
+zsh-vi-mode is a single Zsh file, `zsh-vi-mode.zsh`; there's nothing to
+build. To try a change, start a fresh shell with your copy loaded:
+
+```sh
+zsh -df              # a clean zsh without your zshrc
+source ./zsh-vi-mode.plugin.zsh
+```
+
+## Tests
+
+Every change needs `make test` to pass. It only needs Zsh and takes about a
+minute:
+
+```sh
+make test                         # everything, both readkey engines
+make test ARGS="-k surround -v"   # only tests with "surround" in their name
+```
+
+The suite checks Vim behaviour against real Neovim, drives real interactive
+shells for keys, highlighting, the clipboard and cursor shapes, and loads
+zsh-syntax-highlighting and zsh-autosuggestions to check zsh-vi-mode works
+with them. CI runs it on Ubuntu and macOS (current Zsh) and on Zsh 5.3.1
+(the oldest version supported), 5.5.1, 5.7.1 and 5.8.1.
+
+**Add a test with your change.** For a bug, write the test first and watch
+it fail. Then fix the bug and watch the test pass. Where it goes:
+
+| Change | Test |
+|--------|------|
+| A Vim motion, operator, text object, visual mode, surround... | a line in `tests/vim/*.cases`, then `make fixtures` (needs Neovim) |
+| Keys, modes, highlighting, clipboard, hooks, options | a `test_*` function in `tests/behavior/` |
+| Working with another plugin | `tests/behavior/interop.test.zsh` |
+| A function you can call on its own | `tests/unit/` |
+
+[tests/README.md](tests/README.md) explains how to write each kind.
+
+## Things to keep in mind
+
+- **Zsh 5.3 compatibility.** Avoid syntax newer than Zsh 5.3. CI catches
+  most of it.
+- **The public API is what people put in their zshrc.** That covers
+  `zvm_define_widget`, `zvm_bindkey`, the `zvm_*_commands` hook arrays and
+  the `ZVM_*` options. Changing how any of them behaves breaks someone's
+  config, so keep them compatible and covered by tests
+  (`tests/behavior/api.test.zsh`, `hooks.test.zsh`).
+- **Both readkey engines.** Behaviour tests run on both NEX and ZLE. If a
+  change only applies to one, say so in the test.
+- **Other plugins.** The functions run from `zvm_*_commands` can see the
+  locals of the function that runs them, and zle hooks must return 0 so the
+  other hooks still run. `tests/behavior/interop.test.zsh` covers both.
+- **Raw bytes.** `zsh-vi-mode.zsh` contains a few literal control
+  characters. Use an editor that keeps them as they are.
+- **Documentation.** Update `README.md` when you add or change an option or
+  a key binding.
+
+## Pull requests
+
+- One topic per pull request, with a clear title in the
+  [Conventional Commits](https://www.conventionalcommits.org/) style, e.g.
+  `fix: keep the cursor column after dd` or `feat: add gI`.
+- Say what changed and why. Link the issue it fixes.
+- Make sure `make test` passes. CI will check it again.
