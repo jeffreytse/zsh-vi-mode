@@ -19,7 +19,9 @@ zt_key_time() {
     t=$EPOCHREALTIME
     zs_send "${(pl:$count::$keys:)}"
     zs_dump
-    samples+=($(( (EPOCHREALTIME - t - base) * 1000 / count )))
+    t=$(( (EPOCHREALTIME - t - base) * 1000 / count ))
+    # (the empty state read can take longer than the one after the keys)
+    samples+=($(( t > 0 ? t : 0 )))
   done
   samples=(${(on)samples})
   REPLY=${samples[2]}

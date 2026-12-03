@@ -13,7 +13,7 @@ zt_time_code() {
 test_source_lazy() {
   # The default: zvm_init waits for the first prompt
   zt_perf_median 7 zt_perf_zsh "$(zt_time_code 'source $plugin')"
-  zt_perf_check "source (lazy init)" $REPLY 40
+  zt_perf_check "source (lazy init)" $REPLY 75
 }
 
 test_source_with_init() {

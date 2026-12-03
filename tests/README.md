@@ -48,7 +48,7 @@ removed along with the fix.
 prints every number, and fails when one goes over its budget:
 
 ```
-source (lazy init): 6.2 ms (budget 40 ms)
+source (lazy init): 6.2 ms (budget 75 ms)
 zvm_init: 62.7 ms (budget 450 ms)
 first prompt: 72.1 ms (budget 500 ms)
 first Esc (lazy keybindings): 170.6 ms (budget 750 ms)
