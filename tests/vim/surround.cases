@@ -1,0 +1,91 @@
+# Surround keys, checked against tpope/vim-surround (zsh-vi-mode's
+# default "classic" surround keybindings follow it).
+@vim-plugin tpope/vim-surround@3d188ed2113431cf8dac77be61b842acb64433d9
+
+# --- Change (cs) ----------------------------------------------------------
+cs"' 3 x "foo" y
+cs'" 3 x 'foo' y
+cs"` 3 x "foo" y
+cs)] 3 f(ab) x
+cs([ 3 f(ab) x
+cs)( 3 f(ab) x
+cs]) 3 x[ab] y
+cs"( 3 x "foo" y
+cs") 3 x "foo" y
+cs"] 3 x "foo" y
+cs"{ 3 x "foo" y
+cs"} 3 x "foo" y
+cs"> 3 x "foo" y
+cs"' 1 x "foo" y
+
+# --- Delete (ds) ----------------------------------------------------------
+ds" 3 x "foo" y
+ds' 3 x 'foo' y
+ds( 3 f(ab) x
+ds) 3 f(ab) x
+ds] 3 x[ab] y
+ds} 3 x{ab} y
+ds" 1 x "foo" y
+
+# --- Add (ys) -------------------------------------------------------------
+ysiw" 4 foo bar
+ysiw' 4 foo bar
+ysiw) 4 foo bar
+ysiw( 4 foo bar
+ysiw] 4 foo bar
+ysiw[ 4 foo bar
+ysiw} 4 foo bar
+ysaw" 4 foo bar baz
+ysi"( 4 x "foo" y
+ys$" 4 foo bar
+ysw" 0 foo bar
+
+# --- Visual (S) -----------------------------------------------------------
+viwS" 4 foo bar
+viwS) 4 foo bar
+viwS( 4 foo bar
+vllS' 0 abcdef
+
+# --- More change and delete ------------------------------------------------
+cs"' 6 x "foo" y
+cs"' 4 x "a\\"b" y
+cs"' 8 "a" x "b"
+ds( 5 f((a) b)
+ds( 2 f( ab ) x
+ds) 2 f( ab ) x
+dsb 3 f(ab) x
+csb] 3 f(ab) x
+csr} 3 x[ab] y
+csa) 3 x<ab> y
+cs]{ 4 x[ ab ] y
+cs*" 3 x *ab* y
+ds| 3 a|bc|d
+ds" 0 echo foo
+cs({ 4 f(a\nb) x
+
+# --- Tags -----------------------------------------------------------------
+dst 7 <b>bold</b>
+dst 12 <a href="x">link</a>
+cst<em> 4 <b>bold</b>
+csttem<CR> 13 <a href="x">link</a>
+dst 10 <p><b>x</b> y</p>
+
+# --- More add ---------------------------------------------------------------
+yss) 2 foo bar
+yss" 4   foo bar  
+ysiwb 4 foo bar
+ysiwB 4 foo bar
+ysiw* 4 foo bar
+ysiwtem<CR> 4 foo bar
+ysiwtem> 4 foo bar
+ysiwfprint<CR> 4 foo bar
+ys2w" 0 a b c
+yst<Space>" 0 foo bar
+ysiw" 1 a(b)c
+ysj" 0 abc\ndef
+yse( 0 foo bar
+
+# --- More visual -------------------------------------------------------------
+vlS] 1 abcd
+VS" 0 foo\nbar
+veStb<CR> 0 foo bar

@@ -1,0 +1,20 @@
+# Put (p, P) from the unnamed register, characterwise and linewise.
+
+yiwP 0 foo bar
+yiwp 0 foo bar
+yiw$p 0 foo bar
+yiw3p 0 foo
+yl3p 0 ab
+xp 0 ab
+xP 0 ab
+dwP 0 foo bar
+dw$p 0 foo bar
+yyp 0 abc
+yyP 0 abc
+yy2p 0 abc
+yyjp 0 abc\ndef
+yyjP 0 abc\ndef
+ddp 0 abc\ndef
+ddP 4 abc\ndef
+p 0 abc
+P 2 abc

@@ -1,0 +1,99 @@
+# Visual selection and put highlighting (region_highlight).
+
+source $ZT_ROOT/tests/lib/session.zsh
+
+setup_file() {
+  zs_start 'ZVM_VI_HIGHLIGHT_BACKGROUND=red' 'ZVM_VI_HIGHLIGHT_FOREGROUND=white'
+}
+
+# zvm's entries in region_highlight (tagged with memo=zsh-vi-mode)
+zvm_entries() {
+  reply=(${(M)zs_region_highlight:#*memo=zsh-vi-mode*})
+}
+
+test_visual_selection_is_highlighted() {
+  zs_reset 'abcdef' 0 n
+  zs_keys 'vll'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '0 3 fg=white,bg=red memo=zsh-vi-mode'
+}
+
+test_selection_grows_with_motion() {
+  zs_reset 'foo bar baz' 0 n
+  zs_keys 'vw'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '0 5 fg=white,bg=red memo=zsh-vi-mode'
+}
+
+test_backward_selection() {
+  zs_reset 'abcdef' 4 n
+  zs_keys 'vhh'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '2 5 fg=white,bg=red memo=zsh-vi-mode'
+}
+
+test_visual_line_highlights_whole_line() {
+  zs_reset $'abc\ndef' 5 n
+  zs_keys 'V'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '4 7 fg=white,bg=red memo=zsh-vi-mode'
+}
+
+test_visual_line_over_lines() {
+  zs_reset $'abc\ndef\nghi' 0 n
+  zs_keys 'Vj'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '0 7 fg=white,bg=red memo=zsh-vi-mode'
+}
+
+test_cleared_after_escape() {
+  zs_reset 'abcdef' 0 n
+  zs_keys 'vll<Esc>'
+  zvm_entries
+  assert_eq "$#reply" 0 "no zvm highlight left after Esc"
+}
+
+test_cleared_after_operator() {
+  zs_reset 'abcdef' 0 n
+  zs_keys 'vlld'
+  zvm_entries
+  assert_eq "$#reply" 0 "no zvm highlight left after d"
+}
+
+test_cleared_after_entering_insert() {
+  zs_reset 'abcdef' 0 n
+  zs_keys 'vllc'
+  zvm_entries
+  assert_eq "$#reply" 0 "no zvm highlight left after c"
+}
+
+test_put_is_highlighted_then_cleared() {
+  zs_reset 'foo bar' 0 n
+  zs_keys 'yiwP'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '0 3 fg=white,bg=red memo=zsh-vi-mode' "pasted text highlighted"
+  zs_keys 'l'
+  zvm_entries
+  assert_eq "$#reply" 0 "put highlight cleared by the next key"
+}
+
+test_other_plugins_entries_are_kept() {
+  # A highlight set by someone else (e.g. a syntax highlighter) survives
+  # entering and leaving visual mode
+  zs_reset 'abcdef' 0 n
+  zs_eval 'region_highlight+=("0 2 fg=blue")'
+  zs_keys 'vl<Esc>'
+  assert_contains "${(j:|:)zs_region_highlight}" '0 2 fg=blue'
+}
+
+test_custom_colours_and_style() {
+  zs_stop
+  zs_start 'ZVM_VI_HIGHLIGHT_BACKGROUND=#123456' 'ZVM_VI_HIGHLIGHT_FOREGROUND=yellow' \
+    'ZVM_VI_HIGHLIGHT_EXTRASTYLE=bold,underline' || return
+  zs_reset 'abc' 0 n
+  zs_keys 'vl'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '0 2 fg=yellow,bg=#123456,bold,underline memo=zsh-vi-mode'
+  zs_stop
+  setup_file
+}

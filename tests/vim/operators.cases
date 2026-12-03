@@ -1,0 +1,103 @@
+# Operators (d, c, y, r, ~, g~, gU, gu, J) with motions and counts.
+
+# --- Delete ---------------------------------------------------------------
+x 0 abc
+3x 0 abcdef
+x 2 abc
+9x 1 abc
+X 2 abc
+2X 3 abcd
+X 0 abc
+dw 0 foo bar baz
+dw 4 foo bar baz
+dw 8 foo bar baz
+d2w 0 a b c d
+2dw 0 a b c d
+dW 0 a.b c.d
+de 0 foo bar
+dE 0 a.b c.d
+db 8 foo bar baz
+dB 8 a.b c.d e
+dge 8 foo bar baz
+d$ 4 foo bar baz
+D 4 foo bar baz
+d0 4 foo bar baz
+d^ 7    foo bar
+dl 0 abc
+dh 2 abc
+dfo 0 hello world
+dto 0 hello world
+dFo 10 hello world
+dTo 10 hello world
+d2fo 0 hello world foo
+d% 4 x (a b) y
+dd 0 foo bar
+dd 5 abc\ndef\nghi
+dd 9 abc\ndef\nghi
+2dd 0 abc\ndef\nghi
+dj 0 abc\ndef\nghi
+dk 5 abc\ndef\nghi
+dG 4 abc\ndef\nghi
+dgg 5 abc\ndef\nghi
+
+# --- Change ---------------------------------------------------------------
+cwX<Esc> 0 foo bar
+cwX<Esc> 4 foo bar baz
+cWX<Esc> 0 a.b c
+c2wX<Esc> 0 a b c
+ceX<Esc> 0 foo bar
+cbX<Esc> 4 foo bar
+c$X<Esc> 4 foo bar
+CX<Esc> 4 foo bar
+c0X<Esc> 4 foo bar
+ccX<Esc> 2 foo bar
+SX<Esc> 2 foo bar
+ccX<Esc> 5 abc\ndef\nghi
+sX<Esc> 0 abc
+3sX<Esc> 0 abcdef
+cfoX<Esc> 0 hello world
+ctoX<Esc> 0 hello world
+cwX<Esc> 3 foo   bar
+clX<Esc> 1 abc
+
+# --- Yank -----------------------------------------------------------------
+yw 0 foo bar
+ywP 0 foo bar
+ywp 0 foo bar
+yeP 0 foo bar
+y$P 4 foo bar
+y0P 4 foo bar
+ybP 4 foo bar
+yfoP 0 hello world
+yyp 0 abc
+yyP 4 abc\ndef
+yyp 4 abc\ndef
+2yyP 0 a\nb
+yjP 0 a\nb
+Yp 0 abc
+YP 4 abc\ndef
+Yjp 2 abc\ndef
+
+# --- Replace and case -----------------------------------------------------
+rx 0 abc
+rx 2 abc
+3rx 0 abcdef
+9rx 0 abc
+~ 0 abc
+~ 2 abc
+3~ 0 abcdef
+~~ 0 abc
+g~w 0 abc def
+g~~ 0 aBc
+gUw 0 abc def
+gUiw 5 abc def
+gUU 2 abc def
+gUe 0 abc def
+guw 0 ABC DEF
+guu 2 ABC DEF
+gU$ 2 abcdef
+
+# --- Join -----------------------------------------------------------------
+J 0 abc\ndef
+J 0 abc\n  def
+3J 0 a\nb\nc

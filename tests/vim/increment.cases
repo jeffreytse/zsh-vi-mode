@@ -1,0 +1,27 @@
+# Ctrl-A / Ctrl-X on numbers (Neovim's default nrformats: bin,hex).
+
+<C-a> 0 12
+<C-x> 0 12
+<C-a> 0 x 12 y
+<C-a> 4 x 12 y
+5<C-a> 0 12
+3<C-x> 0 2
+<C-a> 0 -1
+<C-x> 0 0
+<C-a> 0 -12
+<C-a> 0 9
+<C-x> 0 10
+<C-a> 0 0x0f
+<C-a> 0 0xff
+<C-x> 0 0x10
+<C-a> 0 0XFF
+<C-a> 0 0b101
+<C-x> 0 0b100
+<C-a> 4 abc 9
+<C-x> 0 x-5
+<C-a> 3 abc
+<C-a> 0 a1b2
+<C-a> 2 a1b2
+<C-a>. 0 1
+<C-a> 0 007
+<C-x> 0 010

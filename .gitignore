@@ -1,1 +1,3 @@
 *.zwc
+# Vim plugins cloned by `make fixtures`
+tests/.deps/

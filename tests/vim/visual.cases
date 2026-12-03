@@ -1,0 +1,54 @@
+# Visual and visual-line mode.
+
+# --- Selecting (ends in visual mode) --------------------------------------
+v 2 abcdef
+vll 0 abcdef
+vw 0 foo bar baz
+ve 0 foo bar
+vb 4 abc def
+vllo 0 abcdef
+vlloh 1 abcdef
+viw 5 foo bar baz
+vaw 5 foo bar baz
+vi" 4 x "foo" y
+va" 4 x "foo" y
+vi( 3 f(ab) x
+V 2 abc
+Vj 0 abc\ndef
+
+# --- Leaving --------------------------------------------------------------
+v<Esc> 3 abcdef
+vll<Esc> 0 abcdef
+vllv 0 abcdef
+V<Esc> 2 abc
+
+# --- Operators on the selection -------------------------------------------
+vd 0 abc
+vld 0 abcd
+vlld 1 abcdef
+vwd 0 foo bar baz
+ved 0 foo bar
+v$d 2 abc def
+vbd 4 abc def
+viwd 5 foo bar baz
+vawd 5 foo bar baz
+vi(d 3 f(ab) x
+vfcd 0 abcdef
+vlx 0 abcd
+vlcX<Esc> 0 abcd
+vlsX<Esc> 0 abcd
+vlyP 0 abcd
+vly$p 0 abcd
+vlU 0 abc
+vlu 0 ABC
+vl~ 0 aBc
+vlrx 0 abcd
+Vd 4 abc\ndef\nghi
+Vjd 0 abc\ndef\nghi
+Vx 0 abc\ndef
+VyP 4 abc\ndef
+Vyp 0 abc\ndef
+VU 0 abc def
+Vu 0 ABC DEF
+VcX<Esc> 0 abc def
+yiwwviwp 0 foo bar

@@ -1,0 +1,34 @@
+# Entering insert mode, typing, and leaving it.
+
+iX<Esc> 2 abc
+aX<Esc> 2 abc
+aX<Esc> 0 abc
+IX<Esc> 4   abc
+AX<Esc> 0 abc
+gIX<Esc> 4   abc
+iX 2 abc
+aX 2 abc
+A 0 abc
+I 2   abc
+i<Esc> 2 abc
+a<Esc> 2 abc
+i<Esc> 0 abc
+iab<BS><Esc> 0 xyz
+3iab<Esc> 0 x
+2aX<Esc> 0 y
+oX<Esc> 0 abc
+OX<Esc> 0 abc
+oX<Esc> 0 abc\ndef
+OX<Esc> 5 abc\ndef
+o<Esc> 0 abc
+3oX<Esc> 0 a
+i<C-w><Esc> 11 foo bar baz
+a<C-w><Esc> 10 foo bar baz
+i<C-h><Esc> 2 abc
+i<Left>X<Esc> 2 abc
+i<Right>X<Esc> 0 abc
+i<Home>X<Esc> 2 abc
+i<End>X<Esc> 0 abc
+i<Del><Esc> 1 abc
+RXY<Esc> 0 abcd
+RXYZW<Esc> 1 abc

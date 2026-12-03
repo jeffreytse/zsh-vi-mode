@@ -1,0 +1,53 @@
+# Text objects: words, quotes and brackets.
+
+# --- Words ----------------------------------------------------------------
+diw 5 foo bar baz
+diw 0 foo bar baz
+diw 3 foo   bar
+daw 5 foo bar baz
+daw 9 foo bar baz
+daw 0 foo bar
+ciwX<Esc> 5 foo bar baz
+cawX<Esc> 5 foo bar baz
+diW 5 a.b c.d e.f
+daW 5 a.b c.d e.f
+ciWX<Esc> 4 a.b c.d
+d2aw 0 a b c d
+yiwP 5 foo bar baz
+yawP 0 foo bar
+
+# --- Quotes ---------------------------------------------------------------
+di" 6 x "foo bar" y
+da" 6 x "foo bar" y
+ci"X<Esc> 6 x "foo bar" y
+ca"X<Esc> 6 x "foo bar" y
+di" 2 x "foo" y
+di" 0 x "foo" y
+di' 6 x 'foo bar' y
+da' 6 x 'foo bar' y
+di` 6 x `foo bar` y
+da` 6 x `foo bar` y
+ci"X<Esc> 3 x "" y
+yi"P 4 x "foo" y
+
+# --- Brackets -------------------------------------------------------------
+di( 5 f(a, b) x
+dib 5 f(a, b) x
+di) 5 f(a, b) x
+da( 5 f(a, b) x
+dab 5 f(a, b) x
+ci(X<Esc> 5 f(a, b) x
+ca(X<Esc> 5 f(a, b) x
+di( 1 f(a, b) x
+di( 3 ((a) b)
+di( 1 ((a) b)
+da( 3 ((a) b)
+di[ 3 x[1, 2]
+da[ 3 x[1, 2]
+di] 3 x[1, 2]
+di{ 3 {a; b}
+diB 3 {a; b}
+da{ 3 {a; b}
+di< 3 <a b>
+da< 3 <a b>
+ci(X<Esc> 2 f() x

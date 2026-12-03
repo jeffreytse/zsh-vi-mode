@@ -1,0 +1,185 @@
+# Key sequences: escape timing, terminal key codes, custom escape keys and
+# user widgets bound to multi-key sequences.
+
+source $ZT_ROOT/tests/lib/session.zsh
+
+setup_file() {
+  zs_start \
+    'my_mark() { BUFFER+=" <mark>" }' \
+    'my_lazy() { BUFFER+=" <lazy>" }' \
+    'my_alt() { BUFFER+=" <alt>" }' \
+    'zvm_after_init_commands+=(
+       "zvm_define_widget my_mark"
+       "zvm_bindkey viins \"^Xz\" my_mark"
+       "zvm_bindkey vicmd \"gz\" my_mark"
+       "zvm_define_widget my_alt"
+       "zvm_bindkey viins \"^[m\" my_alt")' \
+    'zvm_after_lazy_keybindings_commands+=(
+       "zvm_define_widget my_lazy"
+       "zvm_bindkey vicmd \"zq\" my_lazy")'
+}
+
+# raw <bytes>  -- send bytes exactly as a terminal would, then read state
+raw() {
+  zs_send "$1"
+  zs_sleep $ZS_SETTLE
+  zs_dump
+}
+
+test_escape_leaves_insert_mode_without_waiting() {
+  # A lone Esc must not wait for ZVM_KEYTIMEOUT to see whether more keys
+  # follow. Use a long timeout so a slow machine can't blur the result.
+  # (The ZLE engine leaves this to zle, which waits KEYTIMEOUT whenever Esc
+  # also starts other bindings such as Alt-chords and Home/End codes.)
+  [[ $ZVM_TEST_ENGINE == zle ]] && { skip "zle waits KEYTIMEOUT after Esc by design"; return }
+  zs_stop
+  zs_start 'ZVM_KEYTIMEOUT=1' || return
+  zs_reset 'abc' 3 i
+  zs_mark
+  local t0=$EPOCHREALTIME
+  zs_send $'\e'
+  if zs_wait_output $'\e[2 q' 3; then
+    local dt=$(( EPOCHREALTIME - t0 ))
+    (( dt < 0.5 )) || zt_fail "Esc took ${dt}s to leave insert mode (ZVM_KEYTIMEOUT=1)"
+    zs_dump
+    assert_eq "$zs_mode" n
+    assert_eq "$zs_cursor" 2 "cursor moves left onto the last character"
+  fi
+  zs_stop
+  setup_file
+}
+
+test_alt_chord_is_not_two_keys() {
+  # Esc+m arriving together is Alt-m, not "leave insert mode, then m"
+  zs_reset 'abc' 3 i
+  raw $'\em'
+  assert_eq "$zs_buffer" 'abc <alt>'
+  assert_eq "$zs_mode" i
+}
+
+test_escape_then_key_after_a_pause() {
+  zs_reset 'abc' 3 i
+  zs_keys '<Esc>x'
+  assert_eq "$zs_buffer" 'ab'
+  assert_eq "$zs_mode" n
+}
+
+test_home_end_sequences_in_insert_mode() {
+  local seq
+  for seq in $'\e[H' $'\eOH' $'\e[1~' $'\e[7~'; do
+    zs_reset 'foo bar' 4 i
+    raw "$seq"
+    assert_eq "$zs_cursor" 0 "Home $(zt_show "$seq")"
+  done
+  for seq in $'\e[F' $'\eOF' $'\e[4~' $'\e[8~'; do
+    zs_reset 'foo bar' 2 i
+    raw "$seq"
+    assert_eq "$zs_cursor" 7 "End $(zt_show "$seq")"
+  done
+}
+
+test_home_end_sequences_in_normal_mode() {
+  local seq
+  for seq in $'\e[H' $'\eOH' $'\e[1~' $'\e[7~'; do
+    zs_reset 'foo bar' 4 n
+    raw "$seq"
+    assert_eq "$zs_cursor" 0 "Home $(zt_show "$seq")"
+    assert_eq "$zs_mode" n
+  done
+  for seq in $'\e[F' $'\eOF' $'\e[4~' $'\e[8~'; do
+    zs_reset 'foo bar' 2 n
+    raw "$seq"
+    assert_eq "$zs_mode" n "End $(zt_show "$seq")"
+    (( zs_cursor >= 6 )) || zt_fail "End $(zt_show "$seq") left the cursor at $zs_cursor"
+  done
+}
+
+test_delete_key() {
+  zs_reset 'abc' 1 i
+  raw $'\e[3~'
+  assert_eq "$zs_buffer" 'ac' "insert mode"
+  assert_eq "$zs_mode" i
+  zs_reset 'abc' 1 n
+  raw $'\e[3~'
+  assert_eq "$zs_buffer" 'ac' "normal mode"
+  assert_eq "$zs_mode" n
+}
+
+test_arrow_keys_move_in_insert_mode() {
+  zs_reset 'abc' 1 i
+  raw $'\e[C'
+  assert_eq "$zs_cursor" 2 "Right (CSI)"
+  raw $'\eOD'
+  assert_eq "$zs_cursor" 1 "Left (SS3)"
+  assert_eq "$zs_mode" i
+}
+
+test_arrow_up_recalls_history() {
+  zs_run 'print first-entry'
+  zs_reset '' 0 i
+  raw $'\e[A'
+  assert_eq "$zs_buffer" 'print first-entry' "Up (CSI)"
+  assert_eq "$zs_mode" i
+  zs_reset '' 0 i
+  raw $'\eOA'
+  assert_eq "$zs_buffer" 'print first-entry' "Up (SS3)"
+  zs_reset '' 0 n
+  zs_keys 'k'
+  assert_eq "$zs_buffer" 'print first-entry' "k in normal mode"
+}
+
+test_backspace_and_ctrl_keys_in_insert_mode() {
+  zs_reset 'foo bar' 7 i
+  raw $'\x7f'
+  assert_eq "$zs_buffer" 'foo ba' "Backspace"
+  raw $'\x17'
+  assert_eq "$zs_buffer" 'foo ' "Ctrl-W"
+  raw $'\x01'
+  assert_eq "$zs_cursor" 0 "Ctrl-A"
+  raw $'\x05'
+  assert_eq "$zs_cursor" 4 "Ctrl-E"
+}
+
+test_user_widget_on_multi_key_insert_binding() {
+  zs_reset 'abc' 3 i
+  zs_keys '<C-x>z'
+  assert_eq "$zs_buffer" 'abc <mark>'
+  assert_eq "$zs_mode" i
+}
+
+test_user_widget_on_multi_key_normal_binding() {
+  zs_reset 'abc' 0 n
+  zs_keys 'gz'
+  assert_eq "$zs_buffer" 'abc <mark>'
+}
+
+test_user_widget_bound_lazily() {
+  zs_reset 'abc' 0 n
+  zs_keys 'zq'
+  assert_eq "$zs_buffer" 'abc <lazy>'
+}
+
+test_prefix_of_user_binding_still_works_alone() {
+  # g is a prefix of gz; gg must still go to the first line
+  zs_reset $'one\ntwo' 5 n
+  zs_keys 'gg'
+  assert_eq "$zs_cursor" 0
+}
+
+test_custom_insert_escape_key() {
+  zs_stop
+  zs_start 'ZVM_VI_INSERT_ESCAPE_BINDKEY=jk' || return
+  zs_reset 'abc' 3 i
+  zs_keys 'jk'
+  assert_eq "$zs_buffer" 'abc' "jk is not inserted"
+  assert_eq "$zs_mode" n
+  zs_reset 'abc' 3 i
+  zs_keys 'jx'
+  assert_eq "$zs_buffer" 'abcjx' "j alone is still typed"
+  assert_eq "$zs_mode" i
+  zs_reset 'abc' 3 i
+  zs_keys '<Esc>'
+  assert_eq "$zs_mode" n "Esc still works"
+  zs_stop
+  setup_file
+}

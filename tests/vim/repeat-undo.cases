@@ -1,0 +1,30 @@
+# Repeat (.), undo (u) and redo (Ctrl-R).
+
+# --- Repeat ---------------------------------------------------------------
+dw. 0 a b c d
+x.. 0 abcdef
+3x. 0 abcdefgh
+dw2. 0 a b c d e
+dd. 0 a\nb\nc
+ciwX<Esc>w. 0 foo bar
+cwX<Esc>w. 0 foo bar
+AX<Esc>. 0 ab
+iX<Esc>. 1 ab
+aX<Esc>l. 0 ab
+oX<Esc>. 0 a
+rXl. 0 abc
+~. 0 abcd
+dfo. 0 foo bar boo
+gUiww. 0 abc def
+xp. 0 abcd
+
+# --- Undo / redo ----------------------------------------------------------
+xu 0 abc
+dwu 0 foo bar
+dwdwu 0 a b c
+xxuu 0 abc
+xu<C-r> 0 abc
+ciwX<Esc>u 4 foo bar
+AX<Esc>u 0 abc
+ddu 4 abc\ndef
+u 0 abc
