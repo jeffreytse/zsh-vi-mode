@@ -4,6 +4,9 @@ Thanks for helping! Bug reports, fixes and features are all welcome. If
 you're not sure about a change, [open an issue](https://github.com/jeffreytse/zsh-vi-mode/issues/new)
 first and we'll work it out together.
 
+Everyone taking part is expected to follow our
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Getting started
 
 zsh-vi-mode is a single Zsh file, `zsh-vi-mode.zsh`; there's nothing to
