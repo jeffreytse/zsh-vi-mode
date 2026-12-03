@@ -34,7 +34,8 @@ jobs:
         run: make test
 
   # The oldest zsh the README supports, and a few releases since, built
-  # from source (cached)
+  # from source (cached). CI has no controlling tty for configure to probe
+  # tcsetpgrp with, hence --with-tcsetpgrp
   old-zsh:
     name: test (zsh ${{ matrix.zsh }})
     strategy:
@@ -62,7 +63,7 @@ jobs:
           git clone -q --depth 1 -b zsh-${{ matrix.zsh }} https://github.com/zsh-users/zsh.git /tmp/zsh-src
           cd /tmp/zsh-src
           ./Util/preconfig
-          CFLAGS='-O2 -std=gnu89 -Wno-error' ./configure -q --prefix="$ZSH_PREFIX" --disable-gdbm
+          CFLAGS='-O2 -std=gnu89 -Wno-error' ./configure -q --prefix="$ZSH_PREFIX" --disable-gdbm --with-tcsetpgrp
           make -C Src -j4
           make install.bin install.modules install.fns
 
