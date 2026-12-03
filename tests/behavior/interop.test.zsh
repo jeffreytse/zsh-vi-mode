@@ -124,7 +124,9 @@ test_syntax_highlighting_loaded_first() {
   zs_reset 'echo hi' 0 n
   zs_keys 'vl'
   assert_match "${zs_region_highlight[-1]}" "0 2 $ZVM_ENTRY" "zvm's selection is applied last"
-  zs_keys '<Esc>0dw'
+  # Separate keys: highlighting every key is slow on a busy machine
+  zs_keys '<Esc>'
+  zs_keys '0dw'
   assert_eq "$zs_buffer" 'hi'
 }
 

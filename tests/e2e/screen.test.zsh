@@ -21,7 +21,11 @@ RC
     screen -c $SC_DIR/screenrc -D -m -S $SC_NAME ${commands[zsh]} -d -i &!
   local until=$(( EPOCHREALTIME + 10 ))
   while [[ ! -f $SC_DIR/ready ]]; do
-    (( EPOCHREALTIME > until )) && { zt_fail "zsh did not start in screen"; return 1 }
+    if (( EPOCHREALTIME > until )); then
+      screen -S $SC_NAME -p 0 -X hardcopy $SC_DIR/hardcopy 2>/dev/null
+      zt_fail "zsh did not start in screen; screen -ls: $(screen -ls 2>&1 | tr '\n' ' ')"$'\n'"      screen: $(zt_show "$(<$SC_DIR/hardcopy 2>/dev/null)")"
+      return 1
+    fi
     zselect -t 5
   done
   zselect -t 30
