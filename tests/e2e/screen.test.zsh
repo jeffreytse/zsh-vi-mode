@@ -19,9 +19,13 @@ source ${(q)ZT_PLUGIN}
 zvm_after_init_commands+=('print ready > $SC_DIR/ready')
 RC
   print -r -- "startup_message off" > $SC_DIR/screenrc
+  # The zsh on PATH, as an absolute path (${commands[zsh]} can be empty
+  # on older zsh, and screen would then start /bin/sh)
+  local zsh_bin=$(whence -p zsh)
+  zsh_bin=${zsh_bin:A}
   env -i HOME=$SC_DIR ZDOTDIR=$SC_DIR PATH=$PATH TERM=xterm-256color \
-    LANG=${LANG:-en_US.UTF-8} SHELL=${commands[zsh]} \
-    screen -c $SC_DIR/screenrc -D -m -S $SC_NAME ${commands[zsh]} -d -i &!
+    LANG=${LANG:-en_US.UTF-8} SHELL=$zsh_bin \
+    screen -c $SC_DIR/screenrc -D -m -S $SC_NAME $zsh_bin -d -i &!
   local until=$(( EPOCHREALTIME + 10 ))
   while [[ ! -f $SC_DIR/ready ]]; do
     if (( EPOCHREALTIME > until )); then
