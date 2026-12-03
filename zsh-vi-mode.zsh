@@ -770,11 +770,11 @@ function zvm_bindkey() {
       ZVM_NEX_KEY_WIDGETS[$id]=
     elif [[ $keys == "$key" ]]; then
       ZVM_NEX_KEY_WIDGETS[$id]=$widget
-      # Keep the handler while longer bindings start with the key
-      if [[ $current == zvm_readkeys_handler ]] &&
-        [[ $own == prefix ||
-          -n $(bindkey -M $keymap -p "${key}" 2>/dev/null | sed -n 2p) ]]; then
-        return
+      # Keep the handler while longer bindings start with the key (no
+      # $(...) inside a [[ ]] that spans lines: zsh 5.3 parses it slowly)
+      if [[ $current == zvm_readkeys_handler ]]; then
+        [[ $own == prefix ]] && return
+        [[ -n $(bindkey -M $keymap -p "${key}" 2>/dev/null | sed -n 2p) ]] && return
       fi
     else
       # Only widgets defined with zle -N (not zle's builtin defaults, which
