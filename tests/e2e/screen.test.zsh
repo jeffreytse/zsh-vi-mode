@@ -23,6 +23,10 @@ RC
   while [[ ! -f $SC_DIR/ready ]]; do
     if (( EPOCHREALTIME > until )); then
       screen -S $SC_NAME -p 0 -X hardcopy $SC_DIR/hardcopy 2>/dev/null
+      # Ask the shell what it got to
+      screen -S $SC_NAME -p 0 -X stuff 'print -r -- "init=$ZVM_INIT_DONE zsh=$ZSH_VERSION after=${(j:,:)zvm_after_init_commands}" > '$SC_DIR/diag$'\r'
+      zselect -t 100
+      zt_fail "shell state: $(<$SC_DIR/diag 2>/dev/null)"
       zt_fail "zsh did not start in screen; screen -ls: $(screen -ls 2>&1 | tr '\n' ' ')"$'\n'"      screen: $(zt_show "$(<$SC_DIR/hardcopy 2>/dev/null)")"
       return 1
     fi

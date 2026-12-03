@@ -11,7 +11,7 @@ make test ARGS="-v"       # list every test, and the known bugs
 zsh tests/run.zsh tests/behavior/keys.test.zsh   # a single file
 ```
 
-Requirements: Zsh 5.1+. tmux and GNU screen are optional: the terminal tests
+Requirements: Zsh 5.3+. tmux and GNU screen are optional: the terminal tests
 that need them are skipped when they are missing. Neovim is only needed to
 regenerate fixtures (`make fixtures`). The interop tests clone
 zsh-syntax-highlighting and zsh-autosuggestions at pinned commits into

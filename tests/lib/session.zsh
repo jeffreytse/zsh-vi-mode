@@ -94,7 +94,6 @@ _zt_dump() {
   (( _zt_seq++ ))
   local v
   {
-    # (qq), not (q+): zsh 5.1 doesn't have q+
     print -r -- "zs_buffer=\${(qq)BUFFER}"
     print -r -- "zs_cursor=\$CURSOR"
     print -r -- "zs_mode=\${(qq)ZVM_MODE}"
@@ -192,7 +191,8 @@ zs_reset() {
   # ^C, so wait for the new prompt before sending anything else.
   zs_mark
   zpty -wn ZT $'\x03'
-  local until=$(( EPOCHREALTIME + 1 ))
+  # (generous: a busy CI machine can take a while to redraw)
+  local until=$(( EPOCHREALTIME + 3 ))
   while [[ $ZS_OUT != *'$ '* ]] && (( EPOCHREALTIME < until )); do
     zselect -t 1 2>/dev/null
     zs_drain

@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        zsh: ['5.1.1', '5.3.1', '5.5.1', '5.8.1']
+        zsh: ['5.3.1', '5.5.1', '5.7.1', '5.8.1']
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

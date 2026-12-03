@@ -27,8 +27,8 @@ make test ARGS="-k surround -v"   # only tests with "surround" in their name
 The suite checks Vim behaviour against real Neovim, drives real interactive
 shells for keys, highlighting, the clipboard and cursor shapes, and loads
 zsh-syntax-highlighting and zsh-autosuggestions to check zsh-vi-mode works
-with them. CI runs it on Ubuntu and macOS and on Zsh 5.1.1 (the oldest
-version supported), 5.3.1, 5.5.1 and 5.8.1.
+with them. CI runs it on Ubuntu and macOS (current Zsh) and on Zsh 5.3.1
+(the oldest version supported), 5.5.1, 5.7.1 and 5.8.1.
 
 **Add a test with your change.** For a bug, write the test first and watch
 it fail. Then fix the bug and watch the test pass. Where it goes:
@@ -44,7 +44,7 @@ it fail. Then fix the bug and watch the test pass. Where it goes:
 
 ## Things to keep in mind
 
-- **Zsh 5.1 compatibility.** Avoid syntax newer than Zsh 5.1. CI catches
+- **Zsh 5.3 compatibility.** Avoid syntax newer than Zsh 5.3. CI catches
   most of it.
 - **The public API is what people put in their zshrc.** That covers
   `zvm_define_widget`, `zvm_bindkey`, the `zvm_*_commands` hook arrays and

@@ -1928,7 +1928,6 @@ function zvm_range_handler() {
 
   # Handle escape in operator pending mode
   # escape non-printed characters (e.g. ^[)
-  # (one line: zsh 5.1 can't continue a =~ condition on the next line)
   local escaped=$(zvm_escape_non_printed_characters "$keys")
   local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
   if [[ $escaped =~ $escape_pattern ]]; then

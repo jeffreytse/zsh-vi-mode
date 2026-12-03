@@ -112,7 +112,7 @@ smile suddenly appeared on your face like regaining a good life.
 
 ## 💼 Requirements
 
-ZSH: >= 5.1.0
+ZSH: >= 5.3.0
 
 ## 🛠️ Installation
 
