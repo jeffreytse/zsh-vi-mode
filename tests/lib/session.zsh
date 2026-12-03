@@ -85,6 +85,10 @@ $setup
 source ${(q)ZT_PLUGIN}
 $post_setup
 _zt_seq=0
+# Count prompts, so zs_reset knows when ^C has started a new line
+_zt_lines=0
+_zt_count_line() { (( _zt_lines++ )); print -r -- \$_zt_lines > \$ZT_DIR/lines }
+precmd_functions+=(_zt_count_line)
 _zt_dump_vars=($dump_vars)
 _zt_dump() {
   if [[ -f \$ZT_DIR/cmd ]]; then
@@ -152,12 +156,14 @@ zs_dump() {
   local want=$(( ZS_SEQ + 1 ))
   zpty -wn ZT $'\x14'   # ^T
   local until=$(( EPOCHREALTIME + 5 )) resend=$(( EPOCHREALTIME + 1 ))
+  local -i extra=0
   while :; do
     zs_drain
     # A key sent while zsh was between lines can be dropped; ask again
     if (( EPOCHREALTIME > resend )); then
       zpty -wn ZT $'\x14'
       resend=$(( EPOCHREALTIME + 1 ))
+      (( extra++ ))
     fi
     if [[ -f $ZS_DIR/state ]]; then
       source $ZS_DIR/state
@@ -169,6 +175,18 @@ zs_dump() {
     fi
     zselect -t 1 2>/dev/null
   done
+  # On a busy machine the first ^T was only slow, not dropped, so the
+  # extra ones are still queued. Wait for them to be answered: left in
+  # the queue, they would sit ahead of the next keys the test sends and
+  # answer the next state read before those keys have run.
+  if (( extra )); then
+    until=$(( EPOCHREALTIME + 3 ))
+    while (( zs_seq < want + extra )) && (( EPOCHREALTIME < until )); do
+      zselect -t 1 2>/dev/null
+      zs_drain
+      [[ -f $ZS_DIR/state ]] && source $ZS_DIR/state
+    done
+  fi
   ZS_SEQ=$zs_seq
 }
 
@@ -188,17 +206,25 @@ zs_reset() {
     *) sel=":";;
   esac
   # ^C: abandon the line, fresh undo history. zsh discards typeahead on
-  # ^C, so wait for the new prompt before sending anything else.
+  # ^C, so wait for the new line before sending anything else. Watch the
+  # prompt counter, not the output: "$ " also shows up when zle redraws
+  # the old line, and on a busy machine that redraw can come before the
+  # ^C has been handled.
+  local lines=0
+  [[ -f $ZS_DIR/lines ]] && lines=$(<$ZS_DIR/lines)
   zs_mark
   zpty -wn ZT $'\x03'
   # (generous: a busy CI machine can take a while to redraw)
-  local until=$(( EPOCHREALTIME + 3 ))
-  while [[ $ZS_OUT != *'$ '* ]] && (( EPOCHREALTIME < until )); do
+  local until=$(( EPOCHREALTIME + 3 )) now=$lines
+  while (( now <= lines )) && (( EPOCHREALTIME < until )); do
     zselect -t 1 2>/dev/null
     zs_drain
+    [[ -f $ZS_DIR/lines ]] && now=$(<$ZS_DIR/lines)
   done
+  # HISTNO=$HISTCMD: start from the newest history line, even if the
+  # line before was a recalled history entry
   print -r -- "CUTBUFFER=; killring=(); ZVM_REPEAT_COMMANDS=(\$ZVM_MODE_NORMAL i)
-BUFFER=${(q)buf}; $sel; CURSOR=$cur; REGION_ACTIVE=0
+HISTNO=\$HISTCMD; BUFFER=${(q)buf}; $sel; CURSOR=$cur; REGION_ACTIVE=0
 zle split-undo; UNDO_LIMIT_NO=\$UNDO_CHANGE_NO" > $ZS_DIR/cmd
   zs_dump
   ZS_OUT=
