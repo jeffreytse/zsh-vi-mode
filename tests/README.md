@@ -9,6 +9,7 @@ make test ARGS="-e nex"   # one engine (nex or zle)
 make test ARGS="-k yank"  # only tests whose name contains "yank"
 make test ARGS="-v"       # list every test, and the known bugs
 zsh tests/run.zsh tests/behavior/keys.test.zsh   # a single file
+make perf                 # timing budgets (not part of make test)
 ```
 
 Requirements: Zsh 5.3+. tmux and GNU screen are optional: the terminal tests
@@ -39,6 +40,32 @@ removed along with the fix.
 | `behavior/` | features through real key presses: highlighting, cursor shapes, clipboard, key sequences, hooks, `vv`, the public API (`api.test.zsh`), other plugins (`interop.test.zsh`) | an interactive `zsh -i` driven through a pseudo-terminal (`zsh/zpty`), once per readkey engine |
 | `vim/` | Vim motions, operators, text objects, visual mode, repeat, surround... | each case is typed into zsh-vi-mode and compared with what **Neovim** does |
 | `e2e/` | what a user sees in a real terminal: cursor shape, colours, prompt redraw | zsh inside tmux / GNU screen |
+| `perf/` | timing: sourcing the plugin, `zvm_init`, the first prompt, time per key | `make perf`, one test at a time, once per readkey engine |
+
+## Timing budgets (`tests/perf/`)
+
+`make perf` measures how long zsh-vi-mode takes to load and to handle keys,
+prints every number, and fails when one goes over its budget:
+
+```
+source (lazy init): 6.2 ms (budget 40 ms)
+zvm_init: 62.7 ms (budget 450 ms)
+first prompt: 72.1 ms (budget 500 ms)
+w in normal mode, per key: 0.1 ms (budget 2 ms)
+```
+
+It is not part of `make test`, which runs files in parallel: timings taken
+while other tests run are too noisy. CI runs it as its own step.
+
+- Each startup sample is a fresh `zsh -f -i`, timed from inside it, so
+  zsh's own start-up isn't counted; the result is the median of several runs.
+- Budgets are a few times what a laptop measures. They catch a real
+  slowdown, such as a new subshell (`$(...)`, about 0.7 ms each) in a
+  loop, not a noisy run. When a change makes zsh-vi-mode faster, lower the
+  budget so the gain can't quietly be lost again.
+- On a slow machine, scale every budget: `ZT_PERF_FACTOR=3 make perf`.
+- To see where the time goes: `zsh -f -i -c 'zmodload zsh/zprof;
+  ZVM_INIT_MODE=sourcing; source ./zsh-vi-mode.zsh; zprof' </dev/null`
 
 ## Vim cases (`tests/vim/*.cases`)
 

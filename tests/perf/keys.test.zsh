@@ -1,0 +1,42 @@
+# Key handling cost: how long zvm takes per key in a real session,
+# from sending the keys until the state read after them comes back.
+# One empty state read is measured first and taken off.
+
+source $ZT_ROOT/tests/lib/perf.zsh
+source $ZT_ROOT/tests/lib/session.zsh
+
+setup_file() { zs_start }
+teardown_file() { zs_stop }
+
+# zt_key_time <count> <keys>  -- REPLY = ms per key, median of 3 runs
+zt_key_time() {
+  local -i count=$1 i
+  local keys=$2 t base
+  local -a samples=()
+  for i in 1 2 3; do
+    zs_reset "$ZT_LINE" 0 $ZT_MODE
+    t=$EPOCHREALTIME; zs_dump; base=$(( EPOCHREALTIME - t ))
+    t=$EPOCHREALTIME
+    zs_send "${(pl:$count::$keys:)}"
+    zs_dump
+    samples+=($(( (EPOCHREALTIME - t - base) * 1000 / count )))
+  done
+  samples=(${(on)samples})
+  REPLY=${samples[2]}
+}
+
+test_normal_mode_motion() {
+  # w over a long line: a key that starts no longer binding, so zvm
+  # doesn't wait for more keys
+  local ZT_LINE=${(l:900::ab :)} ZT_MODE=n
+  zt_key_time 200 w
+  zt_perf_check "w in normal mode, per key" $REPLY 2
+  assert_eq "$zs_cursor" 600 "the cursor moved 200 words"
+}
+
+test_insert_mode_typing() {
+  local ZT_LINE= ZT_MODE=i
+  zt_key_time 200 x
+  zt_perf_check "typing in insert mode, per key" $REPLY 2
+  assert_eq "$zs_buffer" "${(l:200::x:)}" "all 200 characters typed"
+}

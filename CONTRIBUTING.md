@@ -47,6 +47,10 @@ it fail. Then fix the bug and watch the test pass. Where it goes:
 
 [tests/README.md](tests/README.md) explains how to write each kind.
 
+If your change touches start-up (`zvm_init`, `zvm_define_widget`,
+`zvm_bindkey`) or code that runs on every key, also run `make perf`: it
+checks loading and key handling stay within their timing budgets.
+
 ## Things to keep in mind
 
 - **Zsh 5.3 compatibility.** Avoid syntax newer than Zsh 5.3. CI catches

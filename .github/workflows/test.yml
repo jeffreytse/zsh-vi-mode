@@ -33,6 +33,9 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Performance
+        run: make perf
+
   # The oldest zsh the README supports, and a few releases since, built
   # from source (cached). CI has no controlling tty for configure to probe
   # tcsetpgrp with, hence --with-tcsetpgrp
@@ -79,3 +82,6 @@ jobs:
         # The sessions under test start "zsh" from PATH, so this version
         # runs both the runner and the shells it drives
         run: make test
+
+      - name: Performance
+        run: make perf

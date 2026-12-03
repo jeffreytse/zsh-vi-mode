@@ -101,7 +101,7 @@ flush() {
   while (( printed <= total )) && [[ -f $out/$printed.done ]]; do
     rel=${job_file[printed]#$root/}
     label=$rel
-    [[ $rel == tests/(behavior|vim)/* ]] && label+=" [${job_engine[printed]}]"
+    [[ $rel == tests/(behavior|vim|perf)/* ]] && label+=" [${job_engine[printed]}]"
     local -i f_ok=0 f_fail=0 f_skip=0 f_xfail=0
     local body= finished=false
     while IFS= read -r line; do

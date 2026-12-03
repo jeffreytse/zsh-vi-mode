@@ -1088,7 +1088,8 @@ make test
 This runs the unit tests, real Zsh sessions on both readkey engines, the Vim
 behaviour cases (checked against Neovim), checks with other plugins
 (zsh-syntax-highlighting, zsh-autosuggestions) and, when tmux or GNU screen
-is installed, terminal tests. See [tests/README.md](tests/README.md) for running
+is installed, terminal tests. `make perf` checks loading time and key handling
+against timing budgets. See [tests/README.md](tests/README.md) for running
 a subset, adding cases and regenerating the Neovim fixtures.
 
 ## 🌈 License
