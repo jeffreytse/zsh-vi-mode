@@ -745,7 +745,8 @@ function zvm_bindkey() {
     # call when no longer binding is typed
     local current=${${(z)$(bindkey -M $keymap "${key}")}[-1]}
     if [[ $keys == "$key" && $widget == zvm_readkeys_handler ]]; then
-      unset "ZVM_NEX_KEY_WIDGETS[$keymap:$key]"
+      # Emptied rather than unset: zsh < 5.9 can't unset a key like ^[
+      ZVM_NEX_KEY_WIDGETS[$keymap:$key]=
     elif [[ $keys == "$key" ]]; then
       ZVM_NEX_KEY_WIDGETS[$keymap:$key]=$widget
       if [[ $current == zvm_readkeys_handler ]] &&
@@ -1689,7 +1690,8 @@ function zvm_readkeys_handler() {
   # they also start longer bindings (e.g. s of sd), otherwise we should
   # call the default handler
   if [[ "${widget}" == "${funcstack[1]}" ]]; then
-    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$(zvm_escape_non_printed_characters "$keys")]}
+    local escaped=$(zvm_escape_non_printed_characters "$keys")
+    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$escaped]}
     [[ $widget == zvm_default_handler ]] && widget=
   fi
 
@@ -1926,8 +1928,10 @@ function zvm_range_handler() {
 
   # Handle escape in operator pending mode
   # escape non-printed characters (e.g. ^[)
-  if [[ $(zvm_escape_non_printed_characters "$keys") =~
-    ${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[} ]]; then
+  # (one line: zsh 5.1 can't continue a =~ condition on the next line)
+  local escaped=$(zvm_escape_non_printed_characters "$keys")
+  local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
+  if [[ $escaped =~ $escape_pattern ]]; then
     return $ZVM_RANGE_HANDLER_RET_CANCEL
   fi
 

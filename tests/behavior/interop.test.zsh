@@ -74,9 +74,11 @@ test_user_widget_in_normal_mode_after_lazy_bindings() {
   assert_eq "$zs_buffer" custom
 }
 
-# zsh-syntax-highlighting's entries in region_highlight
+# zsh-syntax-highlighting's entries in region_highlight. Before zsh 5.9
+# (no memo=), zvm's are told apart by its default colours.
+ZVM_ENTRY="*${ZS_MEMO:-fg=#eeeeee,bg=#cc0000}"
 zsh_entries() {
-  reply=(${zs_region_highlight:#*memo=zsh-vi-mode*})
+  reply=(${zs_region_highlight:#$~ZVM_ENTRY})
 }
 
 start_with_syntax_highlighting() {
@@ -101,11 +103,12 @@ test_visual_highlight_on_top_of_syntax_highlighting() {
   start_with_syntax_highlighting || return
   zs_reset 'echo hi' 0 n
   zs_keys 'vl'
-  assert_match "${zs_region_highlight[-1]}" '0 2 *memo=zsh-vi-mode' "zvm's selection is applied last"
+  assert_match "${zs_region_highlight[-1]}" "0 2 $ZVM_ENTRY" "zvm's selection is applied last"
   zsh_entries
   assert_ne "$#reply" 0 "zsh-syntax-highlighting entries kept"
   zs_keys '<Esc>'
-  assert_not_contains "${(j:|:)zs_region_highlight}" 'memo=zsh-vi-mode' "selection cleared"
+  zsh_entries
+  assert_eq "$#reply" "$#zs_region_highlight" "selection cleared"
 }
 
 test_syntax_highlighting_loaded_first() {
@@ -113,7 +116,7 @@ test_syntax_highlighting_loaded_first() {
   zs_start "source ${(q)REPLY}/zsh-syntax-highlighting.zsh" || return
   zs_reset 'echo hi' 0 n
   zs_keys 'vl'
-  assert_match "${zs_region_highlight[-1]}" '0 2 *memo=zsh-vi-mode' "zvm's selection is applied last"
+  assert_match "${zs_region_highlight[-1]}" "0 2 $ZVM_ENTRY" "zvm's selection is applied last"
   zs_keys '<Esc>0dw'
   assert_eq "$zs_buffer" 'hi'
 }

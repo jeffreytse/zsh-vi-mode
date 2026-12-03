@@ -31,6 +31,12 @@ typeset -ga ZS_DUMP_VARS=() ZS_ENV=() ZS_POST_SETUP=()
 typeset -gA zs_v
 typeset -ga zs_region_highlight
 typeset -g ZS_TERM=${ZS_TERM:-xterm-256color}
+# zvm tags its region_highlight entries with memo=zsh-vi-mode, which
+# zsh supports from 5.9 on; before that its entries carry no tag
+autoload -Uz is-at-least
+typeset -g ZS_MEMO=
+is-at-least 5.9 && ZS_MEMO=' memo=zsh-vi-mode'
+
 # Long enough to cover ZVM_KEYTIMEOUT below, so an ambiguous key prefix
 # has resolved before the state is read.
 typeset -g ZS_SETTLE=${ZS_SETTLE:-0.3}

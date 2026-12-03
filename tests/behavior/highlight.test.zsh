@@ -6,44 +6,49 @@ setup_file() {
   zs_start 'ZVM_VI_HIGHLIGHT_BACKGROUND=red' 'ZVM_VI_HIGHLIGHT_FOREGROUND=white'
 }
 
-# zvm's entries in region_highlight (tagged with memo=zsh-vi-mode)
+# zvm's entries in region_highlight: tagged with memo=zsh-vi-mode, or
+# before zsh 5.9 every entry (nothing else highlights in these tests)
 zvm_entries() {
-  reply=(${(M)zs_region_highlight:#*memo=zsh-vi-mode*})
+  if [[ -n $ZS_MEMO ]]; then
+    reply=(${(M)zs_region_highlight:#*$ZS_MEMO})
+  else
+    reply=($zs_region_highlight)
+  fi
 }
 
 test_visual_selection_is_highlighted() {
   zs_reset 'abcdef' 0 n
   zs_keys 'vll'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '0 3 fg=white,bg=red memo=zsh-vi-mode'
+  assert_eq "${(j:|:)reply}" '0 3 fg=white,bg=red'"$ZS_MEMO"
 }
 
 test_selection_grows_with_motion() {
   zs_reset 'foo bar baz' 0 n
   zs_keys 'vw'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '0 5 fg=white,bg=red memo=zsh-vi-mode'
+  assert_eq "${(j:|:)reply}" '0 5 fg=white,bg=red'"$ZS_MEMO"
 }
 
 test_backward_selection() {
   zs_reset 'abcdef' 4 n
   zs_keys 'vhh'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '2 5 fg=white,bg=red memo=zsh-vi-mode'
+  assert_eq "${(j:|:)reply}" '2 5 fg=white,bg=red'"$ZS_MEMO"
 }
 
 test_visual_line_highlights_whole_line() {
   zs_reset $'abc\ndef' 5 n
   zs_keys 'V'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '4 7 fg=white,bg=red memo=zsh-vi-mode'
+  assert_eq "${(j:|:)reply}" '4 7 fg=white,bg=red'"$ZS_MEMO"
 }
 
 test_visual_line_over_lines() {
   zs_reset $'abc\ndef\nghi' 0 n
   zs_keys 'Vj'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '0 7 fg=white,bg=red memo=zsh-vi-mode'
+  assert_eq "${(j:|:)reply}" '0 7 fg=white,bg=red'"$ZS_MEMO"
 }
 
 test_cleared_after_escape() {
@@ -71,7 +76,7 @@ test_put_is_highlighted_then_cleared() {
   zs_reset 'foo bar' 0 n
   zs_keys 'yiwP'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '0 3 fg=white,bg=red memo=zsh-vi-mode' "pasted text highlighted"
+  assert_eq "${(j:|:)reply}" '0 3 fg=white,bg=red'"$ZS_MEMO" "pasted text highlighted"
   zs_keys 'l'
   zvm_entries
   assert_eq "$#reply" 0 "put highlight cleared by the next key"
@@ -93,7 +98,7 @@ test_custom_colours_and_style() {
   zs_reset 'abc' 0 n
   zs_keys 'vl'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '0 2 fg=yellow,bg=#123456,bold,underline memo=zsh-vi-mode'
+  assert_eq "${(j:|:)reply}" '0 2 fg=yellow,bg=#123456,bold,underline'"$ZS_MEMO"
   zs_stop
   setup_file
 }
