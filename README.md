@@ -1070,7 +1070,7 @@ Issues and Pull Requests are greatly appreciated. If you've never contributed to
 
 You can start by [opening an issue](https://github.com/jeffreytse/zsh-vi-mode/issues/new) describing the problem that you're looking to resolve and we'll go from there.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work on the plugin. Please run the tests before sending a change:
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work on the plugin, and please follow our [Code of Conduct](CODE_OF_CONDUCT.md). Please run the tests before sending a change:
 
 ```sh
 make test

@@ -54,7 +54,7 @@ Please report the following information as possible as you can (run
 
 <!-- Check all that apply [x] -->
 
-- [ ] I have read through [CONTRIBUTING.md](https://github.com/jeffreytse/zsh-vi-mode/blob/master/CONTRIBUTING.md)
+- [ ] I have read through [CONTRIBUTING.md](https://github.com/jeffreytse/zsh-vi-mode/blob/master/CONTRIBUTING.md) and agree to follow the [Code of Conduct](https://github.com/jeffreytse/zsh-vi-mode/blob/master/CODE_OF_CONDUCT.md)
 - [ ] `make test` passes locally
 - [ ] I have added a test that fails without this change
       (a `tests/vim/*.cases` line for Vim behaviour, a `tests/behavior` test otherwise)
