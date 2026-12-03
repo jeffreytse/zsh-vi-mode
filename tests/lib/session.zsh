@@ -94,17 +94,18 @@ _zt_dump() {
   (( _zt_seq++ ))
   local v
   {
-    print -r -- "zs_buffer=\${(q+)BUFFER}"
+    # (qq), not (q+): zsh 5.1 doesn't have q+
+    print -r -- "zs_buffer=\${(qq)BUFFER}"
     print -r -- "zs_cursor=\$CURSOR"
-    print -r -- "zs_mode=\${(q+)ZVM_MODE}"
+    print -r -- "zs_mode=\${(qq)ZVM_MODE}"
     print -r -- "zs_mark=\$MARK"
     print -r -- "zs_region_active=\$REGION_ACTIVE"
-    print -r -- "zs_cutbuffer=\${(q+)CUTBUFFER}"
-    print -r -- "zs_keymap=\${(q+)KEYMAP}"
-    print -r -- "zs_region_highlight=(\${(@q+)region_highlight})"
+    print -r -- "zs_cutbuffer=\${(qq)CUTBUFFER}"
+    print -r -- "zs_keymap=\${(qq)KEYMAP}"
+    print -r -- "zs_region_highlight=(\${(@qq)region_highlight})"
     print -r -- "zs_v=()"
     for v in \$_zt_dump_vars; do
-      print -r -- "zs_v[\$v]=\${(q+)\${(j: :)\${(P)v}}}"
+      print -r -- "zs_v[\$v]=\${(qq)\${(j: :)\${(P)v}}}"
     done
     print -r -- "zs_seq=\$_zt_seq"
   } > \$ZT_DIR/state.tmp && command mv -f \$ZT_DIR/state.tmp \$ZT_DIR/state

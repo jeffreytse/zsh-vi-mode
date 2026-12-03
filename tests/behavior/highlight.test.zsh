@@ -86,9 +86,11 @@ test_other_plugins_entries_are_kept() {
   # A highlight set by someone else (e.g. a syntax highlighter) survives
   # entering and leaving visual mode
   zs_reset 'abcdef' 0 n
-  zs_eval 'region_highlight+=("0 2 fg=blue")'
+  # (another range than the selection's: before zsh 5.9 zvm has no memo
+  # to tell its entries apart, so it matches them by range)
+  zs_eval 'region_highlight+=("1 4 fg=blue")'
   zs_keys 'vl<Esc>'
-  assert_contains "${(j:|:)zs_region_highlight}" '0 2 fg=blue'
+  assert_contains "${(j:|:)zs_region_highlight}" '1 4 fg=blue'
 }
 
 test_custom_colours_and_style() {
@@ -98,7 +100,10 @@ test_custom_colours_and_style() {
   zs_reset 'abc' 0 n
   zs_keys 'vl'
   zvm_entries
-  assert_eq "${(j:|:)reply}" '0 2 fg=yellow,bg=#123456,bold,underline'"$ZS_MEMO"
+  # zsh < 5.7 has no #rrggbb colours: the nearest of 256 is used
+  local bg='#123456'
+  is-at-least 5.7 || bg=23
+  assert_eq "${(j:|:)reply}" "0 2 fg=yellow,bg=$bg,bold,underline$ZS_MEMO"
   zs_stop
   setup_file
 }

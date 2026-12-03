@@ -75,8 +75,15 @@ test_user_widget_in_normal_mode_after_lazy_bindings() {
 }
 
 # zsh-syntax-highlighting's entries in region_highlight. Before zsh 5.9
-# (no memo=), zvm's are told apart by its default colours.
-ZVM_ENTRY="*${ZS_MEMO:-fg=#eeeeee,bg=#cc0000}"
+# (no memo=), zvm's are told apart by its default colours (256 colours
+# before zsh 5.7).
+if [[ -n $ZS_MEMO ]]; then
+  ZVM_ENTRY="*${(b)ZS_MEMO}"
+elif is-at-least 5.7; then
+  ZVM_ENTRY="*${(b):-fg=#eeeeee,bg=#cc0000}"
+else
+  ZVM_ENTRY='*fg=231,bg=160'
+fi
 zsh_entries() {
   reply=(${zs_region_highlight:#$~ZVM_ENTRY})
 }

@@ -3888,6 +3888,33 @@ function zvm_switch_month() {
   echo $result 0 $#word
 }
 
+# Whether zsh takes #rrggbb colours in highlight styles (zsh 5.7+)
+ZVM_HIGHLIGHT_TRUE_COLOR=false
+if autoload -Uz is-at-least && is-at-least 5.7; then
+  ZVM_HIGHLIGHT_TRUE_COLOR=true
+fi
+
+# Set REPLY to the xterm 256-colour index nearest to a #rrggbb colour;
+# any other colour (e.g. red, 160) is kept as it is
+function zvm_256_color() {
+  REPLY=$1
+  local x='[0-9a-fA-F]'
+  [[ $1 == \#$~x$~x$~x$~x$~x$~x ]] || return 0
+  local -a c=($(( 16#${1:1:2} )) $(( 16#${1:3:2} )) $(( 16#${1:5:2} )))
+  local -i i= v=
+  for i in 1 2 3; do
+    v=${c[i]}
+    if (( v < 48 )); then
+      c[i]=0
+    elif (( v < 115 )); then
+      c[i]=1
+    else
+      c[i]=$(( (v - 35) / 40 ))
+    fi
+  done
+  REPLY=$(( 16 + 36 * c[1] + 6 * c[2] + c[3] ))
+}
+
 # Build a highlight specification (e.g. "fg=#eeeeee,bg=#cc0000,bold")
 # in REPLY from the given (or the configured) foreground, background
 # and extra style. The extra style `default` means no extra style; it is not a
@@ -3897,6 +3924,12 @@ function zvm_highlight_style() {
   local fg=${1:-$ZVM_VI_HIGHLIGHT_FOREGROUND}
   local bg=${2:-$ZVM_VI_HIGHLIGHT_BACKGROUND}
   local es=${3:-$ZVM_VI_HIGHLIGHT_EXTRASTYLE}
+  # zsh < 5.7 has no #rrggbb colours and would drop the whole style
+  # (the default colours are #rrggbb): use the nearest of 256 colours
+  if ! $ZVM_HIGHLIGHT_TRUE_COLOR; then
+    zvm_256_color $fg; fg=$REPLY
+    zvm_256_color $bg; bg=$REPLY
+  fi
   REPLY="fg=$fg,bg=$bg"
   if [[ -n $es && $es != default ]]; then
     REPLY+=",$es"
