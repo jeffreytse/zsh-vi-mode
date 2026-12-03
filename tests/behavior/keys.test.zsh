@@ -26,21 +26,26 @@ raw() {
   zs_dump
 }
 
-test_escape_leaves_insert_mode_without_waiting() {
+test_escape_leaves_insert_mode_on_time() {
   # A lone Esc must not wait for ZVM_KEYTIMEOUT to see whether more keys
   # follow. Use a long timeout so a slow machine can't blur the result.
-  # (The ZLE engine leaves this to zle, which waits KEYTIMEOUT whenever Esc
-  # also starts other bindings such as Alt-chords and Home/End codes.)
-  [[ $ZVM_TEST_ENGINE == zle ]] && { skip "zle waits KEYTIMEOUT after Esc by design"; return }
+  # The ZLE engine leaves this to zle, which must wait KEYTIMEOUT
+  # (ZVM_KEYTIMEOUT) because zsh's viins also binds Esc-prefixed sequences
+  # (arrow keys, bracketed paste): check that it does leave after that wait.
   zs_stop
   zs_start 'ZVM_KEYTIMEOUT=1' || return
   zs_reset 'abc' 3 i
   zs_mark
   local t0=$EPOCHREALTIME
   zs_send $'\e'
-  if zs_wait_output $'\e[2 q' 3; then
+  if zs_wait_output $'\e[2 q' 4; then
     local dt=$(( EPOCHREALTIME - t0 ))
-    (( dt < 0.5 )) || zt_fail "Esc took ${dt}s to leave insert mode (ZVM_KEYTIMEOUT=1)"
+    if [[ $ZVM_TEST_ENGINE == zle ]]; then
+      (( dt >= 0.8 )) || zt_fail "Esc left insert mode after ${dt}s, before KEYTIMEOUT (1s)"
+      (( dt < 3 )) || zt_fail "Esc took ${dt}s to leave insert mode (KEYTIMEOUT is 1s)"
+    else
+      (( dt < 0.5 )) || zt_fail "Esc took ${dt}s to leave insert mode (ZVM_KEYTIMEOUT=1)"
+    fi
     zs_dump
     assert_eq "$zs_mode" n
     assert_eq "$zs_cursor" 2 "cursor moves left onto the last character"
