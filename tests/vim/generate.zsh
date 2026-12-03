@@ -35,21 +35,12 @@ zt_map_mode() {
 local -a tmo=()
 (( ${+commands[timeout]} )) && tmo=(timeout 10)
 local nvim_version=${${(f)"$(nvim --version)"}[1]}
-local deps=$here/../.deps
+source $here/../lib/deps.zsh
 
 # zt_vim_plugin <owner/repo>@<commit>  -- clone (once) and print the path
 zt_vim_plugin() {
-  local spec=$1 repo=${1%%@*} rev=${1#*@}
-  local dir=$deps/vim/${repo:t}
-  if [[ ! -d $dir/.git ]]; then
-    mkdir -p ${dir:h}
-    git clone -q "https://github.com/$repo" $dir >&2 || return 1
-  fi
-  if [[ $(git -C $dir rev-parse HEAD) != $rev* ]]; then
-    git -C $dir fetch -q origin >&2
-    git -C $dir checkout -q $rev >&2 || return 1
-  fi
-  print -r -- ${dir:A}
+  zt_dep vim $1 || return 1
+  print -r -- $REPLY
 }
 local f i p res cur mode buf key stale=false
 for f in $files; do

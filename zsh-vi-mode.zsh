@@ -754,8 +754,10 @@ function zvm_bindkey() {
       fi
     else
       # Only widgets defined with zle -N (not zle's builtin defaults, which
-      # zvm handles itself)
-      if [[ $current != zvm_readkeys_handler && ${widgets[$current]} == user:* ]]; then
+      # zvm handles itself, even when another plugin such as
+      # zsh-autosuggestions has wrapped them: a builtin has a .name copy)
+      if [[ $current != zvm_readkeys_handler && ${widgets[$current]} == user:* ]] &&
+        (( ! ${+widgets[.$current]} )); then
         : ${ZVM_NEX_KEY_WIDGETS[$keymap:$key]:=$current}
       fi
       bindkey -M $keymap "${key}" zvm_readkeys_handler
@@ -5028,8 +5030,13 @@ function zvm_exist_command() {
 
 # Execute commands
 function zvm_exec_commands() {
-  local commands="zvm_${1}_commands"
-  commands=(${(P)commands})
+  # Locals here are seen by the commands run (e.g. a plugin sourced
+  # from zvm_after_init_commands), so keep their names unusual. Never
+  # "commands": that would hide zsh's $commands table, and such a
+  # plugin couldn't even load add-zle-hook-widget.
+  local _zvm_name="zvm_${1}_commands"
+  local -a _zvm_cmds=(${(P)_zvm_name})
+  local _zvm_cmd
 
   # Execute the default command
   if zvm_exist_command "zvm_$1"; then
@@ -5037,11 +5044,11 @@ function zvm_exec_commands() {
   fi
 
   # Execute extra commands
-  for cmd in $commands; do
-    if zvm_exist_command ${cmd}; then
-      cmd="$cmd ${@:2}"
+  for _zvm_cmd in $_zvm_cmds; do
+    if zvm_exist_command ${_zvm_cmd}; then
+      _zvm_cmd="$_zvm_cmd ${@:2}"
     fi
-    eval $cmd
+    eval $_zvm_cmd
   done
 }
 

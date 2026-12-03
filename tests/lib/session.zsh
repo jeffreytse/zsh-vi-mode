@@ -2,7 +2,8 @@
 # pseudo-terminal (zsh/zpty), and read back the line editor's state.
 #
 #   zs_start [setup-line...]   start a session; setup lines run before the
-#                              plugin is sourced (put config there)
+#                              plugin is sourced (put config there), the
+#                              lines in ZS_POST_SETUP right after it
 #   zs_reset <buffer> [cursor] [mode]
 #                              begin a fresh line with this buffer, cursor
 #                              and mode (n/i, default n)
@@ -26,7 +27,7 @@ source ${${(%):-%x}:A:h}/keys.zsh
 
 typeset -g ZS_DIR= ZS_OUT= ZS_LAST_OUT=
 typeset -gi ZS_SEQ=0
-typeset -ga ZS_DUMP_VARS=() ZS_ENV=()
+typeset -ga ZS_DUMP_VARS=() ZS_ENV=() ZS_POST_SETUP=()
 typeset -gA zs_v
 typeset -ga zs_region_highlight
 typeset -g ZS_TERM=${ZS_TERM:-xterm-256color}
@@ -61,6 +62,7 @@ zs_start() {
   ZS_SEQ=0 ZS_OUT= ZS_LAST_OUT=
   local setup=${(F)@}
   local dump_vars=${(j: :)ZS_DUMP_VARS}
+  local post_setup=${(F)ZS_POST_SETUP}
   cat > $ZS_DIR/rc.zsh <<EOF
 stty cols 200 rows 50 2>/dev/null
 print -r -- \$\$ > \$ZT_DIR/pid
@@ -75,6 +77,7 @@ EDITOR=true VISUAL=true
 ZVM_READKEY_ENGINE=${ZVM_TEST_ENGINE:-nex}
 $setup
 source ${(q)ZT_PLUGIN}
+$post_setup
 _zt_seq=0
 _zt_dump_vars=($dump_vars)
 _zt_dump() {
