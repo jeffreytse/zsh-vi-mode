@@ -7,7 +7,10 @@ setup_file() {
   require_cmd screen || return
   SC_DIR=$(mktemp -d "${TMPDIR:-/tmp}/zvm-screen.XXXXXX")
   SC_NAME=zvm-test-$$-$RANDOM
+  # Errors go to a file (zle draws on the terminal itself), so that a
+  # failure can show them and the test can check there are none
   cat > $SC_DIR/.zshrc <<RC
+exec 2>>$SC_DIR/stderr
 PS1='\$ '
 HISTFILE=; SAVEHIST=0
 ZVM_LINE_INIT_MODE=i
@@ -26,7 +29,7 @@ RC
       # Ask the shell what it got to
       screen -S $SC_NAME -p 0 -X stuff 'print -r -- "init=$ZVM_INIT_DONE zsh=$ZSH_VERSION after=${(j:,:)zvm_after_init_commands}" > '$SC_DIR/diag$'\r'
       zselect -t 100
-      zt_fail "shell state: $(<$SC_DIR/diag 2>/dev/null)"
+      zt_fail "shell state: $(<$SC_DIR/diag 2>/dev/null)"$'\n'"      stderr: $(zt_show "$(<$SC_DIR/stderr 2>/dev/null)")"
       zt_fail "zsh did not start in screen; screen -ls: $(screen -ls 2>&1 | tr '\n' ' ')"$'\n'"      screen: $(zt_show "$(<$SC_DIR/hardcopy 2>/dev/null)")"
       return 1
     fi
@@ -64,4 +67,5 @@ test_edit_and_run_in_screen() {
   # The DCS-wrapped cursor sequences must not show up as text
   assert_not_contains "$REPLY" '[2 q'
   assert_not_contains "$REPLY" '[6 q'
+  assert_eq "$(<$SC_DIR/stderr)" '' "no errors from the shell"
 }
