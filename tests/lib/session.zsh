@@ -26,6 +26,7 @@ zmodload zsh/zpty zsh/datetime zsh/zselect 2>/dev/null
 source ${${(%):-%x}:A:h}/keys.zsh
 
 typeset -g ZS_DIR= ZS_OUT= ZS_LAST_OUT=
+typeset -gF ZS_OUT_TIME=0
 typeset -gi ZS_SEQ=0
 typeset -ga ZS_DUMP_VARS=() ZS_ENV=() ZS_POST_SETUP=()
 typeset -gA zs_v
@@ -48,9 +49,24 @@ zs_drain() {
   while zpty -rt ZT chunk 2>/dev/null; do
     ZS_OUT+=$chunk
     ZS_LAST_OUT+=$chunk
+    ZS_OUT_TIME=$EPOCHREALTIME
   done
   (( ${#ZS_LAST_OUT} > 4000 )) && ZS_LAST_OUT=${ZS_LAST_OUT: -4000}
   return 0
+}
+
+# zs_settle  -- wait ZS_SETTLE, then on until the output has been quiet
+# for a moment (at most 3s more). A busy machine can still be handling
+# the keys after ZS_SETTLE, and a state read sent then would be pending
+# input to them: zsh-syntax-highlighting and zsh-autosuggestions skip
+# their work while there is any.
+zs_settle() {
+  zs_sleep $ZS_SETTLE
+  local until=$(( EPOCHREALTIME + 3 ))
+  while (( EPOCHREALTIME - ZS_OUT_TIME < 0.15 && EPOCHREALTIME < until )); do
+    zselect -t 2 2>/dev/null
+    zs_drain
+  done
 }
 
 # zs_sleep <seconds>  -- wait while draining output
@@ -238,7 +254,7 @@ zs_keys() {
     zpty -wn ZT "$chunk"
     [[ $chunk == *$'\e' ]] && zs_sleep $ZS_ESC_PAUSE
   done
-  zs_sleep $ZS_SETTLE
+  zs_settle
   zs_dump
 }
 
@@ -256,7 +272,7 @@ zs_type() {
     zpty -wn ZT "$chunk"
     [[ $chunk == *$'\e' ]] && zs_sleep $ZS_ESC_PAUSE
   done
-  zs_sleep $ZS_SETTLE
+  zs_settle
 }
 
 # zs_run <command>  -- accept a command line and wait until it has run;
