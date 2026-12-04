@@ -80,11 +80,6 @@ check_prefix_bindings() {
   assert_eq "$zs_buffer" two "$(zt_show $long) ($keymap)"
 }
 
-test_bindkey_control_key_and_longer_binding() {
-  check_prefix_bindings viins i $'\x18' '<C-x><C-x>' \
-    'zvm_bindkey viins "^X" w1' 'zvm_bindkey viins "^X^X" w2'
-}
-
 test_bindkey_control_key_in_lower_case() {
   check_prefix_bindings viins i $'\x18' '<C-x><C-x>' \
     'zvm_bindkey viins "^x" w1' 'zvm_bindkey viins "^x^x" w2'
@@ -95,10 +90,74 @@ test_bindkey_longer_binding_first() {
     'zvm_bindkey viins "^x^x" w2' 'zvm_bindkey viins "^x" w1'
 }
 
-test_bindkey_pattern_character_and_longer_binding() {
-  # (a key that is special in a zsh pattern)
-  check_prefix_bindings vicmd n '*' '**' \
-    'zvm_bindkey vicmd "*" w1' 'zvm_bindkey vicmd "**" w2'
+# Each kind of key, bound alone and as the start of a longer binding:
+#   <kind> <short binding> <long binding> <short typed> <long typed>
+# (bindings in bindkey's notation; keys special in a zsh pattern or in
+# bindkey's notation, a space, Esc chords, control keys)
+PREFIX_KEYS=(
+  letter    q      qq        q        qq
+  control   '^X'   '^X^X'    $'\x18'  $'\x18\x18'
+  alt       '^[f'  '^[fg'    $'\ef'   $'\efg'
+  comma     ,      ,,        ,        ,,
+  star      '*'    '**'      '*'      '**'
+  question  '?'    '??'      '?'      '??'
+  bracket   '['    '[['      '['      '[['
+  hash      '#'    '##'      '#'      '##'
+  space     ' '    '  '      ' '      '  '
+  backslash '\\'   '\\\\'    '\'      '\\'
+  quote     '"'    '""'      '"'      '""'
+  backtick  '`'    '``'      '`'      '``'
+)
+
+# check_prefix_keys <keymap> <mode: i, n or v>  -- every kind of key in
+# PREFIX_KEYS runs its own widget, alone (once no further key comes within
+# ZVM_KEYTIMEOUT) and as the longer binding
+check_prefix_keys() {
+  local keymap=$1 mode=$2 kind short long
+  local -a binds=()
+  local i
+  for ((i=1; i<=$#PREFIX_KEYS; i+=5)); do
+    kind=${PREFIX_KEYS[i]}
+    binds+=("short_$kind() { BUFFER=short_$kind }; zle -N short_$kind"
+      "long_$kind() { BUFFER=long_$kind }; zle -N long_$kind"
+      "zvm_bindkey $keymap ${(qq)PREFIX_KEYS[i+1]} short_$kind"
+      "zvm_bindkey $keymap ${(qq)PREFIX_KEYS[i+2]} long_$kind")
+  done
+  # (normal and visual mode keys are bound after the lazy keybindings)
+  local hook=zvm_after_init_commands
+  [[ $keymap != viins ]] && hook=zvm_after_lazy_keybindings_commands
+  zs_start "$hook+=(${(q)${(j:; :)binds}})" || return
+  zs_reset 'abc' 0 n
+  zs_keys '<Esc>'
+  for ((i=1; i<=$#PREFIX_KEYS; i+=5)); do
+    kind=${PREFIX_KEYS[i]}
+    for long in false true; do
+      zs_reset 'abc' 0 ${mode/v/n}
+      [[ $mode == v ]] && zs_keys v
+      if $long; then
+        zs_send ${PREFIX_KEYS[i+4]}
+        zs_dump
+        assert_eq "$zs_buffer" long_$kind "$kind: $(zt_show ${PREFIX_KEYS[i+4]}) ($keymap)"
+      else
+        zs_send ${PREFIX_KEYS[i+3]}
+        zs_sleep 0.5
+        zs_dump
+        assert_eq "$zs_buffer" short_$kind "$kind: $(zt_show ${PREFIX_KEYS[i+3]}) alone ($keymap)"
+      fi
+    done
+  done
+}
+
+test_prefix_keys_in_insert_mode() {
+  check_prefix_keys viins i
+}
+
+test_prefix_keys_in_normal_mode() {
+  check_prefix_keys vicmd n
+}
+
+test_prefix_keys_in_visual_mode() {
+  check_prefix_keys visual v
 }
 
 # Alt chords bound in each notation bindkey takes; the first key is Esc

@@ -588,12 +588,15 @@ function zvm_find_bindkey_widget() {
     zvm_bindkey_output -M ${keymap} -p "$keys"
     lines+=$'\n'$REPLY
 
-    # The lines starting with "keys, the keys taken as plain characters
-    # (a substitution isn't a pattern without ~, and ${~${(b)...}}
-    # nested doesn't match either)
-    local start="\"${(b)keys}"
-    for line in ${(M)${(f)lines}:#${~start}*}; do
+    # The keys taken as plain characters (a substitution isn't a pattern
+    # without ~, and ${~${(b)...}} nested doesn't match either)
+    local start=${(b)keys}
+    for line in ${(f)lines}; do
+      [[ $line == \"* ]] || continue
       k=${${line% *}:1:-1}
+      # bindkey lists a backslash as \\\\: write it as the keys have it
+      k=${k//\\\\\\\\/\\}
+      [[ $k == ${~start}* ]] || continue
       # Escape spaces in key bindings (space -> $ZVM_ESCAPE_SPACE)
       k=${k// /$ZVM_ESCAPE_SPACE}
       retval+=($k ${line##* })
@@ -653,13 +656,17 @@ function zvm_readkeys() {
       zvm_escape_keys "${key}"
       local k=$REPLY
 
-      # Escape keys
-      # " -> \" It's a special character in bash syntax
-      # ` -> \` It's a special character in bash syntax
-      # <space> -> ` ` It's a special character in bash syntax
-      k=${k//\"/\\\"}
-      k=${k//\`/\\\`}
-      k=${k//$ZVM_ESCAPE_SPACE/ }
+      # Write the key the way the bindings found are written (they are
+      # compared with the pattern):
+      # <space> -> ` ` (zvm_escape_keys wrote it as $ZVM_ESCAPE_SPACE)
+      # " -> \", ` -> \`
+      # (a backslash stays as it is: zvm_find_bindkey_widget writes it so)
+      if [[ $k == $ZVM_ESCAPE_SPACE ]]; then
+        k=' '
+      else
+        k=${k//\"/\\\"}
+        k=${k//\`/\\\`}
+      fi
 
       pattern="${pattern}${k}"
     fi
@@ -705,7 +712,7 @@ function zvm_readkeys() {
     # Wait for reading next key, and we should save the widget
     # as the final widget if it is full matching
     key=
-    if [[ "${result[1]}" == "${pattern}" ]]; then
+    if [[ "${result[1]//$ZVM_ESCAPE_SPACE/ }" == "${pattern}" ]]; then
       widget=${result[2]}
       # Get current widget as final widget when reading key timeout
       read -t $timeout -k 1 key || break
@@ -787,7 +794,16 @@ function zvm_bindkey() {
     # (_zvm_own_handler_keys set), nothing else binds keys, so what zvm
     # bound in the batch is still bound; otherwise (e.g. a user's call,
     # maybe after a bindkey of their own) ask.
-    local id=$keymap:$key current= own=
+    #
+    # The key is recorded the way the handler looks it up (as
+    # zvm_escape_keys writes it): a space as $ZVM_ESCAPE_SPACE, and a
+    # backslash as itself, not in bindkey's notation (\\)
+    local name=$key
+    case $name in
+      ' ') name=$ZVM_ESCAPE_SPACE;;
+      '\\') name='\';;
+    esac
+    local id=$keymap:$name current= own=
     (( ${+_zvm_own_handler_keys} )) && own=${_zvm_own_handler_keys[$id]}
     if [[ -n ${ZVM_NEX_HANDLER_KEYS[$id]} && -n $own ]]; then
       current=zvm_readkeys_handler
