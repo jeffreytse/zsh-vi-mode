@@ -876,6 +876,23 @@ function zvm_after_lazy_keybindings() {
 }
 ```
 
+Motions and text objects bound in the operator pending keymap (`viopp`)
+work with the `c`, `d` and `y` operators. A widget that only moves the
+cursor is a motion: the text up to it is used, but not the character it
+lands on, as in Vim. A widget that sets the region (`MARK` and `CURSOR`)
+is a text object:
+
+```zsh
+# Around a pair of slashes, e.g. `da/` in `cd /usr/local/bin`
+function select_around_slash() {
+  local l=${BUFFER[(Ib:CURSOR+1:)/]} r=${BUFFER[(ib:CURSOR+2:)/]}
+  MARK=$((l-1)); CURSOR=$((r-1))
+}
+zle -N select_around_slash
+bindkey -M viopp 'a/' select_around_slash
+bindkey -M visual 'a/' select_around_slash
+```
+
 Vi Mode Indicator
 --------
 
