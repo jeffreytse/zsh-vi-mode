@@ -171,3 +171,65 @@ test_slash_searches_history_in_normal_mode() {
   zs_keys '/echo<CR>n'
   assert_eq "$zs_buffer" 'echo one' "n repeats the search (no older match)"
 }
+
+# Operator pending mode (viopp) bindings of a user or a plugin (e.g.
+# vi-motions), used by c, d and y (#209, #326): Q moves to the space
+# after the word (a motion), B back to the space before it, a/ and i/
+# select around and inside slashes (text objects)
+VIOPP_WIDGETS='next_space() {
+  local i=$CURSOR
+  repeat ${NUMERIC:-1} { i=${BUFFER[(ib:i+2:) ]}; i=$((i-1)) }
+  CURSOR=$i
+}
+prev_space() { local i=${${BUFFER[1,CURSOR-1]}[(I) ]}; CURSOR=$((i-1)) }
+around_slash() {
+  local l=${BUFFER[(Ib:CURSOR+1:)/]} r=${BUFFER[(ib:CURSOR+2:)/]}
+  MARK=$((l-1)); CURSOR=$((r-1))
+}
+inside_slash() {
+  local l=${BUFFER[(Ib:CURSOR+1:)/]} r=${BUFFER[(ib:CURSOR+2:)/]}
+  MARK=$l; CURSOR=$((r-2))
+}
+zle -N next_space; zle -N prev_space; zle -N around_slash; zle -N inside_slash'
+VIOPP_BINDINGS='zvm_after_init_commands+=("bindkey -M viopp Q next_space; bindkey -M viopp B prev_space; bindkey -M viopp a/ around_slash; bindkey -M viopp i/ inside_slash")'
+
+# assert_op <buffer> <cursor> <keys> <buffer after> [cutbuffer after]
+assert_op() {
+  zs_reset "$1" $2 n
+  zs_keys "$3"
+  assert_eq "$zs_buffer" "$4" "$3 on $(zt_show "$1")"
+  [[ -z $5 ]] || assert_eq "$zs_cutbuffer" "$5" "$3 cuts"
+}
+
+test_viopp_user_motion() {
+  zs_start "$VIOPP_WIDGETS" "$VIOPP_BINDINGS" || return
+  # exclusive, as in Vim: the character the motion lands on is kept
+  assert_op 'one two three' 0 'dQ' ' two three' 'one'
+  assert_op 'one two three' 0 'd2Q' ' three' 'one two'
+  assert_op 'one two three' 8 'dB' 'onethree' ' two '
+  assert_op 'one two three' 0 'cQX<Esc>' 'X two three'
+  assert_op 'one two three' 0 'yQ' 'one two three' 'one'
+  assert_op 'one two three four' 0 'dQ.' ' three four'
+}
+
+test_viopp_user_text_object() {
+  zs_start "$VIOPP_WIDGETS" "$VIOPP_BINDINGS" || return
+  assert_op 'cd /usr/local/bin' 6 'da/' 'cd local/bin' '/usr/'
+  assert_op 'cd /usr/local/bin' 6 'ci/X<Esc>' 'cd /X/local/bin'
+  # zsh's own text objects and motions starting with the same keys
+  assert_op 'one two three' 4 'daw' 'one three'
+  assert_op 'one two three' 4 'diw' 'one  three'
+  assert_op 'one two three' 0 'd<Esc>' 'one two three'
+}
+
+test_viopp_builtin_widget_remapped() {
+  # e.g. moving with ijkl: j bound to vi-backward-char
+  zs_start 'zvm_after_init_commands+=("bindkey -M viopp j vi-backward-char")' || return
+  assert_op 'one two three' 6 'dj' 'one to three' 'w'
+  assert_op 'one two three' 6 'd2j' 'one o three' 'tw'
+}
+
+test_viopp_bindings_without_lazy_keybindings() {
+  zs_start 'ZVM_LAZY_KEYBINDINGS=false' "$VIOPP_WIDGETS" "$VIOPP_BINDINGS" || return
+  assert_op 'cd /usr/local/bin' 6 'da/' 'cd local/bin'
+}

@@ -1937,6 +1937,45 @@ function zvm_navigation_handler() {
 }
 
 # Handle a range of characters
+# zsh's own bindings in operator pending mode (viopp), which zvm handles
+# itself
+typeset -gA ZVM_VIOPP_DEFAULT_BINDINGS=(
+  '"^["' vi-cmd-mode
+  '"^[OA"' up-line '"^[OB"' down-line '"^[[A"' up-line '"^[[B"' down-line
+  '"aW"' select-a-blank-word '"aa"' select-a-shell-word '"aw"' select-a-word
+  '"iW"' select-in-blank-word '"ia"' select-in-shell-word '"iw"' select-in-word
+  '"j"' down-line '"k"' up-line
+)
+
+# The widget bound to keys in operator pending mode (viopp) by a user or
+# a plugin (e.g. vi-motions), that is, other than zsh's own bindings, in
+# REPLY. Returns 1 when there is none; with a 2nd argument of true,
+# returns 0 when longer such bindings start with the keys instead.
+function zvm_viopp_widget() {
+  local keys=$1 prefix=${2:-false} out line
+  local -a words
+  REPLY=
+  # (plain assignments of $(...): zsh 5.3 parses it slowly nested in
+  # other expansions)
+  out=$(bindkey -M viopp -- "$keys" 2>/dev/null)
+  words=(${(z)out})
+  if ! $prefix; then
+    [[ ${words[-1]} == (undefined-key|) ]] && return 1
+    [[ ${ZVM_VIOPP_DEFAULT_BINDINGS[${words[1]}]} == ${words[-1]} ]] && return 1
+    REPLY=${words[-1]}
+    return 0
+  fi
+  local exact=${words[1]}
+  out=$(bindkey -M viopp -p -- "$keys" 2>/dev/null)
+  for line in ${(f)out}; do
+    words=(${(z)line})
+    [[ ${words[1]} == $exact ]] && continue
+    [[ ${ZVM_VIOPP_DEFAULT_BINDINGS[${words[1]}]} == ${words[-1]} ]] && continue
+    return 0
+  done
+  return 1
+}
+
 function zvm_range_handler() {
   local MATCH MBEGIN MEND match mbegin mend
   local keys=$1
@@ -1974,9 +2013,28 @@ function zvm_range_handler() {
     keys="${keys}${key}"
   done
 
+  # A motion or text object bound in operator pending mode (viopp) by a
+  # user or a plugin (e.g. vi-motions). Read on while the keys only start
+  # such bindings.
+  local user_widget= user_count=
+  if [[ $keys =~ '^[cdy]([1-9][0-9]*)?(.+)$' ]]; then
+    user_count=${match[1]}
+    local motion=${match[2]}
+    while ! zvm_viopp_widget "$motion" &&
+      zvm_viopp_widget "$motion" true; do
+      zvm_update_cursor
+      read -k 1 key
+      keys="${keys}${key}"
+      motion="${motion}${key}"
+    done
+    user_widget=$REPLY
+  fi
+
   # If the 2nd character is `i` or `a`, optionally preceded by a
   # count, we should read one more key (e.g. ciw, c2iw)
-  if [[ ${keys} =~ '^.([1-9][0-9]*)?[ia]$' ]]; then
+  if [[ -n $user_widget ]]; then
+    :
+  elif [[ ${keys} =~ '^.([1-9][0-9]*)?[ia]$' ]]; then
     zvm_update_cursor
     read -k 1 key
     keys="${keys}${key}"
@@ -1997,6 +2055,24 @@ function zvm_range_handler() {
   local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
   if [[ $escaped =~ $escape_pattern ]]; then
     return $ZVM_RANGE_HANDLER_RET_CANCEL
+  fi
+
+  if [[ -n $user_widget ]]; then
+    zvm_range_user_widget $user_widget $(( leading * ${user_count:-1} ))
+    (( $? == 0 )) || return $ZVM_RANGE_HANDLER_RET_CANCEL
+    $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
+    case "${keys}" in
+      c*) zvm_vi_change;;
+      d*) zvm_vi_delete false;;
+      y*) zvm_vi_yank false;;
+    esac
+    if $ZVM_REPEAT_MODE; then
+      zvm_exit_visual_mode false
+    elif [[ $keys =~ '^[cd].*' ]]; then
+      cmds+=($keys)
+      zvm_reset_repeat_commands $cmds
+    fi
+    return $ZVM_RANGE_HANDLER_RET_OK
   fi
 
   # Enter visual mode or visual line mode
@@ -2311,6 +2387,31 @@ function zvm_range_handler() {
   # Change the cursor position if the cursor is not null
   if [[ ! -z $cursor ]]; then
     CURSOR=$cursor
+  fi
+}
+
+# Select the range of a user widget bound in operator pending mode: run
+# it from a visual selection at the cursor. A text object selects the
+# range itself (it moves the mark); a motion only moves the cursor, and
+# covers the text up to it but not the character under it, as in Vim.
+# Returns 1 if nothing is selected.
+function zvm_range_user_widget() {
+  local widget=$1
+  local -i count=$2
+  zvm_select_vi_mode $ZVM_MODE_VISUAL false
+  local -i mark=$MARK cursor=$CURSOR
+  if (( count > 1 )); then
+    zle $widget -n $count
+  else
+    zle $widget
+  fi
+  (( MARK != mark )) && return 0
+  if (( CURSOR > mark )); then
+    CURSOR=$((CURSOR-1))
+  elif (( CURSOR < mark )); then
+    MARK=$((mark-1))
+  else
+    return 1
   fi
 }
 
