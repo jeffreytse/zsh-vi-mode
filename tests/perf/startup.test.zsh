@@ -18,12 +18,12 @@ test_source_lazy() {
 
 test_source_with_init() {
   zt_perf_median 7 zt_perf_zsh "ZVM_INIT_MODE=sourcing; $(zt_time_code 'source $plugin')"
-  zt_perf_check "source (ZVM_INIT_MODE=sourcing)" $REPLY 500
+  zt_perf_check "source (ZVM_INIT_MODE=sourcing)" $REPLY 80
 }
 
 test_zvm_init() {
   zt_perf_median 7 zt_perf_zsh "source \$plugin; $(zt_time_code zvm_init)"
-  zt_perf_check "zvm_init" $REPLY 450
+  zt_perf_check "zvm_init" $REPLY 75
 }
 
 test_first_prompt() {
@@ -38,7 +38,7 @@ test_first_prompt() {
     zs_stop
   done
   samples=(${(on)samples})
-  zt_perf_check "first prompt" ${samples[3]} 500
+  zt_perf_check "first prompt" ${samples[3]} 85
 }
 
 test_first_escape() {
@@ -57,5 +57,5 @@ test_first_escape() {
     zs_stop
   done
   samples=(${(on)samples})
-  zt_perf_check "first Esc (lazy keybindings)" ${samples[3]} 750
+  zt_perf_check "first Esc (lazy keybindings)" ${samples[3]} 100
 }

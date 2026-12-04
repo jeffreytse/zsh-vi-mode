@@ -334,6 +334,11 @@ ZVM_RANGE_HANDLER_RET_CANCEL=3
 # "<keymap>:<key>"
 typeset -gA ZVM_NEX_KEY_WIDGETS
 
+# Keys zvm_bindkey bound to zvm_readkeys_handler (NEX engine), by
+# "<keymap>:<key>": "prefix" when the key starts longer bindings, "self"
+# when it is bound on its own, empty when no longer bound to it
+typeset -gA ZVM_NEX_HANDLER_KEYS
+
 # The count of the insert command (e.g. 3 of 3ia), and of the last one
 ZVM_INSERT_COUNT=1
 ZVM_REPEAT_INSERT_COUNT=1
@@ -477,25 +482,27 @@ function zvm_widget_wrapper() {
 function zvm_define_widget() {
   local widget=$1
   local func=$2 || $1
-  local result=($(zle -l -L "${widget}"))
+  # The existing widget, without a subshell (zvm_init defines dozens of
+  # widgets): "user:<function>" for one defined with zle -N. As before,
+  # a widget whose function has its own name (zle -N foo) isn't wrapped.
+  local current=${widgets[$widget]}
 
   # Join add-zle-hook-widget's dispatcher rather than wrap it: a wrapper that
   # calls azhw:<hook> loops once the dispatcher lists that wrapper.
-  if [[ ${#result[@]} == 4 && ${result[4]} == "azhw:${widget}" ]]; then
+  if [[ $current == "user:azhw:${widget}" ]]; then
     add-zle-hook-widget $widget $func
     return
   fi
 
   # Check if existing the same name
-  if [[ ${#result[@]} == 4 ]]; then
-    local rawfunc=${result[4]}
+  if [[ $current == user:* && $current != "user:${widget}" ]]; then
+    local rawfunc=${current#user:}
     local wrapper="zvm_${widget}-wrapper"
 
     # To avoid double calling, we need to check if the raw function
     # has been called already in the custom widget function
-    local rawcode=$(declare -f $func 2>/dev/null)
     local called=false
-    [[ "$rawcode" == *"\$rawfunc"* ]] && { called=true }
+    [[ ${functions[$func]} == *"\$rawfunc"* ]] && { called=true }
 
     eval "$wrapper() { zvm_widget_wrapper $rawfunc $func $called \"\$@\" }"
     func=$wrapper
@@ -743,15 +750,31 @@ function zvm_bindkey() {
     # The first key of a longer binding (e.g. s of sd) goes to the readkey
     # handler, so keep its own widget (e.g. s alone) for the handler to
     # call when no longer binding is typed
-    local current=${${(z)$(bindkey -M $keymap "${key}")}[-1]}
+    #
+    # What the key is bound to now. Asking bindkey takes a subshell, too
+    # slow for the hundreds of bindings zvm makes, so the keys zvm bound
+    # to the handler are tracked (ZVM_NEX_HANDLER_KEYS): a key zvm never
+    # bound to it isn't. While zvm makes a batch of its own bindings
+    # (_zvm_own_handler_keys set), nothing else binds keys, so what zvm
+    # bound in the batch is still bound; otherwise (e.g. a user's call,
+    # maybe after a bindkey of their own) ask.
+    local id=$keymap:$key current= own=
+    (( ${+_zvm_own_handler_keys} )) && own=${_zvm_own_handler_keys[$id]}
+    if [[ -n ${ZVM_NEX_HANDLER_KEYS[$id]} && -n $own ]]; then
+      current=zvm_readkeys_handler
+    elif [[ -n ${ZVM_NEX_HANDLER_KEYS[$id]} || $keys != "$key" ]]; then
+      current=${${(z)$(bindkey -M $keymap "${key}")}[-1]}
+    fi
     if [[ $keys == "$key" && $widget == zvm_readkeys_handler ]]; then
       # Emptied rather than unset: zsh < 5.9 can't unset a key like ^[
-      ZVM_NEX_KEY_WIDGETS[$keymap:$key]=
+      ZVM_NEX_KEY_WIDGETS[$id]=
     elif [[ $keys == "$key" ]]; then
-      ZVM_NEX_KEY_WIDGETS[$keymap:$key]=$widget
-      if [[ $current == zvm_readkeys_handler ]] &&
-        [[ -n $(bindkey -M $keymap -p "${key}" 2>/dev/null | sed -n 2p) ]]; then
-        return
+      ZVM_NEX_KEY_WIDGETS[$id]=$widget
+      # Keep the handler while longer bindings start with the key (no
+      # $(...) inside a [[ ]] that spans lines: zsh 5.3 parses it slowly)
+      if [[ $current == zvm_readkeys_handler ]]; then
+        [[ $own == prefix ]] && return
+        [[ -n $(bindkey -M $keymap -p "${key}" 2>/dev/null | sed -n 2p) ]] && return
       fi
     else
       # Only widgets defined with zle -N (not zle's builtin defaults, which
@@ -759,9 +782,10 @@ function zvm_bindkey() {
       # zsh-autosuggestions has wrapped them: a builtin has a .name copy)
       if [[ $current != zvm_readkeys_handler && ${widgets[$current]} == user:* ]] &&
         (( ! ${+widgets[.$current]} )); then
-        : ${ZVM_NEX_KEY_WIDGETS[$keymap:$key]:=$current}
+        : ${ZVM_NEX_KEY_WIDGETS[$id]:=$current}
       fi
       bindkey -M $keymap "${key}" zvm_readkeys_handler
+      zvm_mark_handler_key $id prefix
     fi
   fi
 
@@ -775,6 +799,21 @@ function zvm_bindkey() {
 
   # Bind keys with with a widget
   bindkey -M $keymap "${keys}" $widget
+
+  # Track a key bound to the handler, or no longer bound to it
+  if [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX && $keys == "$key" ]]; then
+    if [[ $widget != zvm_readkeys_handler ]]; then
+      zvm_mark_handler_key $id ''
+    elif [[ ${ZVM_NEX_HANDLER_KEYS[$id]} != prefix ]]; then
+      zvm_mark_handler_key $id self
+    fi
+  fi
+}
+
+# Record what zvm_bindkey bound to zvm_readkeys_handler (see there)
+function zvm_mark_handler_key() {
+  ZVM_NEX_HANDLER_KEYS[$1]=$2
+  (( ${+_zvm_own_handler_keys} )) && _zvm_own_handler_keys[$1]=$2
 }
 
 # Convert string to hexadecimal
@@ -4298,10 +4337,14 @@ function zvm_select_vi_mode() {
     local list=("${ZVM_LAZY_KEYBINDINGS_LIST[@]}")
     unset ZVM_LAZY_KEYBINDINGS_LIST
 
+    # A batch of bindings with nothing else binding keys in between, so
+    # zvm_bindkey can trust what it binds (see there)
     local r
+    local -A _zvm_own_handler_keys
     for r in "${list[@]}"; do
       eval "zvm_bindkey ${r}"
     done
+    unset _zvm_own_handler_keys
 
     zvm_exec_commands 'after_lazy_keybindings'
   fi
@@ -4765,6 +4808,9 @@ function zvm_init() {
 
   zvm_exec_commands 'before_init'
 
+  # zvm's own bindings follow: let zvm_bindkey trust what it binds
+  local -A _zvm_own_handler_keys
+
   # Correct the readkey engine
   case $ZVM_READKEY_ENGINE in
     $ZVM_READKEY_ENGINE_NEX|$ZVM_READKEY_ENGINE_ZLE);;
@@ -5055,6 +5101,9 @@ function zvm_init() {
 
   # Enable vi keymap
   bindkey -v
+
+  # The hooks may bind keys themselves
+  unset _zvm_own_handler_keys
 
   zvm_exec_commands 'after_init'
 }
