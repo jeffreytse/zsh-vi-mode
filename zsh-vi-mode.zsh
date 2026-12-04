@@ -2280,7 +2280,7 @@ function zvm_range_handler() {
 
   # Handle operation
   case "${keys}" in
-    c*) zvm_vi_change false; cursor=;;
+    c*) zvm_vi_change; cursor=;;
     d*) zvm_vi_delete false; cursor=;;
     y*) zvm_vi_yank false; cursor=;;
     [vV]*) cursor=;;

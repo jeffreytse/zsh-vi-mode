@@ -196,6 +196,12 @@ check_mode_prompt() {
   assert_prompt v NRM
   assert_prompt $'\e' NRM
   assert_prompt a INS
+  # The change operator enters insert mode after its motion
+  local keys
+  for keys in cw ciw cc 'c$' vc; do
+    assert_prompt $'\e' NRM
+    assert_prompt $keys INS
+  done
 }
 
 test_mode_prompt_hook_set_before_zvm() {
