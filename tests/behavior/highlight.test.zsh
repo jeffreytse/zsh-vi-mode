@@ -107,3 +107,23 @@ test_custom_colours_and_style() {
   zs_stop
   setup_file
 }
+
+test_zle_region_style_follows_selection_colours() {
+  # Plugins that re-apply zle_highlight (e.g. zsh-syntax-highlighting)
+  # then draw the selection in zvm's colours too, whichever runs last
+  zs_reset 'abc' 0 n
+  zs_keys 'vl'
+  zs_eval 'print -r -- ${zle_highlight[(r)region:*]} > $ZT_DIR/region'
+  assert_eq "$(<$ZS_DIR/region)" 'region:fg=white,bg=red'
+}
+
+test_user_zle_region_style_is_kept() {
+  zs_stop
+  zs_start "zle_highlight=('region:bg=blue')" || return
+  zs_reset 'abc' 0 n
+  zs_keys 'vl'
+  zs_eval 'print -r -- ${zle_highlight[(r)region:*]} > $ZT_DIR/region'
+  assert_eq "$(<$ZS_DIR/region)" 'region:bg=blue'
+  zs_stop
+  setup_file
+}
