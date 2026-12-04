@@ -1952,18 +1952,22 @@ typeset -gA ZVM_VIOPP_DEFAULT_BINDINGS=(
 # REPLY. Returns 1 when there is none; with a 2nd argument of true,
 # returns 0 when longer such bindings start with the keys instead.
 function zvm_viopp_widget() {
-  local keys=$1 prefix=${2:-false} line
+  local keys=$1 prefix=${2:-false} out line
   local -a words
   REPLY=
+  # (plain assignments of $(...): zsh 5.3 parses it slowly nested in
+  # other expansions)
+  out=$(bindkey -M viopp -- "$keys" 2>/dev/null)
+  words=(${(z)out})
   if ! $prefix; then
-    words=(${(z)"$(bindkey -M viopp -- "$keys" 2>/dev/null)"})
     [[ ${words[-1]} == (undefined-key|) ]] && return 1
     [[ ${ZVM_VIOPP_DEFAULT_BINDINGS[${words[1]}]} == ${words[-1]} ]] && return 1
     REPLY=${words[-1]}
     return 0
   fi
-  local exact=${${(z)"$(bindkey -M viopp -- "$keys" 2>/dev/null)"}[1]}
-  for line in ${(f)"$(bindkey -M viopp -p -- "$keys" 2>/dev/null)"}; do
+  local exact=${words[1]}
+  out=$(bindkey -M viopp -p -- "$keys" 2>/dev/null)
+  for line in ${(f)out}; do
     words=(${(z)line})
     [[ ${words[1]} == $exact ]] && continue
     [[ ${ZVM_VIOPP_DEFAULT_BINDINGS[${words[1]}]} == ${words[-1]} ]] && continue
