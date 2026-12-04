@@ -120,8 +120,7 @@
 #  ZVM_READKEY_ENGINE_ZLE
 #
 # the NEX is a better engine for reading and handling the key events than
-# the Zsh's ZLE engine, currently the NEX engine is at beta stage, and
-# you can change to Zsh's ZLE engine if you want.
+# the Zsh's ZLE engine, and you can change to Zsh's ZLE engine if you want.
 #
 # ZVM_KEYTIMEOUT:
 # the key input timeout for waiting for next key (default is 0.4 seconds)

@@ -718,14 +718,15 @@ This plugin lets you choose the readkey engine used to read and process
 key events. Set it with the `ZVM_READKEY_ENGINE` option. The following
 engines are supported:
 
-- `ZVM_READKEY_ENGINE_NEX`: It is a better readkey engine to replace ZLE (Beta).
+- `ZVM_READKEY_ENGINE_NEX`: It is a better readkey engine to replace ZLE.
 - `ZVM_READKEY_ENGINE_ZLE`: It is Zsh's default readkey engine (ZLE).
 - `ZVM_READKEY_ENGINE_DEFAULT`: It is the default engine of this plugin
   (It's the NEX engine now).
 
 The NEX is a better engine for reading and handling the key events than the
-Zsh's ZLE engine, currently the NEX engine is still at beta stage, you can
-change back to Zsh's ZLE engine if you want.
+Zsh's ZLE engine: for example, it leaves insert mode as soon as the escape
+key is pressed. Every test runs on both engines, and you can still change
+back to Zsh's ZLE engine if you want.
 
 For example:
 
