@@ -277,6 +277,9 @@ ZVM_INSERT_MODE='i'
 # `vl` (visual-line)
 ZVM_MODE=''
 
+# Whether ZVM_MODE was set without running the mode hooks (by zvm_init)
+_zvm_mode_hooks_pending=false
+
 # The keys typed to invoke this widget, as a literal string
 ZVM_KEYS=''
 
@@ -4775,14 +4778,24 @@ function zvm_zle-line-init() {
   # Save last mode
   local mode=${ZVM_MODE:-$ZVM_MODE_INSERT}
 
-  # It's necessary to set to insert mode when line init
-  # and we don't need to reset prompt.
-  zvm_select_vi_mode $ZVM_MODE_INSERT false
+  # zvm_init set the first mode without running the mode hooks. Forget
+  # it, so selecting it below runs them (e.g. to set a vi mode
+  # indicator) and redraws the prompt.
+  if $_zvm_mode_hooks_pending; then
+    _zvm_mode_hooks_pending=false
+    ZVM_MODE=
+  fi
 
-  # Select line init mode and reset prompt
+  # Select line init mode. The prompt was drawn with the last line's
+  # mode, so reset it when the mode changes (the mode hooks run then).
   case ${ZVM_LINE_INIT_MODE:-$mode} in
     $ZVM_MODE_INSERT) zvm_select_vi_mode $ZVM_MODE_INSERT;;
-    *) zvm_select_vi_mode $ZVM_MODE_NORMAL;;
+    *)
+      # A line starts in insert mode (keymap main), so go through it
+      # to really enter normal mode, without resetting the prompt twice
+      zvm_select_vi_mode $ZVM_MODE_INSERT false
+      zvm_select_vi_mode $ZVM_MODE_NORMAL
+      ;;
   esac
 
   # Don't stop other zle-line-init hooks (see zvm_zle-line-pre-redraw)
@@ -5111,6 +5124,7 @@ function zvm_init() {
     $ZVM_MODE_INSERT) ZVM_MODE=$ZVM_MODE_INSERT;;
     *) ZVM_MODE=$ZVM_MODE_NORMAL;;
   esac
+  _zvm_mode_hooks_pending=true
 
   # Enable vi keymap
   bindkey -v
