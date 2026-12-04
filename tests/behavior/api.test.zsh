@@ -60,6 +60,32 @@ test_bindkey_insert_mode_multi_key() {
   assert_eq "$zs_buffer" custom
 }
 
+# Alt chords bound in each notation bindkey takes; the first key is Esc
+# then, so backslash and other keys keep typing themselves (#260)
+check_alt_binding() {
+  ZS_DUMP_VARS=(hit)
+  zs_start 'hit=; my_widget() { hit=yes }' \
+    "zvm_after_init_commands+=('zvm_define_widget my_widget; zvm_bindkey viins $1 my_widget')" || return
+  zs_reset '' 0 i
+  zs_keys 'a\b'
+  assert_eq "$zs_buffer" 'a\b' "$1 bound: backslash is still typed"
+  zs_keys '<A-f>'
+  assert_eq "${zs_v[hit]}" yes "$1 bound: Alt-f runs the widget"
+}
+
+test_bindkey_alt_chord_in_backslash_notation() {
+  check_alt_binding '"\\ef"'
+}
+
+test_bindkey_alt_chord_in_caret_notation() {
+  check_alt_binding '"^[f"'
+}
+
+test_bindkey_alt_chord_with_escape_character() {
+  # (the rc file gets a real Esc character)
+  check_alt_binding $'"\ef"'
+}
+
 test_define_widget_wraps_existing_widget() {
   # Redefining a widget keeps the old one: it runs first, then the new
   zs_start 'old_fn() { BUFFER+=old }; zle -N my_widget old_fn' \
