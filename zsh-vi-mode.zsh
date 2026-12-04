@@ -588,7 +588,11 @@ function zvm_find_bindkey_widget() {
     zvm_bindkey_output -M ${keymap} -p "$keys"
     lines+=$'\n'$REPLY
 
-    for line in ${(M)${(f)lines}:#\"${(b)keys}*}; do
+    # The lines starting with "keys, the keys taken as plain characters
+    # (a substitution isn't a pattern without ~, and ${~${(b)...}}
+    # nested doesn't match either)
+    local start="\"${(b)keys}"
+    for line in ${(M)${(f)lines}:#${~start}*}; do
       k=${${line% *}:1:-1}
       # Escape spaces in key bindings (space -> $ZVM_ESCAPE_SPACE)
       k=${k// /$ZVM_ESCAPE_SPACE}
@@ -677,8 +681,9 @@ function zvm_readkeys() {
     if (( $#result )); then
       local -a narrowed=()
       local -i j
+      local start=${(b)pattern}
       for ((j=1; j<$#result; j+=2)); do
-        [[ ${result[j]//$ZVM_ESCAPE_SPACE/ } == ${(b)pattern}* ]] &&
+        [[ ${result[j]//$ZVM_ESCAPE_SPACE/ } == ${~start}* ]] &&
           narrowed+=(${result[j]} ${result[j+1]})
       done
       result=($narrowed)
@@ -749,7 +754,10 @@ function zvm_bindkey() {
     # as the keys may be written in caret notation (^[f), bindkey's
     # backslash notation (\ef) or with the characters themselves
     if [[ $#keys -gt 1 && "${keys:0:1}" == '^' ]]; then
-      key=${keys:0:2}
+      # ^x and ^X are the same key: write it the way the readkey handler
+      # looks it up (^X)
+      key=${(U)keys:0:2}
+      keys=$key${keys:2}
     else
       key=${keys:0:1}
       if [[ $#keys -gt 1 && $key == '\' ]]; then
