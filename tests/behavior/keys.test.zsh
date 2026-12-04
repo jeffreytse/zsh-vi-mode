@@ -188,3 +188,25 @@ test_custom_insert_escape_key() {
   zs_stop
   setup_file
 }
+
+test_custom_insert_escape_key_of_punctuation() {
+  # A first key that isn't a letter or digit is typed too when no
+  # second one follows in time (#262)
+  zs_stop
+  zs_start 'ZVM_VI_INSERT_ESCAPE_BINDKEY=,,' || return
+  zs_reset 'abc' 3 i
+  zs_keys ',,'
+  assert_eq "$zs_buffer" 'abc' ",, is not inserted"
+  assert_eq "$zs_mode" n
+  zs_reset 'abc' 3 i
+  zs_send ,
+  zs_sleep 1
+  zs_dump
+  assert_eq "$zs_buffer" 'abc,' ", alone is typed after the timeout"
+  assert_eq "$zs_mode" i
+  zs_reset 'abc' 3 i
+  zs_keys ',x'
+  assert_eq "$zs_buffer" 'abc,x' ", then another key types both"
+  zs_stop
+  setup_file
+}

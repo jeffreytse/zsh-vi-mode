@@ -739,17 +739,26 @@ function zvm_bindkey() {
 
   # Handle the keybinding of NEX readkey engine
   if [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX ]]; then
-    # Get the first key (especially check if ctrl characters)
+    # Get the first key, a control character in caret notation (e.g. ^[),
+    # as the keys may be written in caret notation (^[f), bindkey's
+    # backslash notation (\ef) or with the characters themselves
     if [[ $#keys -gt 1 && "${keys:0:1}" == '^' ]]; then
       key=${keys:0:2}
     else
       key=${keys:0:1}
+      if [[ $#keys -gt 1 && $key == '\' ]]; then
+        key=${${(g:oce:)keys}:0:1}
+        [[ $key == '\' ]] && key='\\'
+      fi
 
-      # As any character that is not bound to one of the history control
-      # related functions, or self-insert or self-insert-unmeta, will
-      # cause the mode to be exited To prevent history search, so that
-      # we need to bind keys explicitly.
-      if [[ "$keymap" == "viins" ]]; then
+      if [[ $key == [[:cntrl:]] ]]; then
+        local -i code=$(( #key == 127 ? 63 : #key + 64 ))
+        key="^${(#)code}"
+      elif [[ "$keymap" == "viins" ]]; then
+        # As any character that is not bound to one of the history control
+        # related functions, or self-insert or self-insert-unmeta, will
+        # cause the mode to be exited To prevent history search, so that
+        # we need to bind keys explicitly.
         bindkey -M isearch "${key}" self-insert
       fi
     fi
@@ -1683,7 +1692,10 @@ function zvm_default_handler() {
       esac
       ;;
     viins|main)
-      if [[ "${keys:0:1}" =~ [a-zA-Z0-9\ ] ]]; then
+      # Keys that started a longer binding but didn't complete it (e.g.
+      # `,` of a `,,` escape key, or `\` of `\ef`) end up here: type
+      # them, whatever printable character they are
+      if [[ "${keys:0:1}" == [[:print:]] ]]; then
         zvm_self_insert "${keys:0:1}"
         zle redisplay
         ZVM_KEYS="${keys:1}${extra_keys}"
