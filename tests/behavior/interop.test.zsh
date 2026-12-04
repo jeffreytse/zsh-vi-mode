@@ -88,6 +88,26 @@ zsh_entries() {
   reply=(${zs_region_highlight:#$~ZVM_ENTRY})
 }
 
+# zvm's default selection colours (256 colours before zsh 5.7)
+if is-at-least 5.7; then
+  ZVM_COLOURS="fg=#eeeeee,bg=#cc0000"
+else
+  ZVM_COLOURS='fg=231,bg=160'
+fi
+
+# assert_selection_on_top <start> <end>  -- the selection is drawn on top
+# in zvm's colours. zvm sets zle_highlight's region style to the same
+# colours, so that zsh-syntax-highlighting, which re-applies it, draws
+# the selection the same whichever of the two runs last: the top entry
+# may be either plugin's. zvm's own entry must be there too.
+assert_selection_on_top() {
+  local state="mode=$zs_mode cursor=$zs_cursor mark=$zs_mark"$'\n'"      region_highlight: $(zt_show "${(j: | :)zs_region_highlight}")"
+  [[ ${zs_region_highlight[-1]} == "$1 $2 ${ZVM_COLOURS}"* ]] ||
+    zt_fail "the selection isn't drawn on top in zvm's colours"$'\n'"      $state"
+  (( ${zs_region_highlight[(I)$1 $2 $~ZVM_ENTRY]} )) ||
+    zt_fail "zvm's selection entry is missing"$'\n'"      $state"
+}
+
 start_with_syntax_highlighting() {
   need_plugin $ZSH_SYNTAX_HIGHLIGHTING || return
   # Loaded after zvm's init, the way the README recommends
@@ -110,7 +130,7 @@ test_visual_highlight_on_top_of_syntax_highlighting() {
   start_with_syntax_highlighting || return
   zs_reset 'echo hi' 0 n
   zs_keys 'vl'
-  assert_match "${zs_region_highlight[-1]}" "0 2 $ZVM_ENTRY" "zvm's selection is applied last"
+  assert_selection_on_top 0 2
   zsh_entries
   assert_ne "$#reply" 0 "zsh-syntax-highlighting entries kept"
   zs_keys '<Esc>'
@@ -123,7 +143,7 @@ test_syntax_highlighting_loaded_first() {
   zs_start "source ${(q)REPLY}/zsh-syntax-highlighting.zsh" || return
   zs_reset 'echo hi' 0 n
   zs_keys 'vl'
-  assert_match "${zs_region_highlight[-1]}" "0 2 $ZVM_ENTRY" "zvm's selection is applied last"
+  assert_selection_on_top 0 2
   # Separate keys: highlighting every key is slow on a busy machine
   zs_keys '<Esc>'
   zs_keys '0dw'
