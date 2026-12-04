@@ -60,6 +60,47 @@ test_bindkey_insert_mode_multi_key() {
   assert_eq "$zs_buffer" custom
 }
 
+# check_prefix_bindings <keymap> <mode> <short> <long> <bindings...>
+# -- with keys bound alone (short) and as the start of a longer binding
+# (long), both run their own widget: the short one once no further key
+# comes within ZVM_KEYTIMEOUT (#261)
+check_prefix_bindings() {
+  local keymap=$1 mode=$2 short=$3 long=$4; shift 4
+  zs_start 'w1() { BUFFER=one }; w2() { BUFFER=two }; zle -N w1; zle -N w2' \
+    "zvm_after_lazy_keybindings_commands+=(${(q)${(j:; :)@}})" \
+    "zvm_after_init_commands+=(${(q)${(j:; :)@}})" || return
+  zs_reset 'abc' 0 n
+  zs_reset 'abc' 0 $mode
+  zs_send $short
+  zs_sleep 0.5
+  zs_dump
+  assert_eq "$zs_buffer" one "$(zt_show $short) alone ($keymap)"
+  zs_reset 'abc' 0 $mode
+  zs_keys "$long"
+  assert_eq "$zs_buffer" two "$(zt_show $long) ($keymap)"
+}
+
+test_bindkey_control_key_and_longer_binding() {
+  check_prefix_bindings viins i $'\x18' '<C-x><C-x>' \
+    'zvm_bindkey viins "^X" w1' 'zvm_bindkey viins "^X^X" w2'
+}
+
+test_bindkey_control_key_in_lower_case() {
+  check_prefix_bindings viins i $'\x18' '<C-x><C-x>' \
+    'zvm_bindkey viins "^x" w1' 'zvm_bindkey viins "^x^x" w2'
+}
+
+test_bindkey_longer_binding_first() {
+  check_prefix_bindings viins i $'\x18' '<C-x><C-x>' \
+    'zvm_bindkey viins "^x^x" w2' 'zvm_bindkey viins "^x" w1'
+}
+
+test_bindkey_pattern_character_and_longer_binding() {
+  # (a key that is special in a zsh pattern)
+  check_prefix_bindings vicmd n '*' '**' \
+    'zvm_bindkey vicmd "*" w1' 'zvm_bindkey vicmd "**" w2'
+}
+
 # Alt chords bound in each notation bindkey takes; the first key is Esc
 # then, so backslash and other keys keep typing themselves (#260)
 check_alt_binding() {
