@@ -257,6 +257,9 @@ ZVM_POSTPONE_RESET_PROMPT=-1
 # Disable reset prompt (i.e. postpone the widget `reset-prompt`)
 ZVM_RESET_PROMPT_DISABLED=false
 
+# Whether a reset-prompt was skipped while it was disabled
+ZVM_RESET_PROMPT_SKIPPED=false
+
 # Operator pending mode
 ZVM_OPPEND_MODE=false
 
@@ -1739,10 +1742,19 @@ function zvm_readkeys_handler() {
     # Disable reset prompt action, as multiple calling this function
     # will cause potential line eaten issue.
     ZVM_RESET_PROMPT_DISABLED=true
+    ZVM_RESET_PROMPT_SKIPPED=false
 
     zle zvm_default_handler "$key"
 
     ZVM_RESET_PROMPT_DISABLED=false
+
+    # The handler may have switched mode (e.g. Esc leaving insert
+    # mode), whose reset-prompt was skipped above. Run it once now,
+    # so a prompt showing the mode (e.g. starship's) is redrawn.
+    if $ZVM_RESET_PROMPT_SKIPPED; then
+      ZVM_RESET_PROMPT_SKIPPED=false
+      zvm_postpone_reset_prompt false true
+    fi
 
     # Push back to the key input stack, and postpone reset prompt
     if [[ -n "$ZVM_KEYS" ]]; then
@@ -2268,7 +2280,7 @@ function zvm_range_handler() {
 
   # Handle operation
   case "${keys}" in
-    c*) zvm_vi_change false; cursor=;;
+    c*) zvm_vi_change; cursor=;;
     d*) zvm_vi_delete false; cursor=;;
     y*) zvm_vi_yank false; cursor=;;
     [vV]*) cursor=;;
@@ -4383,6 +4395,7 @@ function zvm_reset_prompt() {
     return
   fi
   if [[ $ZVM_RESET_PROMPT_DISABLED == true ]]; then
+    ZVM_RESET_PROMPT_SKIPPED=true
     return
   fi
   local -i retval=0

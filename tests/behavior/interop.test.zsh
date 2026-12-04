@@ -191,3 +191,47 @@ test_normal_mode_edits_with_autosuggestions() {
   zs_keys '<Esc>x'
   assert_eq "$zs_buffer" 'echo ' "x in normal mode"
 }
+
+# A prompt showing the mode, redrawn by zle-keymap-select the way
+# starship and similar prompts do it
+MODE_PROMPT='setopt prompt_subst
+_zt_mode() { [[ $KEYMAP == vicmd ]] && print -rn -- NRM || print -rn -- INS }
+PS1='\''$(_zt_mode)> '\''
+zle-keymap-select() { zle reset-prompt }
+zle -N zle-keymap-select'
+
+# assert_prompt <keys> <mode>  -- send keys, then the prompt shows mode
+assert_prompt() {
+  zs_mark
+  zs_send $1
+  zs_wait_output "$2> " || zt_fail "the prompt did not show $2 after $(zt_show "$1") (mode $zs_mode)"
+  zs_dump
+}
+
+check_mode_prompt() {
+  zs_reset 'echo hi' 7 i
+  assert_prompt $'\e' NRM
+  assert_prompt i INS
+  assert_prompt $'\e' NRM
+  assert_prompt v NRM
+  assert_prompt $'\e' NRM
+  assert_prompt a INS
+  # The change operator enters insert mode after its motion
+  local keys
+  for keys in cw ciw cc 'c$' vc; do
+    assert_prompt $'\e' NRM
+    assert_prompt $keys INS
+  done
+}
+
+test_mode_prompt_hook_set_before_zvm() {
+  zs_start "$MODE_PROMPT" || return
+  check_mode_prompt
+}
+
+test_mode_prompt_hook_set_after_zvm() {
+  # As starship does when its init runs after zvm's
+  ZS_POST_SETUP=("$MODE_PROMPT")
+  zs_start || return
+  check_mode_prompt
+}
