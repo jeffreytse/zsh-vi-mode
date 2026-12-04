@@ -518,6 +518,12 @@ function zvm_define_widget() {
 
 # Get the keys typed to invoke this widget, as a literal string
 function zvm_keys() {
+  zvm_current_keys
+  echo $REPLY
+}
+
+# The same as zvm_keys, in REPLY (no subshell to read it from)
+function zvm_current_keys() {
   local keys=${ZVM_KEYS:-$KEYS}
 
   # Append the prefix of keys if it is visual or visual-line mode
@@ -539,7 +545,31 @@ function zvm_keys() {
   keys=${keys//$'\n'/$ZVM_ESCAPE_NEWLINE}
   keys=${keys// /$ZVM_ESCAPE_SPACE}
 
-  echo $keys
+  REPLY=$keys
+}
+
+# Run bindkey with the arguments and put its output in REPLY. A command
+# substitution forks, too slow for keys typed (or pasted) fast, so the
+# output goes through a file of this shell's own, made once
+typeset -g _zvm_bindkey_file=
+function zvm_bindkey_output() {
+  if [[ -z $_zvm_bindkey_file ]]; then
+    if _zvm_bindkey_file=$(mktemp "${ZVM_TMPDIR%/}/zvm-bindkey.XXXXXX" 2>/dev/null); then
+      zshexit_functions+=(zvm_remove_bindkey_file)
+    else
+      _zvm_bindkey_file=-
+    fi
+  fi
+  if [[ $_zvm_bindkey_file != - ]] &&
+    bindkey "$@" >| $_zvm_bindkey_file 2>/dev/null; then
+    REPLY=$(<$_zvm_bindkey_file)
+  else
+    REPLY=$(bindkey "$@" 2>/dev/null)
+  fi
+}
+
+function zvm_remove_bindkey_file() {
+  [[ -f $_zvm_bindkey_file ]] && command rm -f -- $_zvm_bindkey_file
 }
 
 # Find the widget on a specified bindkey
@@ -550,60 +580,23 @@ function zvm_find_bindkey_widget() {
   retval=()
 
   if $prefix_mode; then
-    local pos=0
-    local spos=3
-    local prefix_keys=$keys
+    # The binding of the keys and the longer ones starting with them,
+    # each a line of "keys" widget (bindkey -p leaves out the keys' own)
+    local line= k= lines=
+    zvm_bindkey_output -M ${keymap} "$keys"
+    [[ $REPLY == *' undefined-key' ]] || lines=$REPLY
+    zvm_bindkey_output -M ${keymap} -p "$keys"
+    lines+=$'\n'$REPLY
 
-    # Get the prefix keys
-    if [[ $prefix_keys ]]; then
-      prefix_keys=${prefix_keys:0:-1}
-
-      # If the last key is an escape key (e.g. \", \`, \\) we still
-      # need to remove the escape backslash `\`
-      if [[ ${prefix_keys: -1} == '\' ]]; then
-        prefix_keys=${prefix_keys:0:-1}
-      # If the last key is a control key in caret notation (e.g.
-      # ^[, ^X) we need to remove the whole pair, as a dangling `^`
-      # matches no bindings at all
-      elif [[ ${prefix_keys: -1} == '^' ]]; then
-        prefix_keys=${prefix_keys:0:-1}
-      fi
-    fi
-
-    local result=$(bindkey -M ${keymap} -p "$prefix_keys")$'\n'
-
-    # Split string to array by newline
-    local i=
-    for ((i=$spos;i<$#result;i++)); do
-
-      # Save the last whitespace character of the line
-      # and continue continue handling while meeting `\n`
-      case "${result:$i:1}" in
-        ' ') spos=$i; i=$i+1; continue;;
-        [$'\n']);;
-        *) continue;;
-      esac
-
-      # Check if it has the same prefix keys and retrieve the widgets
-      if [[ "${result:$((pos+1)):$#keys}" == "$keys" ]]; then
-
-        # Get the binding keys
-        local k=${result:$((pos+1)):$((spos-pos-2))}
-
-        # Escape spaces in key bindings (space -> $ZVM_ESCAPE_SPACE)
-        k=${k// /$ZVM_ESCAPE_SPACE}
-        retval+=($k ${result:$((spos+1)):$((i-spos-1))})
-      fi
-
-      # Save as new position
-      pos=$i+1
-
-      # Skip 3 characters
-      # One key and quotes at least (i.e \n"_" )
-      i=$i+3
+    for line in ${(M)${(f)lines}:#\"${(b)keys}*}; do
+      k=${${line% *}:1:-1}
+      # Escape spaces in key bindings (space -> $ZVM_ESCAPE_SPACE)
+      k=${k// /$ZVM_ESCAPE_SPACE}
+      retval+=($k ${line##* })
     done
   else
-    local result=$(bindkey -M ${keymap} "$keys")
+    zvm_bindkey_output -M ${keymap} "$keys"
+    local result=$REPLY
     if [[ "${result: -14}" == ' undefined-key' ]]; then
       return
     fi
@@ -630,10 +623,11 @@ function zvm_find_bindkey_widget() {
 # Read keys for retrieving widget
 function zvm_readkeys() {
   local keymap=$1
-  local key=${2:-$(zvm_keys)}
+  local key=$2
+  [[ -n $key ]] || { zvm_current_keys; key=$REPLY }
   local keys=
   local widget=
-  local result=
+  local -a result=()
   local pattern=
   local timeout=
 
@@ -652,7 +646,8 @@ function zvm_readkeys() {
     # Handle the pattern
     if [[ -n "$key" ]]; then
       # Transform the non-printed characters
-      local k=$(zvm_escape_non_printed_characters "${key}")
+      zvm_escape_keys "${key}"
+      local k=$REPLY
 
       # Escape keys
       # " -> \" It's a special character in bash syntax
@@ -676,9 +671,21 @@ function zvm_readkeys() {
       break
     fi
 
-    # Find out widgets that match this key pattern
-    zvm_find_bindkey_widget $keymap "$pattern" true
-    result=(${retval[@]})
+    # Find out widgets that match this key pattern. After the first key,
+    # pick them from the ones that matched the keys before, which include
+    # every longer binding, rather than asking bindkey again
+    if (( $#result )); then
+      local -a narrowed=()
+      local -i j
+      for ((j=1; j<$#result; j+=2)); do
+        [[ ${result[j]//$ZVM_ESCAPE_SPACE/ } == ${(b)pattern}* ]] &&
+          narrowed+=(${result[j]} ${result[j+1]})
+      done
+      result=($narrowed)
+    else
+      zvm_find_bindkey_widget $keymap "$pattern" true
+      result=(${retval[@]})
+    fi
 
     # Exit key input if there is only one widget matched
     # or no more widget matched.
@@ -841,17 +848,22 @@ function zvm_string_to_hex() {
 
 # Escape non-printed characters
 function zvm_escape_non_printed_characters() {
-  local str= i=
-  for ((i=0;i<$#1;i++)); do
-    local c=${1:$i:1}
+  zvm_escape_keys "$1"
+  echo -n $REPLY
+}
+
+# The same as zvm_escape_non_printed_characters, in REPLY (no subshell
+# to read it from, a fork is too slow on every key)
+function zvm_escape_keys() {
+  local str= c=
+  local -i i code
+  for ((i=1; i<=$#1; i++)); do
+    c=${1[i]}
     if [[ "$c" < ' ' ]]; then
-      local ord=$(($(printf '%d' "'$c")+64))
-      c=$(printf \\$(printf '%03o' $ord))
-      str="${str}^${c}"
-    elif [[ "$c" == '' ]]; then
+      code=$(( #c + 64 ))
+      str="${str}^${(#)code}"
+    elif [[ "$c" == $'\x7f' ]]; then
       str="${str}^?"
-    elif [[ "$c" == ' ' ]]; then
-      str="${str}^@"
     else
       str="${str}${c}"
     fi
@@ -862,7 +874,7 @@ function zvm_escape_non_printed_characters() {
   str=${str// /$ZVM_ESCAPE_SPACE}
   str=${str//$'\n'/$ZVM_ESCAPE_NEWLINE}
 
-  echo -n $str
+  REPLY=$str
 }
 
 # Backward remove characters of an emacs region in the line
@@ -1625,11 +1637,14 @@ function zvm_default_handler() {
   local MATCH MBEGIN MEND match mbegin mend
   # Filled in by zvm_navigation_handler
   local retval=
-  local keys=$(zvm_keys)
+  local REPLY
+  zvm_current_keys
+  local keys=$REPLY
   local extra_keys=$1
 
   # Exit vi mode if keys is the escape keys
-  case $(zvm_escape_non_printed_characters "$keys") in
+  zvm_escape_keys "$keys"
+  case $REPLY in
     '^['|$ZVM_VI_INSERT_ESCAPE_BINDKEY)
       zvm_exit_insert_mode false
       zvm_reset_prompt
@@ -1696,7 +1711,6 @@ function zvm_default_handler() {
       # them, whatever printable character they are
       if [[ "${keys:0:1}" == [[:print:]] ]]; then
         zvm_self_insert "${keys:0:1}"
-        zle redisplay
         ZVM_KEYS="${keys:1}${extra_keys}"
         return
       elif [[ "${keys:0:1}" == $'\e' ]]; then
@@ -1714,6 +1728,7 @@ function zvm_default_handler() {
 
 # Read keys for retrieving and executing a widget
 function zvm_readkeys_handler() {
+  local REPLY
   local keymap=${1}
   local keys=${2:-$KEYS}
   local key=
@@ -1746,8 +1761,8 @@ function zvm_readkeys_handler() {
   # they also start longer bindings (e.g. s of sd), otherwise we should
   # call the default handler
   if [[ "${widget}" == "${funcstack[1]}" ]]; then
-    local escaped=$(zvm_escape_non_printed_characters "$keys")
-    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$escaped]}
+    zvm_escape_keys "$keys"
+    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$REPLY]}
     [[ $widget == zvm_default_handler ]] && widget=
   fi
 

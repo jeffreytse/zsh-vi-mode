@@ -42,3 +42,16 @@ test_insert_mode_typing() {
   zt_perf_check "typing in insert mode, per key" $REPLY 2
   assert_eq "$zs_buffer" "${(l:200::x:)}" "all 200 characters typed"
 }
+
+test_insert_mode_typing_prefix_keys() {
+  # With a two key escape (jj), each j starts a longer binding: zvm looks
+  # at the next key before typing it (#294, slow pastes)
+  zs_stop
+  zs_start 'ZVM_VI_INSERT_ESCAPE_BINDKEY=jj' || return
+  local ZT_LINE= ZT_MODE=i
+  zt_key_time 200 jx
+  zt_perf_check "typing j (the start of a jj escape) and x, per key" $REPLY 5
+  assert_eq "$zs_buffer" "${(l:200::jx:)}" "all 200 characters typed"
+  zs_stop
+  setup_file
+}
