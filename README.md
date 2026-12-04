@@ -917,6 +917,47 @@ function zvm_after_select_vi_mode() {
 }
 ```
 
+#### Starship
+
+[Starship](https://starship.rs) tells insert and normal mode apart
+by itself (its `success_symbol` and `vimcmd_symbol`), but in zsh it
+has no way to tell visual or replace mode from normal mode. To show
+a symbol for each mode, export the mode for Starship from a hook,
+after zsh-vi-mode is loaded:
+
+```zsh
+# Tell starship the zsh-vi-mode mode
+function zvm_starship_mode() {
+  unset STARSHIP_VI_NORMAL STARSHIP_VI_VISUAL STARSHIP_VI_REPLACE
+  case $ZVM_MODE in
+    $ZVM_MODE_NORMAL) export STARSHIP_VI_NORMAL=1;;
+    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) export STARSHIP_VI_VISUAL=1;;
+    $ZVM_MODE_REPLACE) export STARSHIP_VI_REPLACE=1;;
+  esac
+}
+zvm_after_select_vi_mode_commands+=(zvm_starship_mode)
+```
+
+and show it with `env_var` modules in `~/.config/starship.toml`,
+letting the `character` module draw only the insert mode symbol:
+
+```toml
+format = "$all${env_var.STARSHIP_VI_NORMAL}${env_var.STARSHIP_VI_VISUAL}${env_var.STARSHIP_VI_REPLACE}$character"
+
+[character]
+format = "$symbol"
+success_symbol = "[❯](bold green) "
+error_symbol = "[❯](bold red) "
+vimcmd_symbol = ""
+
+[env_var.STARSHIP_VI_NORMAL]
+format = "[❮](bold green) "
+[env_var.STARSHIP_VI_VISUAL]
+format = "[❮](bold yellow) "
+[env_var.STARSHIP_VI_REPLACE]
+format = "[❮](bold purple) "
+```
+
 Custom Cursor Style
 --------
 
