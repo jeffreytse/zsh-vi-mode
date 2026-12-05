@@ -1,0 +1,82 @@
+# Operators (y) with every motion and text object, with counts.
+# Neovim gives the expectations (make fixtures). Cases zsh-vi-mode gets
+# wrong today are marked @known-bug.
+
+# --- y ---
+yw 6 one two.three  four five
+yW 6 one two.three  four five
+ye 6 one two.three  four five
+yE 6 one two.three  four five
+yb 6 one two.three  four five
+yB 6 one two.three  four five
+yge 6 one two.three  four five
+ygE 6 one two.three  four five
+yw 13 one two.three  four five
+ye 13 one two.three  four five
+yb 13 one two.three  four five
+yh 6 one two.three  four five
+yl 6 one two.three  four five
+y0 6 one two.three  four five
+y^ 6 one two.three  four five
+y$ 6 one two.three  four five
+@known-bug the | motion isn't supported
+y| 6 one two.three  four five
+yf, 5 abc,def,ghi,jkl
+yt, 5 abc,def,ghi,jkl
+yF, 5 abc,def,ghi,jkl
+yT, 5 abc,def,ghi,jkl
+f,y; 0 abc,def,ghi,jkl
+@known-bug ; and , aren't supported as motions
+f,y, 9 abc,def,ghi,jkl
+@known-bug yanking lines moves the cursor to the start of the line
+yj 4 aa\nbb bb\ncc\ndd
+@known-bug yanking lines moves the cursor to the start of the line
+yk 4 aa\nbb bb\ncc\ndd
+@known-bug yanking lines moves the cursor to the start of the line
+yG 4 aa\nbb bb\ncc\ndd
+ygg 4 aa\nbb bb\ncc\ndd
+@known-bug yanking lines moves the cursor to the start of the line
+y_ 4 aa\nbb bb\ncc\ndd
+@known-bug the + and - motions aren't supported
+y- 4 aa\nbb bb\ncc\ndd
+y+ 4 aa\nbb bb\ncc\ndd
+@known-bug yanking lines moves the cursor to the start of the line
+yy 4 aa\nbb bb\ncc\ndd
+yiw 6 one two.three  four five
+yaw 6 one two.three  four five
+yiW 6 one two.three  four five
+yaW 6 one two.three  four five
+yi( 4 x (a b) y
+ya( 4 x (a b) y
+yi[ 4 x [a b] y
+ya[ 4 x [a b] y
+yi{ 4 x {a b} y
+ya{ 4 x {a b} y
+yi< 4 x <a b> y
+ya< 4 x <a b> y
+yi" 4 x "a b" y
+ya" 4 x "a b" y
+yi' 4 x 'a b' y
+ya' 4 x 'a b' y
+yi` 4 x `a b` y
+ya` 4 x `a b` y
+yib 4 x (a {b} c) y
+yab 4 x (a {b} c) y
+@known-bug the iB and aB text objects aren't supported
+yiB 4 x (a {b} c) y
+@known-bug the iB and aB text objects aren't supported
+yaB 4 x (a {b} c) y
+y% 2 x (a b) y
+@known-bug a search isn't supported as a motion
+y/d<CR> 1 abc,def,ghi,jkl
+2yw 0 one two.three  four five
+y2w 0 one two.three  four five
+2ye 0 one two.three  four five
+y2e 0 one two.three  four five
+2yb 0 one two.three  four five
+y2b 0 one two.three  four five
+2y2w 0 one two.three  four five
+y2f, 0 abc,def,ghi,jkl
+y2iw 6 one two.three  four five
+y2j 0 aa\nbb bb\ncc\ndd
+2yy 0 aa\nbb bb\ncc\ndd

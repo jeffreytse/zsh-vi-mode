@@ -1,0 +1,99 @@
+# Operators (gu) with every motion and text object, with counts.
+# Neovim gives the expectations (make fixtures). Cases zsh-vi-mode gets
+# wrong today are marked @known-bug.
+
+# --- gu ---
+guw 6 ONE TWO.THREE  FOUR FIVE
+guW 6 ONE TWO.THREE  FOUR FIVE
+gue 6 ONE TWO.THREE  FOUR FIVE
+guE 6 ONE TWO.THREE  FOUR FIVE
+gub 6 ONE TWO.THREE  FOUR FIVE
+guB 6 ONE TWO.THREE  FOUR FIVE
+@known-bug the case operators don't take this motion
+guge 6 ONE TWO.THREE  FOUR FIVE
+@known-bug the case operators don't take this motion
+gugE 6 ONE TWO.THREE  FOUR FIVE
+guw 13 ONE TWO.THREE  FOUR FIVE
+gue 13 ONE TWO.THREE  FOUR FIVE
+gub 13 ONE TWO.THREE  FOUR FIVE
+guh 6 ONE TWO.THREE  FOUR FIVE
+gul 6 ONE TWO.THREE  FOUR FIVE
+gu0 6 ONE TWO.THREE  FOUR FIVE
+gu^ 6 ONE TWO.THREE  FOUR FIVE
+gu$ 6 ONE TWO.THREE  FOUR FIVE
+gu| 6 ONE TWO.THREE  FOUR FIVE
+guf, 5 ABC,DEF,GHI,JKL
+gut, 5 ABC,DEF,GHI,JKL
+guF, 5 ABC,DEF,GHI,JKL
+guT, 5 ABC,DEF,GHI,JKL
+f,gu; 0 ABC,DEF,GHI,JKL
+f,gu, 9 ABC,DEF,GHI,JKL
+@known-bug the case operators don't take this motion
+guj 4 AA\nBB BB\nCC\nDD
+@known-bug the case operators don't take this motion
+guk 4 AA\nBB BB\nCC\nDD
+@known-bug the case operators don't take this motion
+guG 4 AA\nBB BB\nCC\nDD
+@known-bug the case operators don't take this motion
+gugg 4 AA\nBB BB\nCC\nDD
+@known-bug the case operators don't take this motion
+gu_ 4 AA\nBB BB\nCC\nDD
+gu- 4 AA\nBB BB\nCC\nDD
+@known-bug the + and - motions aren't supported
+gu+ 4 AA\nBB BB\nCC\nDD
+guu 4 AA\nBB BB\nCC\nDD
+gugu 4 AA\nBB BB\nCC\nDD
+guiw 6 ONE TWO.THREE  FOUR FIVE
+guaw 6 ONE TWO.THREE  FOUR FIVE
+guiW 6 ONE TWO.THREE  FOUR FIVE
+guaW 6 ONE TWO.THREE  FOUR FIVE
+@known-bug the case operators don't take pair text objects
+gui( 4 X (A B) Y
+@known-bug the case operators don't take pair text objects
+gua( 4 X (A B) Y
+@known-bug the case operators don't take pair text objects
+gui[ 4 X [A B] Y
+@known-bug the case operators don't take pair text objects
+gua[ 4 X [A B] Y
+@known-bug the case operators don't take pair text objects
+gui{ 4 X {A B} Y
+@known-bug the case operators don't take pair text objects
+gua{ 4 X {A B} Y
+@known-bug the case operators don't take pair text objects
+gui< 4 X <A B> Y
+@known-bug the case operators don't take pair text objects
+gua< 4 X <A B> Y
+@known-bug the case operators don't take pair text objects
+gui" 4 X "A B" Y
+@known-bug the case operators don't take pair text objects
+gua" 4 X "A B" Y
+@known-bug the case operators don't take pair text objects
+gui' 4 X 'A B' Y
+@known-bug the case operators don't take pair text objects
+gua' 4 X 'A B' Y
+@known-bug the case operators don't take pair text objects
+gui` 4 X `A B` Y
+@known-bug the case operators don't take pair text objects
+gua` 4 X `A B` Y
+@known-bug the case operators don't take pair text objects
+guib 4 X (A {B} C) Y
+@known-bug the case operators don't take pair text objects
+guab 4 X (A {B} C) Y
+@known-bug the iB and aB text objects aren't supported
+guiB 4 X (A {B} C) Y
+@known-bug the iB and aB text objects aren't supported
+guaB 4 X (A {B} C) Y
+gu% 2 X (A B) Y
+@known-bug a search isn't supported as a motion
+gu/D<CR> 1 ABC,DEF,GHI,JKL
+2guw 0 ONE TWO.THREE  FOUR FIVE
+gu2w 0 ONE TWO.THREE  FOUR FIVE
+2gue 0 ONE TWO.THREE  FOUR FIVE
+gu2e 0 ONE TWO.THREE  FOUR FIVE
+2gub 0 ONE TWO.THREE  FOUR FIVE
+gu2b 0 ONE TWO.THREE  FOUR FIVE
+2gu2w 0 ONE TWO.THREE  FOUR FIVE
+gu2f, 0 ABC,DEF,GHI,JKL
+gu2iw 6 ONE TWO.THREE  FOUR FIVE
+gu2j 0 AA\nBB BB\nCC\nDD
+2guu 0 AA\nBB BB\nCC\nDD
