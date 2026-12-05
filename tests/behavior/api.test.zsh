@@ -110,6 +110,9 @@ PREFIX_KEYS=(
   backtick  '`'    '``'      '`'      '``'
   accent    é      éé        é        éé
   gap       m      mno       m        mno
+  caret     '\^'   '\^\^'    '^'      '^^'
+  dollar    '$'    '$$'      '$'      '$$'
+  delete    '^?'   '^?^?'    $'\x7f'  $'\x7f\x7f'
 )
 
 # Keys bound alone, as 2 keys and as 3 keys, each running its own widget:
