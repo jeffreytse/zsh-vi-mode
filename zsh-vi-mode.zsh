@@ -2010,11 +2010,12 @@ function zvm_motion_name() {
 # newline (or the end of the buffer), the line counted from 0
 function zvm_line_at() {
   local -i pos=$1
-  # ($'\n' in a pattern nested in an expansion isn't a newline before
-  # zsh 5.7: a variable is)
   local nl=$'\n' head=${BUFFER:0:$pos} tail=${BUFFER:$pos}
   local nls=${head//[^$nl]/}
-  reply=($(( pos - ${#${head##*$nl}} )) $(( pos + ${#${tail%%$nl*}} )) ${#nls})
+  # The parts of the line before and after the position (not measured
+  # as ${#${...}}: zsh before 5.7 gives 1 for an empty result)
+  head=${head##*$nl} tail=${tail%%$nl*}
+  reply=($(( pos - $#head )) $(( pos + $#tail )) ${#nls})
 }
 
 # The start of line n (from 0, clamped to the buffer) in REPLY
