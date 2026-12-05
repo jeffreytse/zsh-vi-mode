@@ -62,6 +62,15 @@ test_alt_chord_is_not_two_keys() {
   assert_eq "$zs_mode" i
 }
 
+test_escape_and_unbound_key_together() {
+  # Esc+0 arriving together isn't bound to anything: leave insert mode,
+  # then 0 moves to the start of the line
+  zs_reset 'abc' 3 i
+  raw $'\e0'
+  assert_eq "$zs_mode" n
+  assert_eq "$zs_cursor" 0
+}
+
 test_escape_then_key_after_a_pause() {
   zs_reset 'abc' 3 i
   zs_keys '<Esc>x'
