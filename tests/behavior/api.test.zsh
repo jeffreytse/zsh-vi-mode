@@ -217,6 +217,38 @@ test_slow_typing_of_a_longer_binding() {
   done
 }
 
+test_part_of_a_longer_binding() {
+  # As in Vim (and the ZLE engine): a longer binding runs only once all its
+  # keys are typed; when no further key comes within ZVM_KEYTIMEOUT, the
+  # binding matched last runs and the keys after it are typed again
+  local binds='zvm_bindkey viins m w1; zvm_bindkey viins mno w3'
+  zs_start 'ZVM_KEYTIMEOUT=0.5' \
+    'w1() { LBUFFER+=M }; w3() { LBUFFER+=X }; zle -N w1; zle -N w3' \
+    "zvm_after_init_commands+=(${(q)binds})" || return
+  zs_reset '' 0 i
+  type_apart 0.1 m n
+  assert_eq "$zs_buffer" Mn "m n, then a pause"
+  zs_reset '' 0 i
+  type_apart 0.1 m n z
+  assert_eq "$zs_buffer" Mnz "m n z"
+  zs_reset '' 0 i
+  type_apart 0.1 m n o
+  assert_eq "$zs_buffer" X "m n o"
+}
+
+test_operator_waits_for_its_object() {
+  # The rest of an operator has no timeout (Vim's operator pending mode).
+  # The ZLE engine can't do it: zle's KEYTIMEOUT applies to every binding.
+  if [[ $ZVM_TEST_ENGINE == zle ]]; then
+    skip "zle times out the rest of an operator"; return
+  fi
+  zs_start 'ZVM_KEYTIMEOUT=0.3' || return
+  zs_reset 'a "bc" d' 4 n
+  type_apart 1 c i '"'
+  zs_keys 'X<Esc>'
+  assert_eq "$zs_buffer" 'a "X" d' 'c i, a pause, "'
+}
+
 test_slow_typing_of_a_two_key_escape() {
   # A pause longer than ZVM_KEYTIMEOUT between the keys of a jj escape
   # types them; without one, they leave insert mode
