@@ -1,0 +1,82 @@
+# Operators (d) with every motion and text object, with counts.
+# Neovim gives the expectations (make fixtures). Cases zsh-vi-mode gets
+# wrong today are marked @known-bug.
+
+# --- d ---
+dw 6 one two.three  four five
+dW 6 one two.three  four five
+de 6 one two.three  four five
+dE 6 one two.three  four five
+db 6 one two.three  four five
+dB 6 one two.three  four five
+dge 6 one two.three  four five
+dgE 6 one two.three  four five
+dw 13 one two.three  four five
+de 13 one two.three  four five
+db 13 one two.three  four five
+dh 6 one two.three  four five
+dl 6 one two.three  four five
+d0 6 one two.three  four five
+d^ 6 one two.three  four five
+d$ 6 one two.three  four five
+@known-bug the | motion isn't supported
+d| 6 one two.three  four five
+df, 5 abc,def,ghi,jkl
+dt, 5 abc,def,ghi,jkl
+dF, 5 abc,def,ghi,jkl
+dT, 5 abc,def,ghi,jkl
+@known-bug ; and , aren't supported as motions
+f,d; 0 abc,def,ghi,jkl
+@known-bug ; and , aren't supported as motions
+f,d, 9 abc,def,ghi,jkl
+dj 4 aa\nbb bb\ncc\ndd
+dk 4 aa\nbb bb\ncc\ndd
+dG 4 aa\nbb bb\ncc\ndd
+dgg 4 aa\nbb bb\ncc\ndd
+d_ 4 aa\nbb bb\ncc\ndd
+@known-bug the + and - motions aren't supported
+d- 4 aa\nbb bb\ncc\ndd
+@known-bug the + and - motions aren't supported
+d+ 4 aa\nbb bb\ncc\ndd
+dd 4 aa\nbb bb\ncc\ndd
+diw 6 one two.three  four five
+daw 6 one two.three  four five
+diW 6 one two.three  four five
+daW 6 one two.three  four five
+di( 4 x (a b) y
+da( 4 x (a b) y
+di[ 4 x [a b] y
+da[ 4 x [a b] y
+di{ 4 x {a b} y
+da{ 4 x {a b} y
+di< 4 x <a b> y
+da< 4 x <a b> y
+di" 4 x "a b" y
+da" 4 x "a b" y
+di' 4 x 'a b' y
+da' 4 x 'a b' y
+di` 4 x `a b` y
+da` 4 x `a b` y
+dib 4 x (a {b} c) y
+dab 4 x (a {b} c) y
+@known-bug the iB and aB text objects aren't supported
+diB 4 x (a {b} c) y
+@known-bug the iB and aB text objects aren't supported
+daB 4 x (a {b} c) y
+d% 2 x (a b) y
+@known-bug a search isn't supported as a motion
+d/d<CR> 1 abc,def,ghi,jkl
+2dw 0 one two.three  four five
+d2w 0 one two.three  four five
+2de 0 one two.three  four five
+d2e 0 one two.three  four five
+@known-bug a backward motion at the start of the line still deletes a character
+2db 0 one two.three  four five
+@known-bug a backward motion at the start of the line still deletes a character
+d2b 0 one two.three  four five
+2d2w 0 one two.three  four five
+d2f, 0 abc,def,ghi,jkl
+@known-bug a count on iw doesn't count the spaces between words
+d2iw 6 one two.three  four five
+d2j 0 aa\nbb bb\ncc\ndd
+2dd 0 aa\nbb bb\ncc\ndd
