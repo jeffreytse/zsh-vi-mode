@@ -662,7 +662,12 @@ function zvm_readkeys() {
   local widget=
   local -a result=()
   local pattern=
-  local timeout=
+  # The length of the keys when they last matched a binding fully, and
+  # whether that binding runs a widget of its own (a mapping in Vim's
+  # terms) rather than zvm's handling of the keys (e.g. c of ci", which
+  # waits for the rest, as an operator does in Vim)
+  local -i matched=0
+  local mapped=false
 
   while :; do
     # Keep reading key for escape character
@@ -733,24 +738,32 @@ function zvm_readkeys() {
       result=(${retval[@]})
     fi
 
-    # Exit key input if there is only one widget matched
-    # or no more widget matched.
-    case ${#result[@]} in
-      2) key=; widget=${result[2]}; break;;
-      0) break;;
-    esac
+    # No binding starts with the keys: the last key isn't part of one
+    (( $#result )) || break
 
-    # Evaluate the readkey timeout
-    timeout=$ZVM_KEYTIMEOUT
-
-    # Wait for reading next key, and we should save the widget
-    # as the final widget if it is full matching
     key=
     if [[ "${result[1]//$ZVM_ESCAPE_SPACE/ }" == "${pattern}" ]]; then
+      # The keys are bound: keep it as the widget to run
       widget=${result[2]}
-      # Get current widget as final widget when reading key timeout
-      read -t $timeout -k 1 key || break
+      matched=$#keys
+      mapped=true
+      if [[ $widget == zvm_readkeys_handler ]]; then
+        zvm_escape_keys "$keys"
+        case ${ZVM_NEX_KEY_WIDGETS[$keymap:$REPLY]} in
+          ''|zvm_default_handler) mapped=false;;
+        esac
+      fi
+      # Nothing longer is bound
+      (( $#result == 2 )) && break
+      # Wait for a longer binding, at most ZVM_KEYTIMEOUT
+      read -t $ZVM_KEYTIMEOUT -k 1 key || break
+    elif $mapped; then
+      # The keys only start longer bindings: wait for the rest at most
+      # ZVM_KEYTIMEOUT, as Vim does for a mapping, then run the binding
+      # matched last (the keys after it are typed again)
+      read -t $ZVM_KEYTIMEOUT -k 1 key || break
     else
+      # The rest of an operator (e.g. ci then "): wait for it
       zvm_enter_oppend_mode
       read -k 1 key
     fi
@@ -761,7 +774,12 @@ function zvm_readkeys() {
     zvm_exit_oppend_mode
   fi
 
-  if [[ -z "$key" ]]; then
+  # The keys the widget runs for, and the keys after them, to be typed
+  # again: a mapping runs for the keys it matched, the rest of zvm's
+  # handling gets all but the last key (which isn't part of a binding)
+  if $mapped && (( matched < $#keys )); then
+    retval=(${keys:0:$matched} $widget ${keys:$matched})
+  elif [[ -z "$key" ]]; then
     retval=(${keys} $widget)
   else
     retval=(${keys:0:-$#key} $widget $key)
