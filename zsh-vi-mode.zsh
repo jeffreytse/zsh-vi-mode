@@ -667,6 +667,11 @@ function zvm_readkeys() {
         k=${k//\"/\\\"}
         k=${k//\`/\\\`}
       fi
+      # bindkey lists each byte over 127 in its \M- notation (é: \M-C\M-))
+      if [[ $k == *[^[:ascii:]]* ]]; then
+        zvm_meta_keys "$k"
+        k=$REPLY
+      fi
 
       pattern="${pattern}${k}"
     fi
@@ -874,6 +879,32 @@ function zvm_string_to_hex() {
 function zvm_escape_non_printed_characters() {
   zvm_escape_keys "$1"
   echo -n $REPLY
+}
+
+# Write each byte over 127 of the keys in bindkey's \M- notation, as
+# bindkey lists them (é is \M-C\M-)), in REPLY
+function zvm_meta_keys() {
+  setopt localoptions nomultibyte
+  local str= c=
+  local -i i code
+  for ((i=1; i<=$#1; i++)); do
+    c=${1[i]}
+    code=$(( #c ))
+    if (( code < 128 )); then
+      str+=$c
+      continue
+    fi
+    code=$(( code - 128 ))
+    if (( code < 32 )); then
+      code=$(( code + 64 ))
+      str+="\\M-^${(#)code}"
+    elif (( code == 127 )); then
+      str+='\M-^?'
+    else
+      str+="\\M-${(#)code}"
+    fi
+  done
+  REPLY=$str
 }
 
 # The same as zvm_escape_non_printed_characters, in REPLY (no subshell

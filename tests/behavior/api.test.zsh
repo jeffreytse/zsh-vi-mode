@@ -93,7 +93,8 @@ test_bindkey_longer_binding_first() {
 # Each kind of key, bound alone and as the start of a longer binding:
 #   <kind> <short binding> <long binding> <short typed> <long typed>
 # (bindings in bindkey's notation; keys special in a zsh pattern or in
-# bindkey's notation, a space, Esc chords, control keys)
+# bindkey's notation, a space, Esc chords, control keys, a non-ASCII
+# character, and a longer binding of 3 keys whose first 2 aren't bound)
 PREFIX_KEYS=(
   letter    q      qq        q        qq
   control   '^X'   '^X^X'    $'\x18'  $'\x18\x18'
@@ -107,21 +108,35 @@ PREFIX_KEYS=(
   backslash '\\'   '\\\\'    '\'      '\\'
   quote     '"'    '""'      '"'      '""'
   backtick  '`'    '``'      '`'      '``'
+  accent    é      éé        é        éé
+  gap       m      mno       m        mno
 )
 
-# check_prefix_keys <keymap> <mode: i, n or v>  -- every kind of key in
-# PREFIX_KEYS runs its own widget, alone (once no further key comes within
-# ZVM_KEYTIMEOUT) and as the longer binding
+# Keys bound alone, as 2 keys and as 3 keys, each running its own widget:
+#   <kind> <bindings of 1, 2 and 3 keys> <the same typed>
+PREFIX_KEYS_3=(
+  letter    z      zz        zzz       z        zz         zzz
+  control   '^Y'   '^Y^Y'    '^Y^Y^Y'  $'\x19'  $'\x19\x19' $'\x19\x19\x19'
+  mixed     '^X'   '^Xa'     '^Xa,'    $'\x18'  $'\x18a'   $'\x18a,'
+  space     ' '    ' x'      ' x '     ' '      ' x'       ' x '
+  accent    ő      őő        őőő       ő        őő         őőő
+)
+
+# check_prefix_keys <keymap> <mode: i, n or v> [<levels> <table>]  --
+# every kind of key in the table (default: 2 levels, PREFIX_KEYS) runs
+# its own widget at each level: the shorter ones once no further key
+# comes within ZVM_KEYTIMEOUT
 check_prefix_keys() {
-  local keymap=$1 mode=$2 kind short long
-  local -a binds=()
-  local i
-  for ((i=1; i<=$#PREFIX_KEYS; i+=5)); do
-    kind=${PREFIX_KEYS[i]}
-    binds+=("short_$kind() { BUFFER=short_$kind }; zle -N short_$kind"
-      "long_$kind() { BUFFER=long_$kind }; zle -N long_$kind"
-      "zvm_bindkey $keymap ${(qq)PREFIX_KEYS[i+1]} short_$kind"
-      "zvm_bindkey $keymap ${(qq)PREFIX_KEYS[i+2]} long_$kind")
+  local keymap=$1 mode=$2 levels=${3:-2} table=${4:-PREFIX_KEYS}
+  local -a rows=("${(@P)table}") binds=()
+  local -i i n width=$(( 1 + 2 * levels ))
+  local kind typed
+  for ((i=1; i<=$#rows; i+=width)); do
+    kind=${rows[i]}
+    for ((n=1; n<=levels; n++)); do
+      binds+=("k${n}_$kind() { BUFFER=k${n}_$kind }; zle -N k${n}_$kind"
+        "zvm_bindkey $keymap ${(qq)rows[i+n]} k${n}_$kind")
+    done
   done
   # (normal and visual mode keys are bound after the lazy keybindings)
   local hook=zvm_after_init_commands
@@ -129,21 +144,17 @@ check_prefix_keys() {
   zs_start "$hook+=(${(q)${(j:; :)binds}})" || return
   zs_reset 'abc' 0 n
   zs_keys '<Esc>'
-  for ((i=1; i<=$#PREFIX_KEYS; i+=5)); do
-    kind=${PREFIX_KEYS[i]}
-    for long in false true; do
+  for ((i=1; i<=$#rows; i+=width)); do
+    kind=${rows[i]}
+    for ((n=1; n<=levels; n++)); do
+      typed=${rows[i+levels+n]}
       zs_reset 'abc' 0 ${mode/v/n}
       [[ $mode == v ]] && zs_keys v
-      if $long; then
-        zs_send ${PREFIX_KEYS[i+4]}
-        zs_dump
-        assert_eq "$zs_buffer" long_$kind "$kind: $(zt_show ${PREFIX_KEYS[i+4]}) ($keymap)"
-      else
-        zs_send ${PREFIX_KEYS[i+3]}
-        zs_sleep 0.5
-        zs_dump
-        assert_eq "$zs_buffer" short_$kind "$kind: $(zt_show ${PREFIX_KEYS[i+3]}) alone ($keymap)"
-      fi
+      zs_send $typed
+      # A shorter binding waits for ZVM_KEYTIMEOUT
+      (( n < levels )) && zs_sleep 0.5
+      zs_dump
+      assert_eq "$zs_buffer" k${n}_$kind "$kind: $(zt_show $typed) ($keymap)"
     done
   done
 }
@@ -158,6 +169,18 @@ test_prefix_keys_in_normal_mode() {
 
 test_prefix_keys_in_visual_mode() {
   check_prefix_keys visual v
+}
+
+test_three_key_bindings_in_insert_mode() {
+  check_prefix_keys viins i 3 PREFIX_KEYS_3
+}
+
+test_three_key_bindings_in_normal_mode() {
+  check_prefix_keys vicmd n 3 PREFIX_KEYS_3
+}
+
+test_three_key_bindings_in_visual_mode() {
+  check_prefix_keys visual v 3 PREFIX_KEYS_3
 }
 
 # Alt chords bound in each notation bindkey takes; the first key is Esc
