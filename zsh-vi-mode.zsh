@@ -2095,6 +2095,7 @@ function zvm_viopp_widget() {
 }
 
 function zvm_range_handler() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend REPLY
   local keys=$1
   local cursor=$CURSOR
