@@ -518,6 +518,7 @@ function zvm_define_widget() {
 
 # Get the keys typed to invoke this widget, as a literal string
 function zvm_keys() {
+  local REPLY
   zvm_current_keys
   echo $REPLY
 }
@@ -555,6 +556,7 @@ typeset -g _zvm_bindkey_file=
 function zvm_bindkey_output() {
   if [[ -z $_zvm_bindkey_file ]]; then
     if _zvm_bindkey_file=$(mktemp "${ZVM_TMPDIR%/}/zvm-bindkey.XXXXXX" 2>/dev/null); then
+      typeset -ga zshexit_functions
       zshexit_functions+=(zvm_remove_bindkey_file)
     else
       _zvm_bindkey_file=-
@@ -577,6 +579,7 @@ function zvm_find_bindkey_widget() {
   local keymap=$1
   local keys=$2
   local prefix_mode=${3:-false}
+  local REPLY
   retval=()
 
   if $prefix_mode; then
@@ -877,6 +880,7 @@ function zvm_string_to_hex() {
 
 # Escape non-printed characters
 function zvm_escape_non_printed_characters() {
+  local REPLY
   zvm_escape_keys "$1"
   echo -n $REPLY
 }
@@ -2047,7 +2051,7 @@ function zvm_viopp_widget() {
 }
 
 function zvm_range_handler() {
-  local MATCH MBEGIN MEND match mbegin mend
+  local MATCH MBEGIN MEND match mbegin mend REPLY
   local keys=$1
   local cursor=$CURSOR
   local key=
@@ -3089,7 +3093,7 @@ function zvm_surround_wrap() {
 function zvm_surround_add() {
   setopt localoptions extendedglob
   local newchar=$1 bpos=$2 epos=$3 type=${4:-v} motion=${5:-false}
-  local ret=
+  local ret= REPLY=
   if [[ -z $bpos ]]; then
     if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]]; then
       type=V
@@ -3172,6 +3176,7 @@ function zvm_surround_operator() {
 # Change surround in vicmd or visual mode
 function zvm_change_surround() {
   setopt localoptions extendedglob
+  local REPLY=
   local ret=($(zvm_parse_surround_keys))
   local action=${1:-${ret[1]}}
   local surround=${2:-${ret[2]//$ZVM_ESCAPE_SPACE/ }}
@@ -4189,6 +4194,8 @@ function zvm_sync_zle_highlight_region() {
   fi
 
   if [[ $current != $entry ]]; then
+    # (zle reads it from the global scope)
+    typeset -ga zle_highlight
     zle_highlight=("${(@)zle_highlight:#region:*}" "$entry")
     ZVM_ZLE_HIGHLIGHT_REGION=$entry
   fi
@@ -5254,6 +5261,7 @@ function zvm_init() {
   esac
 
   # Bind and overwrite original y/d/c of vicmd
+  local c= s=
   for c in {y,d,c}; do
     zvm_bindkey vicmd "$c" $default_handler_widget
   done
