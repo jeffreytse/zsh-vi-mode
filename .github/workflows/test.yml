@@ -84,4 +84,8 @@ jobs:
         run: make test
 
       - name: Performance
+        # zsh 5.3 parses the plugin slowly, and these runners vary a lot
+        # (the same code took 22 to 69 ms to source): allow twice the time
+        env:
+          ZT_PERF_FACTOR: 2
         run: make perf
