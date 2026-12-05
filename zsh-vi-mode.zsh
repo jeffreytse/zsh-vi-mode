@@ -551,18 +551,34 @@ function zvm_current_keys() {
 
 # Run bindkey with the arguments and put its output in REPLY. A command
 # substitution forks, too slow for keys typed (or pasted) fast, so the
-# output goes through a file of this shell's own, made once
+# output goes through a file of this shell's own, made once. It's kept
+# open (close-on-exec, so commands don't get it) and read back with
+# zsh/system, as writing it then reading it with $(<file) takes about 1ms
 typeset -g _zvm_bindkey_file=
+typeset -gi _zvm_bindkey_fd=0
 function zvm_bindkey_output() {
   if [[ -z $_zvm_bindkey_file ]]; then
     if _zvm_bindkey_file=$(mktemp "${ZVM_TMPDIR%/}/zvm-bindkey.XXXXXX" 2>/dev/null); then
       typeset -ga zshexit_functions
       zshexit_functions+=(zvm_remove_bindkey_file)
+      if ! zmodload -F zsh/system b:sysopen b:sysread b:sysseek f:systell 2>/dev/null ||
+        ! sysopen -rw -o cloexec -u _zvm_bindkey_fd $_zvm_bindkey_file 2>/dev/null; then
+        _zvm_bindkey_fd=0
+      fi
     else
       _zvm_bindkey_file=-
     fi
   fi
-  if [[ $_zvm_bindkey_file != - ]] &&
+  if (( _zvm_bindkey_fd )); then
+    sysseek -u $_zvm_bindkey_fd 0
+    bindkey "$@" >&$_zvm_bindkey_fd 2>/dev/null
+    # (what is left after it from a longer output before isn't read)
+    local -i n=$(( systell(_zvm_bindkey_fd) ))
+    sysseek -u $_zvm_bindkey_fd 0
+    REPLY=
+    (( n )) && sysread -s $n -i $_zvm_bindkey_fd REPLY
+    REPLY=${REPLY%$'\n'}
+  elif [[ $_zvm_bindkey_file != - ]] &&
     bindkey "$@" >| $_zvm_bindkey_file 2>/dev/null; then
     REPLY=$(<$_zvm_bindkey_file)
   else
@@ -579,6 +595,9 @@ function zvm_find_bindkey_widget() {
   local keymap=$1
   local keys=$2
   local prefix_mode=${3:-false}
+  # (prefix mode) the widget the keys are bound to when the caller knows
+  # it, which saves asking bindkey
+  local own=$4
   local REPLY
   retval=()
 
@@ -586,8 +605,12 @@ function zvm_find_bindkey_widget() {
     # The binding of the keys and the longer ones starting with them,
     # each a line of "keys" widget (bindkey -p leaves out the keys' own)
     local line= k= lines=
-    zvm_bindkey_output -M ${keymap} "$keys"
-    [[ $REPLY == *' undefined-key' ]] || lines=$REPLY
+    if [[ -n $own ]]; then
+      retval=(${keys// /$ZVM_ESCAPE_SPACE} $own)
+    else
+      zvm_bindkey_output -M ${keymap} "$keys"
+      [[ $REPLY == *' undefined-key' ]] || lines=$REPLY
+    fi
     zvm_bindkey_output -M ${keymap} -p "$keys"
     lines+=$'\n'$REPLY
 
@@ -703,7 +726,10 @@ function zvm_readkeys() {
       done
       result=($narrowed)
     else
-      zvm_find_bindkey_widget $keymap "$pattern" true
+      # The key that ran the handler in the current keymap is bound to it
+      local own=
+      [[ $keys == "$KEYS" && $keymap == "$KEYMAP" ]] && own=zvm_readkeys_handler
+      zvm_find_bindkey_widget $keymap "$pattern" true $own
       result=(${retval[@]})
     fi
 

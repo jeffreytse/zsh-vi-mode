@@ -50,7 +50,7 @@ test_insert_mode_typing_prefix_keys() {
   zs_start 'ZVM_VI_INSERT_ESCAPE_BINDKEY=jj' || return
   local ZT_LINE= ZT_MODE=i
   zt_key_time 200 jx
-  zt_perf_check "typing j (the start of a jj escape) and x, per key" $REPLY 5
+  zt_perf_check "typing j (the start of a jj escape) and x, per key" $REPLY 2
   assert_eq "$zs_buffer" "${(l:200::jx:)}" "all 200 characters typed"
   zs_stop
   setup_file

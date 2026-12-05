@@ -183,6 +183,52 @@ test_three_key_bindings_in_visual_mode() {
   check_prefix_keys visual v 3 PREFIX_KEYS_3
 }
 
+# type_apart <pause> <keys...>  -- send each key, the pause apart, then
+# wait for longer than ZVM_KEYTIMEOUT and read the state
+type_apart() {
+  local pause=$1 key; shift
+  for key; do
+    zs_send $key
+    zs_sleep $pause
+  done
+  zs_sleep 0.8
+  zs_dump
+}
+
+test_slow_typing_of_a_longer_binding() {
+  # Slow input (e.g. over ssh): the keys of a binding typed further apart
+  # than ZVM_KEYTIMEOUT each run the shorter binding; closer together,
+  # the longer one
+  local binds='zvm_bindkey viins q w1; zvm_bindkey viins qq w2; zvm_bindkey vicmd q w1; zvm_bindkey vicmd qq w2'
+  zs_start 'ZVM_KEYTIMEOUT=0.5' \
+    'w1() { BUFFER+=1 }; w2() { BUFFER+=2 }; zle -N w1; zle -N w2' \
+    "zvm_after_init_commands+=(${(q)binds})" \
+    "zvm_after_lazy_keybindings_commands+=(${(q)binds})" || return
+  zs_reset '' 0 n
+  zs_keys '<Esc>'
+  local mode
+  for mode in i n; do
+    zs_reset '' 0 $mode
+    type_apart 1 q q
+    assert_eq "$zs_buffer" 11 "q, a pause, q (mode $mode)"
+    zs_reset '' 0 $mode
+    type_apart 0.1 q q
+    assert_eq "$zs_buffer" 2 "q q (mode $mode)"
+  done
+}
+
+test_slow_typing_of_a_two_key_escape() {
+  # A pause longer than ZVM_KEYTIMEOUT between the keys of a jj escape
+  # types them; without one, they leave insert mode
+  zs_start 'ZVM_KEYTIMEOUT=0.5' 'ZVM_VI_INSERT_ESCAPE_BINDKEY=jj' || return
+  zs_reset 'a' 1 i
+  type_apart 1 j j
+  assert_eq "$zs_buffer:$zs_mode" 'ajj:i' "j, a pause, j"
+  zs_reset 'a' 1 i
+  type_apart 0.1 j j
+  assert_eq "$zs_buffer:$zs_mode" 'a:n' "j j"
+}
+
 # Alt chords bound in each notation bindkey takes; the first key is Esc
 # then, so backslash and other keys keep typing themselves (#260)
 check_alt_binding() {
