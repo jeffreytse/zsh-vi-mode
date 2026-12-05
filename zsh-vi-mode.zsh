@@ -2010,9 +2010,11 @@ function zvm_motion_name() {
 # newline (or the end of the buffer), the line counted from 0
 function zvm_line_at() {
   local -i pos=$1
-  local head=${BUFFER:0:$pos} tail=${BUFFER:$pos}
-  local nls=${head//[^$'\n']/}
-  reply=($(( pos - ${#${head##*$'\n'}} )) $(( pos + ${#${tail%%$'\n'*}} )) ${#nls})
+  # ($'\n' in a pattern nested in an expansion isn't a newline before
+  # zsh 5.7: a variable is)
+  local nl=$'\n' head=${BUFFER:0:$pos} tail=${BUFFER:$pos}
+  local nls=${head//[^$nl]/}
+  reply=($(( pos - ${#${head##*$nl}} )) $(( pos + ${#${tail%%$nl*}} )) ${#nls})
 }
 
 # The start of line n (from 0, clamped to the buffer) in REPLY
@@ -2030,8 +2032,8 @@ function zvm_line_start() {
 # The first non-blank character of the line starting at a position, in
 # REPLY
 function zvm_first_non_blank() {
-  local line=${BUFFER:$1}
-  line=${line%%$'\n'*}
+  local nl=$'\n' line=${BUFFER:$1}
+  line=${line%%$nl*}
   local blanks=${line%%[^[:blank:]]*}
   REPLY=$(( $1 + $#blanks ))
 }
@@ -2103,7 +2105,8 @@ function zvm_motion() {
       ;;
     j|'+'|k|'-'|_|[cdy])
       # Lines down (up), as far as there are (none: the motion fails)
-      local nls=${BUFFER//[^$'\n']/}
+      local nl=$'\n'
+      local nls=${BUFFER//[^$nl]/}
       local -i last=$#nls target
       case $motion in
         k|'-') (( target = line - count < 0 ? 0 : line - count ));;
@@ -2130,7 +2133,8 @@ function zvm_motion() {
       if $given; then
         target=$(( count - 1 ))
       elif [[ $motion == G ]]; then
-        local nls=${BUFFER//[^$'\n']/}
+        local nl=$'\n'
+        local nls=${BUFFER//[^$nl]/}
         target=$#nls
       fi
       zvm_line_start $target
@@ -2197,6 +2201,7 @@ function zvm_operator_range() {
 
   local -i from=start to=end
   (( end < start )) && from=end to=start
+  local nl=$'\n'
 
   case $type in
     inclusive)
@@ -2206,16 +2211,16 @@ function zvm_operator_range() {
     exclusive)
       # w and W over the end of a line stop at the end of the last word
       # moved over, not at the first one of the next line
-      if [[ $motion == [wW] && ${BUFFER:$from:$((to-from))} == *$'\n'* ]]; then
+      if [[ $motion == [wW] && ${BUFFER:$from:$((to-from))} == *$nl* ]]; then
         local moved=${BUFFER:$from:$((to-from))}
-        local rest=${moved##*$'\n'}
+        local rest=${moved##*$nl}
         [[ -z ${rest//[[:blank:]]/} ]] && (( to -= $#rest + 1 ))
       fi
       # Ending at the start of a line, the range ends with the line
       # before; starting at or before its first non-blank character too,
       # it takes whole lines
-      if (( to > from )) && [[ ${BUFFER:$((to-1)):1} == $'\n' ]] &&
-        [[ ${BUFFER:$from:$((to-from))} == *$'\n'* ]]; then
+      if (( to > from )) && [[ ${BUFFER:$((to-1)):1} == $nl ]] &&
+        [[ ${BUFFER:$from:$((to-from))} == *$nl* ]]; then
         (( to-- ))
         zvm_line_at $from
         zvm_first_non_blank ${reply[1]}
