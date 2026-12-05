@@ -248,3 +248,20 @@ test_mode_prompt_hook_set_after_zvm() {
   zs_start || return
   check_mode_prompt
 }
+
+test_no_global_parameters_created() {
+  # zvm mustn't leave parameters behind in the user's shell (#173, #379):
+  # WARN_CREATE_GLOBAL reports each one a function creates
+  ZS_POST_SETUP=('exec 2>>$ZT_DIR/warnings')
+  zs_start 'setopt warn_create_global' || return
+  zs_reset 'echo "hi there" 12 true Monday' 0 i
+  zs_keys '<Esc>0wcwfoo<Esc>vlyp0ds"ysiw)<C-a>u'
+  zs_keys 'cs)]dawyiwviwUgg~~J.fht2;,<C-x>'
+  zs_reset 'a b c' 0 i
+  zs_keys '<Esc>rx2x$pRzz<Esc>Vdu'
+  zs_run 'true'
+  local warnings=
+  [[ -f $ZS_DIR/warnings ]] &&
+    warnings=${(F)${(M)${(f)"$(<$ZS_DIR/warnings)"}:#*created globally*}}
+  assert_eq "$warnings" '' "parameters created globally"
+}
