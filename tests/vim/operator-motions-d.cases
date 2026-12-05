@@ -19,24 +19,19 @@ dl 6 one two.three  four five
 d0 6 one two.three  four five
 d^ 6 one two.three  four five
 d$ 6 one two.three  four five
-@known-bug the | motion isn't supported
 d| 6 one two.three  four five
 df, 5 abc,def,ghi,jkl
 dt, 5 abc,def,ghi,jkl
 dF, 5 abc,def,ghi,jkl
 dT, 5 abc,def,ghi,jkl
-@known-bug ; and , aren't supported as motions
 f,d; 0 abc,def,ghi,jkl
-@known-bug ; and , aren't supported as motions
 f,d, 9 abc,def,ghi,jkl
 dj 4 aa\nbb bb\ncc\ndd
 dk 4 aa\nbb bb\ncc\ndd
 dG 4 aa\nbb bb\ncc\ndd
 dgg 4 aa\nbb bb\ncc\ndd
 d_ 4 aa\nbb bb\ncc\ndd
-@known-bug the + and - motions aren't supported
 d- 4 aa\nbb bb\ncc\ndd
-@known-bug the + and - motions aren't supported
 d+ 4 aa\nbb bb\ncc\ndd
 dd 4 aa\nbb bb\ncc\ndd
 diw 6 one two.three  four five
@@ -70,9 +65,7 @@ d/d<CR> 1 abc,def,ghi,jkl
 d2w 0 one two.three  four five
 2de 0 one two.three  four five
 d2e 0 one two.three  four five
-@known-bug a backward motion at the start of the line still deletes a character
 2db 0 one two.three  four five
-@known-bug a backward motion at the start of the line still deletes a character
 d2b 0 one two.three  four five
 2d2w 0 one two.three  four five
 d2f, 0 abc,def,ghi,jkl
