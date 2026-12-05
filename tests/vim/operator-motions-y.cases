@@ -19,28 +19,20 @@ yl 6 one two.three  four five
 y0 6 one two.three  four five
 y^ 6 one two.three  four five
 y$ 6 one two.three  four five
-@known-bug the | motion isn't supported
 y| 6 one two.three  four five
 yf, 5 abc,def,ghi,jkl
 yt, 5 abc,def,ghi,jkl
 yF, 5 abc,def,ghi,jkl
 yT, 5 abc,def,ghi,jkl
 f,y; 0 abc,def,ghi,jkl
-@known-bug ; and , aren't supported as motions
 f,y, 9 abc,def,ghi,jkl
-@known-bug yanking lines moves the cursor to the start of the line
 yj 4 aa\nbb bb\ncc\ndd
-@known-bug yanking lines moves the cursor to the start of the line
 yk 4 aa\nbb bb\ncc\ndd
-@known-bug yanking lines moves the cursor to the start of the line
 yG 4 aa\nbb bb\ncc\ndd
 ygg 4 aa\nbb bb\ncc\ndd
-@known-bug yanking lines moves the cursor to the start of the line
 y_ 4 aa\nbb bb\ncc\ndd
-@known-bug the + and - motions aren't supported
 y- 4 aa\nbb bb\ncc\ndd
 y+ 4 aa\nbb bb\ncc\ndd
-@known-bug yanking lines moves the cursor to the start of the line
 yy 4 aa\nbb bb\ncc\ndd
 yiw 6 one two.three  four five
 yaw 6 one two.three  four five

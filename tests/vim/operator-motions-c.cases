@@ -3,7 +3,6 @@
 # wrong today are marked @known-bug.
 
 # --- c ---
-@known-bug cw changes past the end of a word when punctuation follows
 cwX<Esc> 6 one two.three  four five
 cWX<Esc> 6 one two.three  four five
 ceX<Esc> 6 one two.three  four five
@@ -20,24 +19,19 @@ clX<Esc> 6 one two.three  four five
 c0X<Esc> 6 one two.three  four five
 c^X<Esc> 6 one two.three  four five
 c$X<Esc> 6 one two.three  four five
-@known-bug the | motion isn't supported
 c|X<Esc> 6 one two.three  four five
 cf,X<Esc> 5 abc,def,ghi,jkl
 ct,X<Esc> 5 abc,def,ghi,jkl
 cF,X<Esc> 5 abc,def,ghi,jkl
 cT,X<Esc> 5 abc,def,ghi,jkl
-@known-bug ; and , aren't supported as motions
 f,c;X<Esc> 0 abc,def,ghi,jkl
-@known-bug ; and , aren't supported as motions
 f,c,X<Esc> 9 abc,def,ghi,jkl
 cjX<Esc> 4 aa\nbb bb\ncc\ndd
 ckX<Esc> 4 aa\nbb bb\ncc\ndd
 cGX<Esc> 4 aa\nbb bb\ncc\ndd
 cggX<Esc> 4 aa\nbb bb\ncc\ndd
 c_X<Esc> 4 aa\nbb bb\ncc\ndd
-@known-bug the + and - motions aren't supported
 c-X<Esc> 4 aa\nbb bb\ncc\ndd
-@known-bug the + and - motions aren't supported
 c+X<Esc> 4 aa\nbb bb\ncc\ndd
 ccX<Esc> 4 aa\nbb bb\ncc\ndd
 ciwX<Esc> 6 one two.three  four five
@@ -71,9 +65,7 @@ c/d<CR>X<Esc> 1 abc,def,ghi,jkl
 c2wX<Esc> 0 one two.three  four five
 2ceX<Esc> 0 one two.three  four five
 c2eX<Esc> 0 one two.three  four five
-@known-bug a backward motion at the start of the line still deletes a character
 2cbX<Esc> 0 one two.three  four five
-@known-bug a backward motion at the start of the line still deletes a character
 c2bX<Esc> 0 one two.three  four five
 2c2wX<Esc> 0 one two.three  four five
 c2f,X<Esc> 0 abc,def,ghi,jkl
