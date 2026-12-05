@@ -157,10 +157,23 @@ start_with_autosuggestions() {
     "zvm_after_init_commands+=('source ${(q)REPLY}/zsh-autosuggestions.zsh')" || return
 }
 
+# type_until_suggested <keys>  -- type keys, then wait until the
+# suggestion is drawn before reading the state. zsh-autosuggestions skips
+# fetching while more input is queued, and on a busy machine the key that
+# reads the state could still be queued when the last typed key is handled;
+# it also fetches in the background (its async mode), which can take
+# longer than the output takes to go quiet.
+type_until_suggested() {
+  zs_mark
+  zs_type "$1"
+  zs_wait_output 'ello world' 5 || return 1
+  zs_dump
+}
+
 test_autosuggestion_shown_in_insert_mode() {
   start_with_autosuggestions || return
   zs_reset '' 0 i
-  zs_keys 'echo h'
+  type_until_suggested 'echo h' || return
   assert_eq "${zs_v[POSTDISPLAY]}" 'ello world'
 }
 
@@ -168,11 +181,11 @@ test_autosuggestion_accepted_at_end_of_line() {
   start_with_autosuggestions || return
   zs_reset '' 0 i
   # Separate keys: zsh-autosuggestions doesn't fetch while keys are queued
-  zs_keys 'echo h'
+  type_until_suggested 'echo h' || return
   zs_keys '<Right>'
   assert_eq "$zs_buffer" 'echo hello world' "<Right> accepts"
   zs_reset '' 0 i
-  zs_keys 'echo h'
+  type_until_suggested 'echo h' || return
   zs_keys '<C-e>'
   assert_eq "$zs_buffer" 'echo hello world' "<C-e> accepts"
 }
