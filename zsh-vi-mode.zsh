@@ -3212,6 +3212,7 @@ function zvm_range_object() {
 # motion bound by a user or a plugin; v and V (keys of visual mode) take
 # a motion or text object that changes the selection.
 function zvm_range_handler() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend REPLY
   # A count typed before the operator (the 2 in "2cw") arrives as zle's
   # $NUMERIC, not as part of the keys: it multiplies the count typed after

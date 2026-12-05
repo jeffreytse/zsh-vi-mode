@@ -1,0 +1,4 @@
+# Operator motions must keep Vim's matching semantics when the user sets
+# no_case_match. zvm_range_handler temporarily restores case_match.
+@setup setopt no_case_match
+df/ 7 abcd/12345/efgh
