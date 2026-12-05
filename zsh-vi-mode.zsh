@@ -1876,7 +1876,7 @@ function zvm_readkeys_handler() {
     ZVM_RESET_PROMPT_DISABLED=true
     ZVM_RESET_PROMPT_SKIPPED=false
 
-    zle zvm_default_handler "$key"
+    zle zvm_default_handler -- "$key"
 
     ZVM_RESET_PROMPT_DISABLED=false
 
@@ -2054,6 +2054,307 @@ function zvm_navigation_handler() {
   return $exit_code
 }
 
+# The motions an operator (c, d, y) takes, and their type, as in Vim:
+# exclusive (the text up to the motion's end, not the character there),
+# inclusive (with it) or linewise (whole lines). Run by zvm_motion.
+typeset -gA ZVM_MOTION_TYPES=(
+  w exclusive  W exclusive  b exclusive  B exclusive
+  e inclusive  E inclusive  ge inclusive  gE inclusive
+  h exclusive  l exclusive  ' ' exclusive
+  0 exclusive  '^' exclusive  '|' exclusive  '$' inclusive
+  f inclusive  t inclusive  F exclusive  T exclusive
+  ';' find  ',' find
+  '%' inclusive
+  j linewise  k linewise  '+' linewise  '-' linewise  _ linewise
+  G linewise  gg linewise
+  # the operator typed twice (dd, cc, yy): count lines, the cursor's first
+  c linewise  d linewise  y linewise
+)
+
+# The motion of the keys (for f, t, F and T, without their character),
+# in REPLY; returns 1 if they aren't a motion an operator takes
+function zvm_motion_name() {
+  REPLY=$1
+  [[ $REPLY == [fFtT]? ]] && REPLY=${REPLY[1]}
+  (( ${+ZVM_MOTION_TYPES[$REPLY]} ))
+}
+
+# The line of a position: reply=(start end line), the end being its
+# newline (or the end of the buffer), the line counted from 0
+function zvm_line_at() {
+  local -i pos=$1
+  local head=${BUFFER:0:$pos} tail=${BUFFER:$pos}
+  local nls=${head//[^$'\n']/}
+  reply=($(( pos - ${#${head##*$'\n'}} )) $(( pos + ${#${tail%%$'\n'*}} )) ${#nls})
+}
+
+# The start of line n (from 0, clamped to the buffer) in REPLY
+function zvm_line_start() {
+  local -i n=$1 pos=0
+  local nl=$'\n'
+  while (( n-- > 0 )); do
+    local -i next=${BUFFER[(ib:pos+1:)$nl]}
+    (( next > $#BUFFER )) && break
+    pos=$next
+  done
+  REPLY=$pos
+}
+
+# The first non-blank character of the line starting at a position, in
+# REPLY
+function zvm_first_non_blank() {
+  local line=${BUFFER:$1}
+  line=${line%%$'\n'*}
+  local blanks=${line%%[^[:blank:]]*}
+  REPLY=$(( $1 + $#blanks ))
+}
+
+# Move the cursor by a motion, the way an operator uses it:
+#   zvm_motion <motion> <count> [<count given: true or false>]
+# The motion's type is put in REPLY. Returns 1 if the motion fails (e.g.
+# f with no such character), in which case the operator does nothing.
+function zvm_motion() {
+  local motion=$1
+  local -i count=$2 start=$CURSOR
+  local given=${3:-true}
+  local -a reply
+  zvm_motion_name "$motion" || return 1
+  local type=${ZVM_MOTION_TYPES[$REPLY]}
+  zvm_line_at $CURSOR
+  local -i bol=${reply[1]} eol=${reply[2]} line=${reply[3]}
+  case $motion in
+    w) zle vi-forward-word -n $count;;
+    W) zle vi-forward-blank-word -n $count;;
+    e) zle vi-forward-word-end -n $count;;
+    E) zle vi-forward-blank-word-end -n $count;;
+    b) zle vi-backward-word -n $count;;
+    B) zle vi-backward-blank-word -n $count;;
+    ge) zle vi-backward-word-end -n $count;;
+    gE) zle vi-backward-blank-word-end -n $count;;
+    h) (( CURSOR = start - count < bol ? bol : start - count ));;
+    l|' ') (( CURSOR = start + count > eol ? eol : start + count ));;
+    0) CURSOR=$bol;;
+    '^') zvm_first_non_blank $bol; CURSOR=$REPLY;;
+    '|')
+      # Column count, or the last character of a shorter line
+      (( CURSOR = bol + count - 1 ))
+      (( CURSOR >= eol )) && (( CURSOR = eol > bol ? eol - 1 : bol ))
+      ;;
+    '$')
+      # The end of the line count-1 lines down
+      zvm_line_start $(( line + count - 1 ))
+      zvm_line_at $REPLY
+      (( reply[3] - line == count - 1 )) || return 1
+      if (( reply[2] == reply[1] )); then
+        # An empty line: nothing up to its end
+        CURSOR=${reply[1]}
+        (( count == 1 )) && type=exclusive
+      else
+        CURSOR=$(( reply[2] - 1 ))
+      fi
+      ;;
+    [fFtT]?)
+      local -A widgets=(f vi-find-next-char t vi-find-next-char-skip
+        F vi-find-prev-char T vi-find-prev-char-skip)
+      # zle's own find, so that ; and , repeat it (it reads the character)
+      zle -U -- "${motion[2]}"
+      zle ${widgets[${motion[1]}]} -n $count || return 1
+      ;;
+    ';'|',')
+      if [[ $motion == ';' ]]; then
+        zle vi-repeat-find -n $count || return 1
+      else
+        zle vi-rev-repeat-find -n $count || return 1
+      fi
+      # Inclusive as f and t forward, exclusive as F and T backward
+      (( CURSOR == start )) && return 1
+      (( CURSOR > start )) && type=inclusive || type=exclusive
+      ;;
+    '%')
+      zvm_move_around_surround
+      (( CURSOR == start )) && return 1
+      ;;
+    j|'+'|k|'-'|_|[cdy])
+      # Lines down (up), as far as there are (none: the motion fails)
+      local nls=${BUFFER//[^$'\n']/}
+      local -i last=$#nls target
+      case $motion in
+        k|'-') (( target = line - count < 0 ? 0 : line - count ));;
+        _|[cdy]) (( target = line + count - 1 ));;
+        *) (( target = line + count ));;
+      esac
+      (( target > last )) && target=last
+      [[ $motion == [jk+-] ]] && (( target == line )) && return 1
+      zvm_line_start $target
+      if [[ $motion == [jk] ]]; then
+        # Keep the column, as far as the line goes
+        zvm_line_at $REPLY
+        (( CURSOR = reply[1] + start - bol ))
+        (( CURSOR > reply[2] )) && CURSOR=${reply[2]}
+      else
+        zvm_first_non_blank $REPLY
+        CURSOR=$REPLY
+      fi
+      type=linewise
+      ;;
+    G|gg)
+      # Line count when given, else the last (G) or the first (gg)
+      local -i target=0
+      if $given; then
+        target=$(( count - 1 ))
+      elif [[ $motion == G ]]; then
+        local nls=${BUFFER//[^$'\n']/}
+        target=$#nls
+      fi
+      zvm_line_start $target
+      zvm_first_non_blank $REPLY
+      CURSOR=$REPLY
+      ;;
+    *) return 1;;
+  esac
+  # A word motion that can't move fails (e.g. b at the start)
+  [[ $motion == (w|W|e|E|b|B|ge|gE) ]] && (( CURSOR == start )) && return 1
+  REPLY=$type
+}
+
+# The range an operator works on with a motion:
+#   zvm_operator_range <operator> <motion> <count> [<count given>]
+# reply=(start end type cursor) in the caller's reply: the text from
+# start up to end (not included), whole lines when the type is linewise,
+# and where the motion moved the cursor. The cursor itself doesn't move.
+# Returns 1 when the motion fails; a range that covers nothing (e.g. $ on
+# an empty line) has the same start and end.
+function zvm_operator_range() {
+  local op=$1 motion=$2
+  local -i count=$3 start=$CURSOR end
+  local given=${4:-true} type REPLY
+  local -i size=$#BUFFER
+
+  # cw and cW in a word change up to its end, as ce and cE do, but a
+  # word that ends at the cursor counts as one already
+  if [[ $op == c && $motion == [wW] && ${BUFFER:$start:1} == [^[:space:]] ]]; then
+    local next=${BUFFER:$((start+1)):1} here=${BUFFER:$start:1}
+    local -i at_end=0
+    if [[ -z $next || $next == [[:space:]] ]]; then
+      at_end=1
+    elif [[ $motion == w ]]; then
+      [[ $here == [[:alnum:]_] ]] && [[ $next != [[:alnum:]_] ]] && at_end=1
+      [[ $here != [[:alnum:]_] ]] && [[ $next == [[:alnum:]_] ]] && at_end=1
+    fi
+    end=$start
+    if (( count - at_end > 0 )); then
+      if [[ $motion == w ]]; then
+        zle vi-forward-word-end -n $(( count - at_end ))
+      else
+        zle vi-forward-blank-word-end -n $(( count - at_end ))
+      fi
+      end=$CURSOR
+      CURSOR=$start
+    fi
+    reply=($start $(( end + 1 )) inclusive $end)
+    return 0
+  fi
+
+  # Word motions may end past the last character: give them room (it
+  # also keeps zsh-autosuggestions' suggestion out of their way)
+  local room=false
+  [[ $motion == (w|W|e|E|b|B|ge|gE) ]] && room=true
+  $room && BUFFER+=$'\0'
+  zvm_motion "$motion" $count $given
+  local -i ok=$?
+  type=$REPLY end=$CURSOR
+  $room && BUFFER[-1]=''
+  CURSOR=$start
+  (( ok == 0 )) || return 1
+  (( end > size )) && end=size
+
+  local -i from=start to=end
+  (( end < start )) && from=end to=start
+
+  case $type in
+    inclusive)
+      (( to++ ))
+      (( to > size )) && to=size
+      ;;
+    exclusive)
+      # w and W over the end of a line stop at the end of the last word
+      # moved over, not at the first one of the next line
+      if [[ $motion == [wW] && ${BUFFER:$from:$((to-from))} == *$'\n'* ]]; then
+        local moved=${BUFFER:$from:$((to-from))}
+        local rest=${moved##*$'\n'}
+        [[ -z ${rest//[[:blank:]]/} ]] && (( to -= $#rest + 1 ))
+      fi
+      # Ending at the start of a line, the range ends with the line
+      # before; starting at or before its first non-blank character too,
+      # it takes whole lines
+      if (( to > from )) && [[ ${BUFFER:$((to-1)):1} == $'\n' ]] &&
+        [[ ${BUFFER:$from:$((to-from))} == *$'\n'* ]]; then
+        (( to-- ))
+        zvm_line_at $from
+        zvm_first_non_blank ${reply[1]}
+        (( from <= REPLY )) && type=linewise
+      fi
+      ;;
+  esac
+
+  if [[ $type == linewise ]]; then
+    zvm_line_at $from
+    from=${reply[1]}
+    zvm_line_at $to
+    to=${reply[2]}
+  fi
+  reply=($from $to $type $end)
+}
+
+# Apply an operator (c, d or y) with a motion: zvm_operator_motion
+# <operator> <motion> <count> [<count given>]. Returns 1 if the motion
+# fails (nothing is done), otherwise the operator is done or, while only
+# selecting a range (ZVM_RANGE_SELECT_ONLY), the range is selected.
+function zvm_operator_motion() {
+  local op=$1
+  local -i start=$CURSOR
+  local -a reply
+  zvm_operator_range "$@" || return 1
+  local -i from=${reply[1]} to=${reply[2]} end=${reply[4]}
+  local type=${reply[3]}
+
+  # Nothing to work on: c still changes (enters insert mode)
+  if [[ $type != linewise ]] && (( to <= from )); then
+    $ZVM_RANGE_SELECT_ONLY && return 1
+    [[ $op == c ]] && zvm_select_vi_mode $ZVM_MODE_INSERT
+    return 0
+  fi
+
+  if [[ $type == linewise ]]; then
+    zvm_select_vi_mode $ZVM_MODE_VISUAL_LINE false
+    # (the end of the last line, which visual-line mode takes whole)
+    MARK=$from CURSOR=$to
+  else
+    zvm_select_vi_mode $ZVM_MODE_VISUAL false
+    MARK=$from CURSOR=$(( to - 1 ))
+  fi
+
+  $ZVM_RANGE_SELECT_ONLY && return 0
+
+  case $op in
+    c) zvm_vi_change;;
+    d) zvm_vi_delete false;;
+    y)
+      zvm_vi_yank false
+      # The cursor goes to the start of the text yanked: for lines, it
+      # only moves when the motion went to a line above (to where it went)
+      if [[ $type == linewise ]]; then
+        zvm_line_at $start
+        local -i bol=${reply[1]}
+        (( end < bol )) && CURSOR=$end || CURSOR=$start
+      else
+        CURSOR=$from
+      fi
+      ;;
+  esac
+  return 0
+}
+
 # Handle a range of characters
 # zsh's own bindings in operator pending mode (viopp), which zvm handles
 # itself
@@ -2107,7 +2408,7 @@ function zvm_range_handler() {
   # $NUMERIC, not as part of the keys. Fold it into the count below (vim
   # semantics: leading and trailing counts multiply) and clear it, so the
   # inner zle widget calls don't apply the numeric argument a second time.
-  local -i leading=${NUMERIC:-1}
+  local -i leading=${NUMERIC:-1} leading_given=${+NUMERIC}
   if (( ${+NUMERIC} )); then
     unset NUMERIC
   fi
@@ -2193,138 +2494,55 @@ function zvm_range_handler() {
     return $ZVM_RANGE_HANDLER_RET_OK
   fi
 
-  # Enter visual mode or visual line mode
-  if [[ $ZVM_MODE != $ZVM_MODE_VISUAL &&
-    $ZVM_MODE != $ZVM_MODE_VISUAL_LINE ]]; then
-    # Linewise motions (j, k, G, gg, _ and the doubled operators, e.g. dd)
-    mode=$ZVM_MODE_VISUAL
-    if [[ $keys =~ '^[cdy]([1-9][0-9]*)?([jk_]|G|gg)$' ]]; then
-      mode=$ZVM_MODE_VISUAL_LINE
-    elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?[cdy]$' && ${keys[1]} == ${keys[-1]} ]]; then
-      mode=$ZVM_MODE_VISUAL_LINE
-    fi
-    # Select the mode
-    if [[ ! -z $mode ]]; then
-      zvm_select_vi_mode $mode false
+  # An operator with a motion (text objects take the way further below)
+  if [[ $keys =~ '^([cdy])([1-9][0-9]*)?(.+)$' ]]; then
+    local op=${match[1]} typed=${match[2]} motion=${match[3]}
+    if [[ ( $motion != [cdy] || $motion == $op ) ]] &&
+      zvm_motion_name "$motion"; then
+      # f, t, F and T take a character
+      if [[ $motion == [fFtT] ]]; then
+        zvm_enter_oppend_mode
+        zvm_update_cursor
+        read -k 1 key
+        zvm_exit_oppend_mode
+        [[ $key == $'\e' ]] && return $ZVM_RANGE_HANDLER_RET_CANCEL
+        motion+=$key
+      fi
+      # The counts before and after the operator multiply (2d3w deletes 6
+      # words); recorded in the keys for the repeat
+      local given=false
+      local -i count=$(( leading * ${typed:-1} ))
+      if [[ -n $typed ]] || (( leading_given )); then
+        given=true
+        keys=$op$count$motion
+      else
+        keys=$op$motion
+      fi
+      zvm_operator_motion $op "$motion" $count $given ||
+        return $ZVM_RANGE_HANDLER_RET_CANCEL
+      $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
+      if $ZVM_REPEAT_MODE; then
+        zvm_exit_visual_mode false
+      elif [[ $op == [cd] ]]; then
+        cmds+=($keys)
+        zvm_reset_repeat_commands $cmds
+      fi
+      return $ZVM_RANGE_HANDLER_RET_OK
     fi
   fi
 
-  #######################################
-  # Selection Cases:
-  #
-  # 1. SAMPLE: `word1  word2  w`, CURSOR: at `w` of `word1`
-  #
-  #  c[we] -> `word1`
-  #  c2[we] -> `word1  word2`
-  #  ve -> `word1`
-  #  v2e -> `word1  word2`
-  #  vw -> `word1  w`
-  #  v2w -> `word1  word2  w`
-  #  [dy]e -> `word1`
-  #  [dy]2e -> `word1  word2`
-  #  [dy]w -> `word1  `
-  #  [dy]2w -> `word1  word2  `
-  #  [cdyv]iw -> `word1`
-  #  [cdyv]aw -> `word1  `
-  #  [cdyv]2iw -> `word1  `
-  #  [cdyv]2aw -> `word1  word2  `
-  #
-  # 2. SAMPLE: `a  bb  c  dd`, CURSOR: at `a`
-  #
-  #  cw -> `a`
-  #  c2w -> `a bb`
-  #  ce -> `a bb`
-  #  c2e -> `a bb c`
-  #
-  # 3. SAMPLE: ` .foo.  bar.  baz.`, CURSOR: at `f`
-  #
-  #  c[WE] -> `foo.`
-  #  c2[WE] -> `foo.  bar.`
-  #  vE -> `foo.`
-  #  v2E -> `foo.  bar.`
-  #  vW -> `foo.  b`
-  #  v2W -> `foo.  bar.  b`
-  #  d2W -> `foo.  bar.  b`
-  #  [dy]E -> `foo.`
-  #  [dy]2E -> `foo.  bar.`
-  #  [dy]W -> `foo.  `
-  #  [dy]2W -> `foo.  bar.  `
-  #  [cdyv]iW -> `.foo.`
-  #  [cdyv]aW -> `.foo.  `
-  #  [cdyv]2iW -> `.foo.  `
-  #  [cdyv]2aW -> `.foo.  bar.  `
-  #
-  # 4. SAMPLE: ` .foo.bar.baz.`, CURSOR: at `r`
-  #
-  #  [cdy]b -> `ba`
-  #  [cdy]B -> `.foo.ba`
-  #  vb -> `bar`
-  #  vB -> `.foo.bar`
-  #  vFf -> `foo.bar`
-  #  vTf -> `oo.bar`
-  #  [cdyv]fz -> `r.baz`
-  #  [cdy]Ff -> `foo.ba`
-  #  [cdyv]tz -> `r.ba`
-  #  [cdy]Tf -> `oo.ba`
-  #
+  # Text objects (and motions after an operator is cancelled, in visual
+  # mode): from a visual selection
+  if [[ $ZVM_MODE != $ZVM_MODE_VISUAL &&
+    $ZVM_MODE != $ZVM_MODE_VISUAL_LINE ]]; then
+    zvm_select_vi_mode $ZVM_MODE_VISUAL false
+  fi
 
   # Pre navigation handling
   local navkey=
 
-  if [[ $keys =~ '^c([1-9][0-9]*)?[ia][wW]$' ]]; then
-    count=${match[1]:-1}
-    navkey=${keys: -2}
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?[ia][eE]$' ]]; then
+  if [[ $keys =~ '^[cdy]([1-9][0-9]*)?[ia][eE]$' ]]; then
     navkey=
-  elif [[ $keys =~ '^c([1-9][0-9]*)?[eEwW]$' ]]; then
-    count=${match[1]:-1}
-    navkey=c${keys: -1}
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?[bB]$' ]]; then
-    MARK=$((MARK-1))
-    count=${match[1]:-1}
-    navkey=${keys: -1}
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?([FT].?)$' ]]; then
-    MARK=$((MARK-1))
-    count=${match[1]:-1}
-    navkey=${match[2]}
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?j$' ]]; then
-    # Exit if there is no line below
-    count=${match[1]:-1}
-    local i=
-    for ((i=$((CURSOR+1)); i<=$#BUFFER; i++)); do
-      [[ ${BUFFER[$i]} == $'\n' ]] && navkey='j'
-    done
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?k$' ]]; then
-    # Exit if there is no line above
-    count=${match[1]:-1}
-    local i=
-    for ((i=$((CURSOR+1)); i>0; i--)); do
-      [[ ${BUFFER[$i]} == $'\n' ]] && navkey='k'
-    done
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?[\^h0]$' ]]; then
-    MARK=$((MARK-1))
-    count=${match[1]:-1}
-    navkey=${keys: -1}
-
-    # Exit if the cursor is at the beginning of a line
-    if ((MARK < 0)); then
-      navkey=
-    elif [[ ${BUFFER[$MARK+1]} == $'\n' ]]; then
-      navkey=
-    fi
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?l$' ]]; then
-    count=${match[1]:-1}
-    navkey=l
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?G$' ]]; then
-    navkey=${match[1]}G
-    count=
-  elif [[ $keys =~ '^[cdy]([1-9][0-9]*)?(gg|_)$' ]]; then
-    navkey=${match[1]}${match[2]}
-    count=
-  elif [[ $keys =~ '^([cdy])([1-9][0-9]*)?([cdy])$' && ${keys[1]} == ${keys[-1]} ]]; then
-    # dd, cc and yy with a count take the lines below too
-    count=${match[2]:-1}
-    navkey=${keys[1]}${keys[1]}
   elif [[ $keys =~ '^.([1-9][0-9]*)?([^0-9]+)$' ]]; then
     count=${match[1]:-1}
     navkey=${match[2]}
@@ -2332,7 +2550,7 @@ function zvm_range_handler() {
     navkey=
   fi
 
-  # Fold the leading count in (2c2w acts like c4w, like vim), a leading
+  # Fold the leading count in (2c2iw acts like c4iw, like vim), a leading
   # count of G and gg is the line number
   if (( leading > 1 )); then
     case $navkey in
@@ -2341,24 +2559,10 @@ function zvm_range_handler() {
     esac
   fi
 
-  # `[cdy]Nl` covers N characters, so the cursor only moves N-1
-  # characters to the right (the range is inclusive)
-  if [[ $navkey == l ]]; then
-    count=$((count-1))
-  fi
-
   # Handle navigation
   local cmd=
   case $navkey in
     '') exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE;;
-    cc|dd|yy)
-      # Extend the lines down by the count
-      local lines=($(zvm_line_number))
-      if (( count > 1 )); then
-        zvm_goto_line $(( lines[1] + count - 1 ))
-        keys="${keys[1]}${count}${keys[1]}"
-      fi
-      ;;
     *[ia]?)
       # At least 1 time
       if [[ -z $count ]]; then
@@ -2393,49 +2597,6 @@ function zvm_range_handler() {
         exit_code=$ZVM_RANGE_HANDLER_RET_CANCEL
       fi
       ;;
-    c[eEwW])
-      #######################################
-      # Selection Cases:
-      #
-      # 1. SAMPLE: `word1  word2  w`, CURSOR: at `1` of `word1`
-      #
-      #  c[weWE] -> `1`
-      #  c2[weWE] -> `1  word2`
-      #
-      # 2. SAMPLE: `word1  word2  w`, CURSOR: at ` ` after `word1`
-      #
-      #  cw -> `  `
-      #  c2w -> `  word2  `
-      #  ce -> `  word2`
-      #  c2e -> `  word2  w`
-      #
-
-      if [[ "${BUFFER[$((CURSOR + 1))]}" == ' ' ]]; then
-        case ${navkey: -1} in
-          w) cmd=(zle vi-forward-word);;
-          W) cmd=(zle vi-forward-blank-word);;
-          e) cmd=(zle vi-forward-word-end);;
-          E) cmd=(zle vi-forward-blank-word-end);;
-        esac
-
-        zvm_repeat_command "$cmd" $count
-
-        case ${navkey: -1} in
-          w|W) CURSOR=$((CURSOR-1));;
-        esac
-      else
-        if [[ "${BUFFER[$((CURSOR + 2))]}" == ' ' ]]; then
-          count=$((count - 1))
-        fi
-
-        case ${navkey: -1} in
-          e|w) cmd=(zle vi-forward-word-end);;
-          E|W) cmd=(zle vi-forward-blank-word-end);;
-        esac
-
-        zvm_repeat_command "$cmd" $count
-      fi
-      ;;
     *)
       local retval=
 
@@ -2445,11 +2606,6 @@ function zvm_range_handler() {
 
       if zvm_navigation_handler "${count}${navkey}"; then
         keys="${keys[1]}${retval}"
-        # Record the real character count for `l` (it moved count
-        # characters but covers count+1), so repeating it is exact
-        if [[ $navkey == l ]]; then
-          keys="${keys[1]}$((count+1))l"
-        fi
       else
         exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE
       fi
@@ -2470,13 +2626,6 @@ function zvm_range_handler() {
   # Post navigation handling
   if [[ $keys =~ '^[cdy]([1-9][0-9]*)?[ia][wW]$' ]]; then
     cursor=$MARK
-  elif [[ $keys =~ '[dy]([1-9][0-9]*)?[wW]' ]]; then
-    CURSOR=$((CURSOR-1))
-    # If the CURSOR is at the newline character, we should
-    # move backward a character
-    if [[ "${BUFFER:$CURSOR:1}" == $'\n' ]]; then
-      CURSOR=$((CURSOR-1))
-    fi
   else
     cursor=$CURSOR
   fi

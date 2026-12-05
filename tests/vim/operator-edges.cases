@@ -1,0 +1,48 @@
+# Operators with motions at their edges: empty lines, line ends, counts
+# past the last line, and motions that fail (the operator does nothing).
+# Neovim gives the expectations (make fixtures).
+
+# --- Empty lines and line ends ---
+c$X<Esc> 3 aa\n\ncc
+d$ 3 aa\n\ncc
+clX<Esc> 3 aa\n\ncc
+d2$ 1 abc\ndef\nghi
+dl 2 abc
+d3l 1 abc
+d5| 0 abc
+y$ 1 abc def
+
+# --- w over the end of a line ---
+dw 3 aa bb\ncc
+d2w 0 aa bb\ncc dd
+cwX<Esc> 3 aa bb\ncc
+dw 4 abc def
+dW 0 a.b  \n  c
+
+# --- Counts past the last line ---
+d5j 0 aa\nbb\ncc
+5dd 3 aa\nbb\ncc
+y5k 6 aa\nbb\ncc
+d9G 3 aa\nbb\ncc
+2d2w 0 a b c d e f
+
+# --- Motions that fail ---
+chX<Esc> 0 abc
+dk 0 aa\nbb
+dj 3 aa\nbb
+dge 0 abc def
+dfz 0 abc
+dTz 2 abc
+
+# --- Repeated with . ---
+dw. 0 a b c d
+2dw. 0 a b c d e f
+d2w. 0 a b c d e f
+df,. 0 a,b,c,d
+dt,. 0 ab,cd,ef
+dj. 0 a\nb\nc\nd\ne
+d$j. 0 abc\ndef
+@known-bug repeating a change in the middle of the line leaves the cursor one place right
+cwX<Esc>w. 0 aa bb cc
+@known-bug repeating a change in the middle of the line leaves the cursor one place right
+c2wX<Esc>w. 0 a b c d e f
