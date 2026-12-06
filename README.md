@@ -108,6 +108,7 @@ smile suddenly appeared on your face like regaining a good life.
 - 💡 Text Objects (A word, inner word, etc.).
 - 🔎 Searching history.
 - ❇️  Undo, Redo, Cut, Copy, Paste, and Delete.
+- 🗂️ Registers (`"a`–`"z`, `"A`–`"Z` to append, `"0`, `"_`, `"+` and `"*`).
 - 🪐 Better surrounds functionality (Add, Replace, Delete, Move Around, and Highlight).
 - 🧽 Switch keywords (Increase/Decrease Number, Boolean, Weekday, Month, etc.).
 - ⚙️  Open under cursor URL or file path with charming `gx`.
@@ -542,10 +543,13 @@ Keybindings:
 - Visual: `gp`/`gP` replace selection with clipboard
 
 Note: `p`/`P` keep using ZLE's CUTBUFFER; `gp`/`gP` use the system clipboard.
+The `"+` and `"*` registers are the system clipboard too, as in Vim (e.g.
+`"+yy`, `"+p`), even when `ZVM_SYSTEM_CLIPBOARD_ENABLED` is off.
 
 Behavior:
 
-- When enabled, yanks/deletes/changes that set CUTBUFFER also copy to the system clipboard.
+- When enabled, yanks/deletes/changes that set CUTBUFFER also copy to the system clipboard
+  (not those into the black hole register, `"_`).
 
 WSL (Windows Subsystem for Linux):
 

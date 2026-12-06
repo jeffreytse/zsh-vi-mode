@@ -1,0 +1,73 @@
+# Registers: "a-"z ("A-"Z append), "0, "_ and "".
+
+# --- Named registers -------------------------------------------------------
+"ayiw$"ap 0 ab cd
+"ayiw$"aP 0 ab cd
+"ayiwwdiw"ap 0 ab cd ef
+"ayiwwdiwp 0 ab cd ef
+"adiw$"ap 0 ab cd
+"adiwp 0 ab cd
+"ayy"ap 0 a\nb
+"ayyj"aP 0 a\nb
+"adddd"ap 0 a\nb\nc
+"ayiwwyiw"ap 0 ab cd
+"zyiw$"zp 0 ab cd
+"ap 0 ab
+"ayiw$"bp 0 ab cd
+"ayiw$p 0 ab cd
+"ax$"ap 0 abc
+"aX$"ap 2 abc
+"aD0"ap 1 abc
+"acwX<Esc>$"ap 0 ab cd
+"ayw"byw$"ap"bp 0 ab cd
+
+# --- Counts ----------------------------------------------------------------
+3"ayy"ap 0 a\nb\nc\nd
+"a3yyG"ap 0 a\nb\nc\nd
+"ayiw$3"ap 0 ab cd
+"ayiw$"a3p 0 ab cd
+2"a3x$"ap 0 abcdefghij
+
+# --- Appending -------------------------------------------------------------
+"ayiww"Ayiw$"ap 0 ab cd
+"ayiww"Ayiw$p 0 ab cd
+"ayyj"Ayy"ap 0 a\nb
+"ayiwj"Ayy"ap 0 ab\ncd
+"ayyj"Ayiw"ap 0 ab\ncd
+"Ayiw$"ap 0 ab cd
+"adiw"Adiw"ap 0 ab cd
+
+# --- Register 0: the last yank ---------------------------------------------
+yiwwdiw"0P 0 ab cd
+yiwwdiwP 0 ab cd
+yiww"ayiw"0P 0 ab cd
+"0p 0 ab
+yyjdd"0p 0 a\nb\nc
+
+# --- The black hole --------------------------------------------------------
+yiww"_dwP 0 ab cd ef
+"_dd 0 a\nb
+"_xp 0 abc
+yiw"_x$p 0 abc
+"_p 0 ab
+"_yiwP 0 ab
+
+# --- The unnamed register --------------------------------------------------
+yiw$""p 0 ab cd
+""yiw$p 0 ab cd
+
+# --- Visual mode -----------------------------------------------------------
+viw"ay$"ap 0 ab cd
+"ayiwwviw"ap 0 ab cd
+yiwwviw"_d$p 0 ab cd ef
+v"ad$"ap 0 abc
+"ayiwwviwp$"ap 0 ab cd
+
+# --- Repeat ----------------------------------------------------------------
+"adw."ap 0 a b c
+"ayiw$"ap. 0 ab cd
+"_dw.P 0 a b c
+"Adw.0"ap 0 a b c
+
+# --- Not a register --------------------------------------------------------
+"!x 0 abc

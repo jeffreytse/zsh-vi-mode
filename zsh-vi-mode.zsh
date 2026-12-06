@@ -342,6 +342,14 @@ typeset -gA ZVM_NEX_HANDLER_KEYS
 # The count of the insert command (e.g. 3 of 3ia)
 ZVM_INSERT_COUNT=1
 
+# Registers: the one named with " for the next command (empty for the
+# unnamed register, CUTBUFFER), the one the current command used (so
+# that . names it too), how many redraws ago it was named, the unnamed
+# register's text when it was named (kept by "_), and their contents
+typeset -g ZVM_REGISTER= ZVM_REGISTER_USED= ZVM_REGISTER_SAVED=
+typeset -gi ZVM_REGISTER_AGE=0
+typeset -gA ZVM_REGISTERS
+
 # The last change, for . to do again: the keys of its command (without
 # its count), its count, whether it was made in visual mode (a count on
 # . doesn't replace one there), and the text its insert mode typed (and
@@ -942,7 +950,7 @@ function zvm_backward_kill_region() {
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$bpos
-  zvm_clipboard_copy_buffer
+  zvm_store_cut delete
 }
 
 # Remove all characters between the cursor position and the
@@ -965,7 +973,7 @@ function zvm_kill_line() {
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}$'\n'
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$bpos
-  zvm_clipboard_copy_buffer
+  zvm_store_cut delete
 }
 
 # Remove all characters of the whole line.
@@ -981,7 +989,7 @@ function zvm_kill_whole_line() {
 
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$cpos
-  zvm_clipboard_copy_buffer
+  zvm_store_cut delete
 }
 
 # Exchange the point and mark
@@ -1233,7 +1241,7 @@ function zvm_vi_substitute() {
       ((n++))
     done
     CUTBUFFER=${BUFFER:$CURSOR:$n}
-    zvm_clipboard_copy_buffer
+    zvm_store_cut delete
     BUFFER="${BUFFER:0:$CURSOR}${BUFFER:$((CURSOR+n))}"
     zvm_record_change "${NUMERIC:-}" s true
     zvm_select_vi_mode $ZVM_MODE_INSERT
@@ -1247,7 +1255,7 @@ function zvm_vi_substitute() {
 function zvm_vi_builtin_with_copy() {
   zle $1
   local ret=$?
-  zvm_clipboard_copy_buffer
+  zvm_store_cut delete
   zvm_record_widget_repeat $WIDGET
   return $ret
 }
@@ -1255,6 +1263,75 @@ function zvm_vi_builtin_with_copy() {
 function zvm_vi_delete_char() { zvm_vi_builtin_with_copy vi-delete-char }
 function zvm_vi_backward_delete_char() { zvm_vi_builtin_with_copy vi-backward-delete-char }
 function zvm_vi_kill_eol() { zvm_vi_builtin_with_copy vi-kill-eol }
+
+# Name the register for the next command (", then its name): a-z, A-Z
+# to append to a-z, 0 (the last yank), _ (the black hole), + and * (the
+# system clipboard) and " (the unnamed one). A count typed before it
+# still counts for the command.
+function zvm_vi_set_register() {
+  local key=
+  read -k 1 key || return 1
+  case $key in
+    [a-zA-Z0_+*]) ZVM_REGISTER=$key;;
+    '"') ZVM_REGISTER=;;
+    *) ZVM_REGISTER=; return 1;;
+  esac
+  ZVM_REGISTER_AGE=0 ZVM_REGISTER_USED= ZVM_REGISTER_SAVED=$CUTBUFFER
+  # A count typed before it multiplies one typed after it (2"a3x deletes
+  # 6 characters): read that one, then type the command again with the
+  # whole count
+  local count=
+  while read -k 1 key; do
+    [[ $key == [1-9] || ( -n $count && $key == 0 ) ]] || break
+    count+=$key
+  done
+  (( ${+NUMERIC} || $#count )) &&
+    count=$(( ${NUMERIC:-1} * ${count:-1} ))
+  zle -U -- "$count$key"
+  return 0
+}
+
+# A command has put text in CUTBUFFER (the unnamed register): put it in
+# the register named for it too, as Vim does
+#   zvm_store_cut <yank or delete>
+function zvm_store_cut() {
+  local reg=$ZVM_REGISTER
+  ZVM_REGISTER= ZVM_REGISTER_USED=$reg
+  case $reg in
+    _) CUTBUFFER=$ZVM_REGISTER_SAVED; return;;
+    [a-z0]) ZVM_REGISTERS[$reg]=$CUTBUFFER;;
+    [A-Z])
+      # Appending lines to characters, or the other way round, gives
+      # lines
+      local name=${(L)reg} nl=$'\n'
+      local old=${ZVM_REGISTERS[$name]} new=$CUTBUFFER
+      if [[ -n $old && $old != *$nl && $new == *$nl ]]; then
+        old+=$nl
+      elif [[ $old == *$nl && $new != *$nl ]]; then
+        new+=$nl
+      fi
+      ZVM_REGISTERS[$name]=$old$new
+      CUTBUFFER=$old$new
+      ;;
+    [+*]) zvm_clipboard_copy_buffer force; return;;
+  esac
+  # Register 0 has the last text yanked into the unnamed register
+  [[ $1 == yank && -z $reg ]] && ZVM_REGISTERS[0]=$CUTBUFFER
+  zvm_clipboard_copy_buffer
+}
+
+# The text of the register named for the command to put, in REPLY
+function zvm_register_content() {
+  local reg=$ZVM_REGISTER
+  ZVM_REGISTER= ZVM_REGISTER_USED=$reg
+  case $reg in
+    '') REPLY=$CUTBUFFER;;
+    _) REPLY=;;
+    # (keeping a last newline: the clipboard has lines then)
+    [+*]) REPLY=$(zvm_clipboard_get; print -n x); REPLY=${REPLY%x};;
+    *) REPLY=${ZVM_REGISTERS[${(L)reg}]};;
+  esac
+}
 
 # Record the widget being run, by the keys that ran it and its count, as
 # the last change for . to do again
@@ -1268,8 +1345,9 @@ function zvm_record_widget_repeat() {
 # none). A change that enters insert mode gets the text typed there when
 # insert mode ends. Recording again while . replays a change keeps it.
 function zvm_record_change() {
+  local reg=${ZVM_REGISTER:-$ZVM_REGISTER_USED}
   ZVM_CHANGE_COUNT=$1
-  ZVM_CHANGE_KEYS=$2
+  ZVM_CHANGE_KEYS=${reg:+\"$reg}$2
   ZVM_CHANGE_INSERT=${3:-false}
   ZVM_CHANGE_ENTERS_INSERT=$ZVM_CHANGE_INSERT
   ZVM_CHANGE_VISUAL=false
@@ -1533,7 +1611,7 @@ function zvm_yank() {
     CUTBUFFER=${CUTBUFFER}$'\n'
   fi
   CURSOR=$bpos MARK=$epos
-  zvm_clipboard_copy_buffer
+  zvm_store_cut yank
 }
 
 # Up case of the visual selection
@@ -1591,8 +1669,9 @@ function zvm_vi_yank() {
 # Put cutbuffer after the cursor
 function zvm_vi_put_after() {
   local count=${NUMERIC:-1}
-  local head= foot=
-  local content=${CUTBUFFER}
+  local head= foot= REPLY
+  zvm_register_content
+  local content=$REPLY
   local offset=1
 
   if [[ ${content: -1} == $'\n' ]]; then
@@ -1658,8 +1737,9 @@ function zvm_vi_put_after() {
 # Put cutbuffer before the cursor
 function zvm_vi_put_before() {
   local count=${NUMERIC:-1}
-  local head= foot=
-  local content=${CUTBUFFER}
+  local head= foot= REPLY
+  zvm_register_content
+  local content=$REPLY
 
   # Nothing to put
   [[ -z $content ]] && return
@@ -1738,13 +1818,15 @@ function zvm_replace_selection() {
 
   BUFFER="${BUFFER:0:$bpos}${cutbuf}${BUFFER:$epos}"
   CURSOR=$cpos
-  zvm_clipboard_copy_buffer
+  zvm_store_cut delete
 }
 
 # Replace characters of the visual selection
 function zvm_vi_replace_selection() {
+  local REPLY
+  zvm_register_content
   zvm_record_visual_change
-  zvm_replace_selection $CUTBUFFER
+  zvm_replace_selection "$REPLY"
   zvm_exit_visual_mode ${1:-true}
 }
 
@@ -1770,7 +1852,7 @@ function zvm_vi_change() {
 
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$bpos
-  zvm_clipboard_copy_buffer
+  zvm_store_cut delete
 
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT ${1:-true}
@@ -1790,7 +1872,7 @@ function zvm_vi_change_eol() {
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
 
-  zvm_clipboard_copy_buffer
+  zvm_store_cut delete
   zvm_record_change "${NUMERIC:-}" C true
   zvm_select_vi_mode $ZVM_MODE_INSERT
 }
@@ -5085,8 +5167,9 @@ function zvm_clipboard_copy_osc52() {
 }
 
 # Copy CUTBUFFER to system clipboard
+# (also when the system clipboard is off, given "force": for "+ and "*)
 function zvm_clipboard_copy_buffer() {
-  $ZVM_SYSTEM_CLIPBOARD_ENABLED || return
+  [[ $1 == force ]] || $ZVM_SYSTEM_CLIPBOARD_ENABLED || return
 
   # Use OSC 52 escape sequence if enabled
   if $ZVM_CLIPBOARD_USE_OSC52; then
@@ -5154,6 +5237,13 @@ function zvm_zle-line-pre-redraw() {
     [[ "$TERMINAL_EMULATOR" == "JetBrains-JediTerm" ]] && zle redisplay
   fi
   zvm_update_highlight
+
+  # A register is for the next command only (a count may come between)
+  ZVM_REGISTER_USED=
+  if [[ -n $ZVM_REGISTER && $KEYS != [0-9] ]] &&
+    (( ++ZVM_REGISTER_AGE > 1 )); then
+    ZVM_REGISTER=
+  fi
 
   # Always succeed: add-zle-hook-widget's dispatcher stops running
   # the remaining hooks as soon as one of them returns non-zero.
@@ -5313,6 +5403,7 @@ function zvm_init() {
   zvm_define_widget zvm_vi_yank_whole_line
   zvm_define_widget zvm_vi_delete
   zvm_define_widget zvm_vi_yank
+  zvm_define_widget zvm_vi_set_register
   zvm_define_widget zvm_vi_put_after
   zvm_define_widget zvm_vi_put_before
   zvm_define_widget zvm_vi_replace_selection
@@ -5427,6 +5518,8 @@ function zvm_init() {
   zvm_bindkey visual 'd' zvm_vi_delete
   zvm_bindkey visual 'x' zvm_vi_delete
   zvm_bindkey visual 'y' zvm_vi_yank
+  zvm_bindkey vicmd  '"' zvm_vi_set_register
+  zvm_bindkey visual '"' zvm_vi_set_register
   zvm_bindkey vicmd  'p' zvm_vi_put_after
   zvm_bindkey vicmd  'P' zvm_vi_put_before
   zvm_bindkey visual 'p' zvm_vi_replace_selection
