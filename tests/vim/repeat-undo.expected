@@ -17,7 +17,44 @@ rXl.	0	abc	1	n	XXc
 dfo.	0	foo bar boo	0	n	o
 gUiww.	0	abc def	4	n	ABC DEF
 xp.	0	abcd	2	n	baacd
+sX<Esc>l.	0	abcd	1	n	XXcd
+2sX<Esc>l.	0	abcdef	1	n	XXef
+SX<Esc>j.	0	ab\ncd	2	n	X\nX
+CX<Esc>b.	0	ab cd	0	n	X
+J.	0	a\nb\nc	3	n	a b c
+3J.	0	a\nb\nc\nd\ne\nf	7	n	a b c d e\nf
+yiwP.	0	ab	2	n	aabbab
+3rXl.	0	abcdefgh	5	n	XXXXXXgh
+5<C-a>.	0	1	1	n	11
+<C-a>3.	0	1	0	n	5
+viwd.	0	ab cd ef	0	n	d ef
+vlld.	0	abcdefgh	0	n	gh
+vjd.	1	abc\ndef\nghi\njkl	1	n	ai\njkl
+Vd.	0	a\nb\nc	0	n	c
+Vjd.	0	a\nb\nc\nd\ne	0	n	e
+viwU.	0	ab cd	0	n	AB cd
+vlcX<Esc>w.	0	abc def	3	n	Xc Xf
+IX<Esc>j.	0	ab\ncd	4	n	Xab\nXcd
+2iX<Esc>.	0	ab	2	n	XXXXab
+3aX<Esc>2.	0	ab	5	n	aXXXXXb
+3oX<Esc>.	0	a	12	n	a\nX\nX\nX\nX\nX\nX
+iab<BS>c<Esc>.	0	x	2	n	aaccx
+ciwX<Esc>w3.	0	a b c d e	2	n	X X d e
+cfcX<Esc>.	0	abcabc	0	n	X
+x3.	0	abcdef	0	n	ef
+gUU.	0	ab	0	n	AB
+~3.	0	abcdef	4	n	ABCDef
+R12<Esc>l.	0	abcdef	3	n	1212ef
+cw<C-w>Y<Esc>w.	0	aa bb cc	2	n	Y Y cc
+d/c<CR>.	0	ab cd cd cd	0	n	cd cd
+cwX<Esc>w.u	0	aa bb cc	2	n	X bb cc
+dw.u	0	a b c	0	n	b c
+3aX<Esc>.u	0	ab	4	n	aXXXb
+sX<Esc>l.u	0	abcd	1	n	Xbcd
+3oX<Esc>.u	0	a	6	n	a\nX\nX\nX
 xu	0	abc	0	n	abc
+3aX<Esc>u	0	ab	1	n	ab
+3oX<Esc>u	0	a	0	n	a
 dwu	0	foo bar	0	n	foo bar
 dwdwu	0	a b c	0	n	b c
 xxuu	0	abc	0	n	abc
