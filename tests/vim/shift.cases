@@ -27,7 +27,6 @@
 >w 0 ab\ncd
 >0 0 abc
 >h 0 abc
-@known-bug the ip and ap text objects aren't supported
 >ip 0 a\nb\n\nc
 
 # --- Visual mode: a count shifts that many times ---

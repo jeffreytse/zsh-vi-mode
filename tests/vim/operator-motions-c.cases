@@ -54,12 +54,9 @@ ci`X<Esc> 4 x `a b` y
 ca`X<Esc> 4 x `a b` y
 cibX<Esc> 4 x (a {b} c) y
 cabX<Esc> 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 ciBX<Esc> 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 caBX<Esc> 4 x (a {b} c) y
 c%X<Esc> 2 x (a b) y
-@known-bug a search isn't supported as a motion
 c/d<CR>X<Esc> 1 abc,def,ghi,jkl
 2cwX<Esc> 0 one two.three  four five
 c2wX<Esc> 0 one two.three  four five
@@ -69,7 +66,6 @@ c2eX<Esc> 0 one two.three  four five
 c2bX<Esc> 0 one two.three  four five
 2c2wX<Esc> 0 one two.three  four five
 c2f,X<Esc> 0 abc,def,ghi,jkl
-@known-bug a count on iw doesn't count the spaces between words
 c2iwX<Esc> 6 one two.three  four five
 c2jX<Esc> 0 aa\nbb bb\ncc\ndd
 2ccX<Esc> 0 aa\nbb bb\ncc\ndd

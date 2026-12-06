@@ -54,12 +54,9 @@ f,>, 9 abc,def,ghi,jkl
 >a` 4 x `a b` y
 >ib 4 x (a {b} c) y
 >ab 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 >iB 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 >aB 4 x (a {b} c) y
 >% 2 x (a b) y
-@known-bug a search isn't supported as a motion
 >/d<CR> 1 abc,def,ghi,jkl
 2>w 0 one two.three  four five
 >2w 0 one two.three  four five

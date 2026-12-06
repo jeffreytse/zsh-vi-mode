@@ -54,12 +54,9 @@ di` 4 x `a b` y
 da` 4 x `a b` y
 dib 4 x (a {b} c) y
 dab 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 diB 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 daB 4 x (a {b} c) y
 d% 2 x (a b) y
-@known-bug a search isn't supported as a motion
 d/d<CR> 1 abc,def,ghi,jkl
 2dw 0 one two.three  four five
 d2w 0 one two.three  four five
@@ -69,7 +66,6 @@ d2e 0 one two.three  four five
 d2b 0 one two.three  four five
 2d2w 0 one two.three  four five
 d2f, 0 abc,def,ghi,jkl
-@known-bug a count on iw doesn't count the spaces between words
 d2iw 6 one two.three  four five
 d2j 0 aa\nbb bb\ncc\ndd
 2dd 0 aa\nbb bb\ncc\ndd

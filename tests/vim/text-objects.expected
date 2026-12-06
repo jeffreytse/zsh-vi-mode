@@ -47,3 +47,51 @@ da{	3	{a; b}	0	n
 di<	3	<a b>	1	n	<>
 da<	3	<a b>	0	n	
 ci(X<Esc>	2	f() x	2	n	f(X) x
+di(	0	x (a b) y	3	n	x () y
+di(	0	x\n(a b) y	3	n	x\n() y
+di(	8	x (a b) y (c)	11	n	x (a b) y ()
+di(	0	x ) (a) y	0	n	x ) (a) y
+da[	0	x [a] y	2	n	x  y
+ci{X<Esc>	0	f {a} g	3	n	f {X} g
+di(	0	x (a (b)) y	3	n	x () y
+d3iw	6	one two.three  four five	4	n	one   four five
+d4iw	6	one two.three  four five	4	n	one four five
+d2iw	12	one two.three  four five	8	n	one two.four five
+d2iW	6	one two.three  four five	4	n	one four five
+d3iW	6	one two.three  four five	4	n	one  five
+y2iw	6	one two.three  four five	4	n	one two.three  four five
+gU2iw	6	one two.three  four five	4	n	one TWO.three  four five
+d2iw.	0	aa bb cc dd ee	0	n	cc dd ee
+dip	0	a\nb\n\nc	0	n	\nc
+dap	0	a\nb\n\nc	0	n	c
+dip	2	a\n\n\nb	2	n	a\nb
+dap	2	a\n\n\nb	0	n	a
+d2ip	0	a\n\nb\nc	0	n	b\nc
+dap	4	a\n\nb	0	n	a
+yip	2	a\nb\nc	0	n	a\nb\nc
+cipX<Esc>	0	a\nb\n\nc	0	n	X\n\nc
+gUap	0	a\nb\n\nc	0	n	A\nB\n\nc
+dap.	0	a\n\nb\n\nc\n\nd	0	n	c\n\nd
+d/c<CR>	0	ab cd	0	n	cd
+d/cd<CR>	0	ab cd cd	0	n	cd cd
+d2/cd<CR>	0	ab cd cd ef	0	n	cd ef
+2d/cd<CR>	0	ab cd cd ef	0	n	cd ef
+d/zz<CR>	0	ab cd	0	n	ab cd
+d/ab<CR>	3	ab cd	0	n	cd
+d?a<CR>	4	ab cd	0	n	d
+d?cd<CR>	4	ab cd	3	n	ab d
+d/x<Esc>	0	ab x	0	n	ab x
+d/xy<BS><CR>	0	ab x	0	n	x
+d/c<CR>.	0	ab cd cd cd	0	n	cd cd
+y/c<CR>	3	ab xy cd	3	n	ab xy cd
+d/b<CR>	0	aa\nbb	0	n	bb
+d/.<CR>	0	a b.c	0	n	 b.c
+d/b.<CR>	0	a b. bx	0	n	b. bx
+d/\.<CR>	0	a b.c	0	n	.c
+d/x\+<CR>	0	a xxb	0	n	xxb
+d/^c<CR>	0	abc\ncd	0	n	cd
+d/b$<CR>	0	ab b\nc	0	n	b\nc
+d/[0-9]<CR>	0	ab 3c	0	n	3c
+d/\d\d<CR>	0	a1 22	0	n	22
+d/(<CR>	0	ab (c)	0	n	(c)
+d/a\|c<CR>	1	ab c	1	n	ac

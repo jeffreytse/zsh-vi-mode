@@ -55,12 +55,9 @@ g~i` 4 x `a b` y
 g~a` 4 x `a b` y
 g~ib 4 x (a {b} c) y
 g~ab 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 g~iB 4 x (a {b} c) y
-@known-bug the iB and aB text objects aren't supported
 g~aB 4 x (a {b} c) y
 g~% 2 x (a b) y
-@known-bug a search isn't supported as a motion
 g~/d<CR> 1 abc,def,ghi,jkl
 2g~w 0 one two.three  four five
 g~2w 0 one two.three  four five
