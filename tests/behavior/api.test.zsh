@@ -264,6 +264,20 @@ test_slow_typing_of_a_two_key_escape() {
   assert_eq "$zs_buffer:$zs_mode" 'a:n' "j j"
 }
 
+test_two_key_bindings_with_extendedglob() {
+  # A user's global EXTENDED_GLOB must not break the lookup of the keys
+  # read so far (#422): gg and a jj escape, with a short pause between
+  # the keys, as people type them
+  zs_start 'setopt extendedglob' 'ZVM_KEYTIMEOUT=0.5' \
+    'ZVM_VI_INSERT_ESCAPE_BINDKEY=jj' || return
+  zs_reset $'one\ntwo\nthree' 10 n
+  type_apart 0.1 g g
+  assert_eq "$zs_cursor" 0 "g, a short pause, g"
+  zs_reset 'a' 1 i
+  type_apart 0.1 j j
+  assert_eq "$zs_buffer:$zs_mode" 'a:n' "j, a short pause, j"
+}
+
 # Alt chords bound in each notation bindkey takes; the first key is Esc
 # then, so backslash and other keys keep typing themselves (#260)
 check_alt_binding() {
