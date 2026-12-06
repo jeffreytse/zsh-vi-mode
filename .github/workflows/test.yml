@@ -12,8 +12,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # (the macOS runners are slow: the tests took up to 15 minutes there)
-    timeout-minutes: 30
+    # (the macOS runners are slow: the tests took up to 29 minutes there)
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
