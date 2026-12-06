@@ -1261,13 +1261,35 @@ function zvm_vi_builtin_change() {
 }
 
 function zvm_vi_swap_case() { zvm_vi_builtin_change vi-swap-case }
-function zvm_vi_oper_up_case() { zvm_case_operator gU }
-function zvm_vi_oper_down_case() { zvm_case_operator gu }
-function zvm_vi_oper_swap_case() { zvm_case_operator g~ }
+function zvm_vi_oper_up_case() { zvm_operator gU }
+function zvm_vi_oper_down_case() { zvm_operator gu }
+function zvm_vi_oper_swap_case() { zvm_operator g~ }
 
-# A case operator (g~, gu, gU) with its motion or text object, the way c,
-# d and y take them
-function zvm_case_operator() {
+# Shift lines right (>) or left (<): with a motion or text object, or the
+# lines of the visual selection, which a count shifts that many times
+function zvm_vi_shift_right() { zvm_vi_shift '>' }
+function zvm_vi_shift_left() { zvm_vi_shift '<' }
+function zvm_vi_shift() {
+  local op=$1
+  if [[ $ZVM_MODE != ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) ]]; then
+    zvm_operator $op
+    return
+  fi
+  local -i amount=${NUMERIC:-1} from=$MARK to=$CURSOR
+  (( ${+NUMERIC} )) && unset NUMERIC
+  (( from > to )) && from=$CURSOR to=$MARK
+  local lines=${BUFFER:$from:$((to-from))}
+  lines=${lines//[^$'\n']/}
+  zvm_exit_visual_mode false
+  zvm_shift_lines $op $from $to $amount
+  # . shifts as many lines from the cursor, as many times
+  $ZVM_REPEAT_MODE ||
+    zvm_reset_repeat_commands $ZVM_MODE_NORMAL "$op$(( $#lines + 1 ))_" $amount
+}
+
+# An operator (g~, gu, gU, > or <) with its motion or text object, the way
+# c, d and y take them
+function zvm_operator() {
   zvm_range_handler $1
   if [[ $? != $ZVM_RANGE_HANDLER_RET_OK ]]; then
     # Cancelled (or no such motion): back to normal mode
@@ -2262,6 +2284,15 @@ function zvm_operator_motion() {
   local -i from=${reply[1]} to=${reply[2]} end=${reply[4]}
   local type=${reply[3]}
 
+  # Shifting takes the lines of the range, even an empty one (>0 at the
+  # start of a line)
+  if [[ $op == ('>'|'<') ]]; then
+    $ZVM_RANGE_SELECT_ONLY && return 1
+    (( to > from )) && (( to-- ))
+    zvm_shift_lines $op $from $to
+    return 0
+  fi
+
   # Nothing to work on: c still changes (enters insert mode)
   if [[ $type != linewise ]] && (( to <= from )); then
     $ZVM_RANGE_SELECT_ONLY && return 1
@@ -2299,8 +2330,43 @@ function zvm_operator_motion() {
   return 0
 }
 
-# Apply an operator (c, d, y, g~, gu or gU) to the visual selection, and
-# leave visual mode
+# Shift the lines from offset $2 to offset $3 right (>) or left (<), $4
+# times, the way Vim does by default (a shiftwidth and tabstop of 8,
+# noexpandtab): each line's indent is made again of tabs, then spaces.
+# Empty lines stay empty. The cursor goes to the first non-blank
+# character of the first line.
+function zvm_shift_lines() {
+  local op=$1
+  local -i amount=${4:-1} from to i w
+  local -a reply lines
+  zvm_line_at $2; from=${reply[1]}
+  zvm_line_at $3; to=${reply[2]}
+  local nl=$'\n' line indent out=
+  lines=("${(@ps:\n:)${BUFFER:$from:$((to-from))}}")
+  for line in "${lines[@]}"; do
+    if [[ -n $line ]]; then
+      indent=${line%%[^[:blank:]]*}
+      line=${line:$#indent}
+      w=0
+      for (( i = 1; i <= $#indent; i++ )); do
+        [[ ${indent[i]} == $'\t' ]] && (( w = (w / 8 + 1) * 8 )) || (( w++ ))
+      done
+      [[ $op == '>' ]] && (( w += 8 * amount )) || (( w -= 8 * amount ))
+      (( w < 0 )) && w=0
+      line=${(pl:w/8::\t:)}${(l:w%8:: :)}$line
+    fi
+    out+=$nl$line
+  done
+  BUFFER=${BUFFER:0:$from}${out:1}${BUFFER:$to}
+  # (on a line of blanks, its last one)
+  zvm_first_non_blank $from
+  zvm_line_at $from
+  (( REPLY == reply[2] && REPLY > reply[1] )) && (( REPLY-- ))
+  CURSOR=$REPLY
+}
+
+# Apply an operator (c, d, y, g~, gu, gU, > or <) to the visual selection,
+# and leave visual mode
 function zvm_operator_selection() {
   case $1 in
     c) zvm_vi_change;;
@@ -2309,6 +2375,12 @@ function zvm_operator_selection() {
     g~) zvm_vi_change_case toggle false;;
     gu) zvm_vi_change_case lower false;;
     gU) zvm_vi_change_case upper false;;
+    '>'|'<')
+      local -i from=$MARK to=$CURSOR
+      (( from > to )) && from=$CURSOR to=$MARK
+      zvm_exit_visual_mode false
+      zvm_shift_lines $1 $from $to
+      ;;
   esac
 }
 
@@ -2397,7 +2469,7 @@ function zvm_range_handler() {
   # user or a plugin (e.g. vi-motions). Read on while the keys only start
   # such bindings.
   local user_widget= user_count=
-  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
+  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
     user_count=${match[1]}
     local motion=${match[2]}
     while ! zvm_viopp_widget "$motion" &&
@@ -2444,7 +2516,7 @@ function zvm_range_handler() {
     zvm_operator_selection $op
     if $ZVM_REPEAT_MODE; then
       zvm_exit_visual_mode false
-    elif [[ $op == (c|d|g~|gu|gU) ]]; then
+    elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
       cmds+=($keys)
       zvm_reset_repeat_commands $cmds
     fi
@@ -2452,11 +2524,13 @@ function zvm_range_handler() {
   fi
 
   # An operator with a motion (text objects take the way further below)
-  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
+  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
     local typed=${match[1]} motion=${match[2]}
     # The operator typed twice works on lines: dd, cc and yy (the doubled
-    # c, d or y), g~~ or g~g~, guu or gugu, gUU or gUgU (_ as a motion)
-    if [[ $op == g? && ( $motion == $op || $motion == ${op[2]} ) ]]; then
+    # c, d or y), g~~ or g~g~, guu or gugu, gUU or gUgU, >> and << (_ as
+    # a motion)
+    if [[ $op == ('>'|'<') && $motion == $op ]] ||
+      [[ $op == g? && ( $motion == $op || $motion == ${op[2]} ) ]]; then
       motion=_
     fi
     if [[ ( $motion != [cdy] || $motion == $op ) ]] &&
@@ -2485,7 +2559,7 @@ function zvm_range_handler() {
       $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
       if $ZVM_REPEAT_MODE; then
         zvm_exit_visual_mode false
-      elif [[ $op == (c|d|g~|gu|gU) ]]; then
+      elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
         cmds+=($keys)
         zvm_reset_repeat_commands $cmds
       fi
@@ -2503,7 +2577,7 @@ function zvm_range_handler() {
   # Pre navigation handling
   local navkey=
 
-  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][eE]$' ]]; then
+  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][eE]$' ]]; then
     navkey=
   elif [[ ${keys:$oplen} =~ '^([1-9][0-9]*)?([^0-9]+)$' ]]; then
     count=${match[1]:-1}
@@ -2542,8 +2616,8 @@ function zvm_range_handler() {
 
       if [[ -n "$cmd" ]]; then
         zvm_repeat_command "$cmd" $count
-      elif $ZVM_RANGE_SELECT_ONLY || [[ $op == g? ]]; then
-        # Select a surround text object (e.g. i" for ysi", or gUi")
+      elif $ZVM_RANGE_SELECT_ONLY || [[ $op == (g?|'>'|'<') ]]; then
+        # Select a surround text object (e.g. i" for ysi", gUi" or >i")
         local -a range=($(zvm_text_object_range ${navkey: -2:1} "${keys[-1]}"))
         if (( $#range )); then
           MARK=${range[1]} CURSOR=$((range[2]-1))
@@ -2586,7 +2660,7 @@ function zvm_range_handler() {
   fi
 
   # Post navigation handling
-  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][wW]$' ]]; then
+  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][wW]$' ]]; then
     cursor=$MARK
   else
     cursor=$CURSOR
@@ -2599,14 +2673,14 @@ function zvm_range_handler() {
 
   # Handle operation
   case $op in
-    c|d|y|g~|gu|gU) zvm_operator_selection $op; cursor=;;
+    c|d|y|g~|gu|gU|'>'|'<') zvm_operator_selection $op; cursor=;;
     [vV]) cursor=;;
   esac
 
   # Reset the repeat commands when it's changing or deleting
   if $ZVM_REPEAT_MODE; then
     zvm_exit_visual_mode false
-  elif [[ $op == (c|d|g~|gu|gU) ]]; then
+  elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
     cmds+=($keys)
     zvm_reset_repeat_commands $cmds
   fi
@@ -3461,7 +3535,7 @@ function zvm_repeat_change() {
         zle vi-backward-char
         ;;
       c) zvm_repeat_vi_change;;
-      [cd]*|g[~uU]*)
+      [cd\<\>]*|g[~uU]*)
         # Once: a count given to . goes into the change
         zvm_repeat_range_change $times
         break
@@ -3579,8 +3653,17 @@ function zvm_repeat_range_change() {
 
   # A count given to . replaces the count of the change, as in Vim (2.
   # after dw deletes 2 words, after gUw upcases 2)
-  if (( times > 1 )) && [[ $cmd =~ '^(g[~uU]|[cd])([1-9][0-9]*)?(.+)$' ]]; then
+  if (( times > 1 )) && [[ $cmd =~ '^(g[~uU]|[cd<>])([1-9][0-9]*)?(.+)$' ]]; then
     cmd=${match[1]}${times}${match[3]}
+  fi
+
+  # A shift, as many times as it shifted (a count in visual mode)
+  if [[ $cmd == [\<\>]* ]]; then
+    local -i i amount=${ZVM_REPEAT_COMMANDS[3]:-1}
+    for (( i = 0; i < amount; i++ )); do
+      zvm_range_handler $cmd
+    done
+    return
   fi
 
   # Remove characters
@@ -5247,6 +5330,8 @@ function zvm_init() {
   zvm_define_widget zvm_vi_oper_up_case
   zvm_define_widget zvm_vi_oper_down_case
   zvm_define_widget zvm_vi_oper_swap_case
+  zvm_define_widget zvm_vi_shift_right
+  zvm_define_widget zvm_vi_shift_left
   zvm_define_widget zvm_vi_goto_first_line
   zvm_define_widget zvm_vi_goto_last_line
   zvm_define_widget zvm_vi_first_non_blank_line
@@ -5354,6 +5439,10 @@ function zvm_init() {
   zvm_bindkey vicmd  'gU' zvm_vi_oper_up_case
   zvm_bindkey vicmd  'gu' zvm_vi_oper_down_case
   zvm_bindkey vicmd  'g~' zvm_vi_oper_swap_case
+  zvm_bindkey vicmd  '>' zvm_vi_shift_right
+  zvm_bindkey vicmd  '<' zvm_vi_shift_left
+  zvm_bindkey visual '>' zvm_vi_shift_right
+  zvm_bindkey visual '<' zvm_vi_shift_left
   zvm_bindkey vicmd  'gg' zvm_vi_goto_first_line
   zvm_bindkey vicmd  'G' zvm_vi_goto_last_line
   zvm_bindkey vicmd  '_' zvm_vi_first_non_blank_line
