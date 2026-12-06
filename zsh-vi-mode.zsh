@@ -4995,6 +4995,36 @@ function zvm_viins_undo() {
   fi
 }
 
+# Undo (u) and redo (Ctrl-R) in normal mode: zle puts the cursor back
+# where it was before the change; Vim puts it at the start of the text
+# that changed, when the change was within one line
+#   zvm_vi_undo_redo <undo or redo>
+function zvm_vi_undo_redo() {
+  local old=$BUFFER
+  local -i cursor=$CURSOR
+  zle $1 || return
+  [[ $BUFFER == $old ]] && return
+  # Where the text first differs
+  local -i i=0 n=$(( $#old < $#BUFFER ? $#old : $#BUFFER ))
+  while (( i < n )) && [[ ${old[i+1]} == ${BUFFER[i+1]} ]]; do
+    (( i++ ))
+  done
+  # (changes of whole lines keep zle's cursor)
+  local nl=$'\n'
+  local a=${old:$i} b=${BUFFER:$i}
+  while [[ -n $a && -n $b && ${a[-1]} == ${b[-1]} ]]; do
+    a=${a[1,-2]} b=${b[1,-2]}
+  done
+  [[ $a == *$nl* || $b == *$nl* ]] && return
+  CURSOR=$i
+  # (not past the end of the line, in normal mode)
+  [[ ${BUFFER:$CURSOR:1} == ($nl|) ]] && (( CURSOR > 0 )) &&
+    [[ ${BUFFER:$((CURSOR-1)):1} != $nl ]] && (( CURSOR-- ))
+  return 0
+}
+function zvm_vi_undo() { zvm_vi_undo_redo undo }
+function zvm_vi_redo() { zvm_vi_undo_redo redo }
+
 function zvm_set_cursor() {
   # Term of vim isn't supported
   if [[ -n $VIM ]]; then
@@ -5392,6 +5422,8 @@ function zvm_init() {
   zvm_define_widget zvm_forward_kill_line
   zvm_define_widget zvm_kill_line
   zvm_define_widget zvm_viins_undo
+  zvm_define_widget zvm_vi_undo
+  zvm_define_widget zvm_vi_redo
   zvm_define_widget zvm_select_surround
   zvm_define_widget zvm_change_surround
   zvm_define_widget zvm_surround_operator
@@ -5553,6 +5585,8 @@ function zvm_init() {
   zvm_bindkey visual 'y' zvm_vi_yank
   zvm_bindkey vicmd  '"' zvm_vi_set_register
   zvm_bindkey visual '"' zvm_vi_set_register
+  zvm_bindkey vicmd  'u' zvm_vi_undo
+  zvm_bindkey vicmd  '^R' zvm_vi_redo
   zvm_bindkey vicmd  'p' zvm_vi_put_after
   zvm_bindkey vicmd  'P' zvm_vi_put_before
   zvm_bindkey visual 'p' zvm_vi_replace_selection
