@@ -34,3 +34,14 @@ dj.	0	a\nb\nc\nd\ne	0	n	e
 d$j.	0	abc\ndef	1	n	\n
 cwX<Esc>w.	0	aa bb cc	2	n	X X cc
 c2wX<Esc>w.	0	a b c d e f	2	n	X X e f
+gUiww.	0	aa bb cc	3	n	AA BB cc
+g~~j.	0	ab\ncd	3	n	AB\nCD
+gUw2.	0	a b c d	0	n	A B c d
+3guu	0	A\nB\nC\nD	0	n	a\nb\nc\nD
+gU<Esc>x	1	abc	1	n	ac
+gUfc	0	abcd	0	n	ABCd
+2gUw	0	a b c	0	n	A B c
+gUi"	4	x "ab" y	3	n	x "AB" y
+g~a(	3	x (Ab) y	2	n	x (aB) y
+dd2.	0	a\nb\nc\nd	0	n	d
+cwX<Esc>w2.	0	aa bb cc dd	2	n	X X dd

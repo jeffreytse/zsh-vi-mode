@@ -9,9 +9,7 @@ gUe 6 one two.three  four five
 gUE 6 one two.three  four five
 gUb 6 one two.three  four five
 gUB 6 one two.three  four five
-@known-bug the case operators don't take this motion
 gUge 6 one two.three  four five
-@known-bug the case operators don't take this motion
 gUgE 6 one two.three  four five
 gUw 13 one two.three  four five
 gUe 13 one two.three  four five
@@ -28,18 +26,12 @@ gUF, 5 abc,def,ghi,jkl
 gUT, 5 abc,def,ghi,jkl
 f,gU; 0 abc,def,ghi,jkl
 f,gU, 9 abc,def,ghi,jkl
-@known-bug the case operators don't take this motion
 gUj 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 gUk 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 gUG 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 gUgg 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 gU_ 4 aa\nbb bb\ncc\ndd
 gU- 4 aa\nbb bb\ncc\ndd
-@known-bug the + and - motions aren't supported
 gU+ 4 aa\nbb bb\ncc\ndd
 gUU 4 aa\nbb bb\ncc\ndd
 gUgU 4 aa\nbb bb\ncc\ndd
@@ -47,37 +39,21 @@ gUiw 6 one two.three  four five
 gUaw 6 one two.three  four five
 gUiW 6 one two.three  four five
 gUaW 6 one two.three  four five
-@known-bug the case operators don't take pair text objects
 gUi( 4 x (a b) y
-@known-bug the case operators don't take pair text objects
 gUa( 4 x (a b) y
-@known-bug the case operators don't take pair text objects
 gUi[ 4 x [a b] y
-@known-bug the case operators don't take pair text objects
 gUa[ 4 x [a b] y
-@known-bug the case operators don't take pair text objects
 gUi{ 4 x {a b} y
-@known-bug the case operators don't take pair text objects
 gUa{ 4 x {a b} y
-@known-bug the case operators don't take pair text objects
 gUi< 4 x <a b> y
-@known-bug the case operators don't take pair text objects
 gUa< 4 x <a b> y
-@known-bug the case operators don't take pair text objects
 gUi" 4 x "a b" y
-@known-bug the case operators don't take pair text objects
 gUa" 4 x "a b" y
-@known-bug the case operators don't take pair text objects
 gUi' 4 x 'a b' y
-@known-bug the case operators don't take pair text objects
 gUa' 4 x 'a b' y
-@known-bug the case operators don't take pair text objects
 gUi` 4 x `a b` y
-@known-bug the case operators don't take pair text objects
 gUa` 4 x `a b` y
-@known-bug the case operators don't take pair text objects
 gUib 4 x (a {b} c) y
-@known-bug the case operators don't take pair text objects
 gUab 4 x (a {b} c) y
 @known-bug the iB and aB text objects aren't supported
 gUiB 4 x (a {b} c) y

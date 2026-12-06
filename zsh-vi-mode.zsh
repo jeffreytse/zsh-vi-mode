@@ -1261,9 +1261,19 @@ function zvm_vi_builtin_change() {
 }
 
 function zvm_vi_swap_case() { zvm_vi_builtin_change vi-swap-case }
-function zvm_vi_oper_up_case() { zvm_vi_builtin_change vi-up-case }
-function zvm_vi_oper_down_case() { zvm_vi_builtin_change vi-down-case }
-function zvm_vi_oper_swap_case() { zvm_vi_builtin_change vi-oper-swap-case }
+function zvm_vi_oper_up_case() { zvm_case_operator gU }
+function zvm_vi_oper_down_case() { zvm_case_operator gu }
+function zvm_vi_oper_swap_case() { zvm_case_operator g~ }
+
+# A case operator (g~, gu, gU) with its motion or text object, the way c,
+# d and y take them
+function zvm_case_operator() {
+  zvm_range_handler $1
+  if [[ $? != $ZVM_RANGE_HANDLER_RET_OK ]]; then
+    # Cancelled (or no such motion): back to normal mode
+    [[ $ZVM_MODE == $ZVM_MODE_NORMAL ]] || zvm_exit_visual_mode false
+  fi
+}
 
 # Yank the whole line (Y is yy in Vim): linewise like yy, so that p puts
 # it on its own line, and copied to the system clipboard
@@ -1414,7 +1424,7 @@ function zvm_vi_change_case() {
       ;;
   esac
   BUFFER="${BUFFER:0:$bpos}${content}${BUFFER:$epos}"
-  zvm_exit_visual_mode
+  zvm_exit_visual_mode ${2:-true}
   CURSOR=$bpos
 }
 
@@ -1981,9 +1991,10 @@ function zvm_navigation_handler() {
   return $exit_code
 }
 
-# The motions an operator (c, d, y) takes, and their type, as in Vim:
-# exclusive (the text up to the motion's end, not the character there),
-# inclusive (with it) or linewise (whole lines). Run by zvm_motion.
+# The motions an operator (c, d, y, g~, gu, gU) takes, and their type,
+# as in Vim: exclusive (the text up to the motion's end, not the
+# character there), inclusive (with it) or linewise (whole lines). Run by
+# zvm_motion.
 typeset -gA ZVM_MOTION_TYPES=(
   w exclusive  W exclusive  b exclusive  B exclusive
   e inclusive  E inclusive  ge inclusive  gE inclusive
@@ -2269,23 +2280,36 @@ function zvm_operator_motion() {
 
   $ZVM_RANGE_SELECT_ONLY && return 0
 
-  case $op in
+  zvm_operator_selection $op
+  # Text yanked or whose case changed: the cursor goes to its start. For
+  # lines, to where the motion went when it went back (a yank: when it
+  # went to a line above), else it stays
+  if [[ $op == (y|g~|gu|gU) ]]; then
+    if [[ $type == linewise ]]; then
+      local -i back=$start
+      if [[ $op == y ]]; then
+        zvm_line_at $start
+        back=${reply[1]}
+      fi
+      (( end < back )) && CURSOR=$end || CURSOR=$start
+    else
+      CURSOR=$from
+    fi
+  fi
+  return 0
+}
+
+# Apply an operator (c, d, y, g~, gu or gU) to the visual selection, and
+# leave visual mode
+function zvm_operator_selection() {
+  case $1 in
     c) zvm_vi_change;;
     d) zvm_vi_delete false;;
-    y)
-      zvm_vi_yank false
-      # The cursor goes to the start of the text yanked: for lines, it
-      # only moves when the motion went to a line above (to where it went)
-      if [[ $type == linewise ]]; then
-        zvm_line_at $start
-        local -i bol=${reply[1]}
-        (( end < bol )) && CURSOR=$end || CURSOR=$start
-      else
-        CURSOR=$from
-      fi
-      ;;
+    y) zvm_vi_yank false;;
+    g~) zvm_vi_change_case toggle false;;
+    gu) zvm_vi_change_case lower false;;
+    gU) zvm_vi_change_case upper false;;
   esac
-  return 0
 }
 
 # Handle a range of characters
@@ -2349,17 +2373,21 @@ function zvm_range_handler() {
   # Enter operator pending mode
   zvm_enter_oppend_mode false
 
-  # If the keys is less than 2 keys, we should read more
-  # keys (e.g. d, c, y, etc.)
-  while (( ${#keys} < 2 )); do
+  # The operator: c, d, y, or g~, gu and gU (the case operators), and at
+  # least one key after it (e.g. after d)
+  local -i oplen=1
+  while :; do
+    [[ $keys == g* ]] && oplen=2
+    (( ${#keys} > oplen )) && break
     zvm_update_cursor
     read -k 1 key
     keys="${keys}${key}"
   done
+  local op=${keys:0:$oplen}
 
   # If the keys ends in numbers, we should read more
   # keys (e.g. d2, c3, y10, etc.)
-  while [[ ${keys: 1} =~ ^[1-9][0-9]*$ ]]; do
+  while [[ ${keys:$oplen} =~ ^[1-9][0-9]*$ ]]; do
     zvm_update_cursor
     read -k 1 key
     keys="${keys}${key}"
@@ -2369,7 +2397,7 @@ function zvm_range_handler() {
   # user or a plugin (e.g. vi-motions). Read on while the keys only start
   # such bindings.
   local user_widget= user_count=
-  if [[ $keys =~ '^[cdy]([1-9][0-9]*)?(.+)$' ]]; then
+  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
     user_count=${match[1]}
     local motion=${match[2]}
     while ! zvm_viopp_widget "$motion" &&
@@ -2386,13 +2414,13 @@ function zvm_range_handler() {
   # count, we should read one more key (e.g. ciw, c2iw)
   if [[ -n $user_widget ]]; then
     :
-  elif [[ ${keys} =~ '^.([1-9][0-9]*)?[ia]$' ]]; then
+  elif [[ ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia]$' ]]; then
     zvm_update_cursor
     read -k 1 key
     keys="${keys}${key}"
-  elif [[ ${keys} =~ '^.g$' ]]; then
-    # If the 2nd character is `g`, we should also read
-    # one more key for `gg`
+  elif [[ ${keys:$oplen} =~ '^([1-9][0-9]*)?g$' ]]; then
+    # A motion starting with g (gg, ge, gE, and gu of gugu...): read
+    # its 2nd key
     zvm_update_cursor
     read -k 1 key
     keys="${keys}${key}"
@@ -2413,14 +2441,10 @@ function zvm_range_handler() {
     zvm_range_user_widget $user_widget $(( leading * ${user_count:-1} ))
     (( $? == 0 )) || return $ZVM_RANGE_HANDLER_RET_CANCEL
     $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
-    case "${keys}" in
-      c*) zvm_vi_change;;
-      d*) zvm_vi_delete false;;
-      y*) zvm_vi_yank false;;
-    esac
+    zvm_operator_selection $op
     if $ZVM_REPEAT_MODE; then
       zvm_exit_visual_mode false
-    elif [[ $keys =~ '^[cd].*' ]]; then
+    elif [[ $op == (c|d|g~|gu|gU) ]]; then
       cmds+=($keys)
       zvm_reset_repeat_commands $cmds
     fi
@@ -2428,8 +2452,13 @@ function zvm_range_handler() {
   fi
 
   # An operator with a motion (text objects take the way further below)
-  if [[ $keys =~ '^([cdy])([1-9][0-9]*)?(.+)$' ]]; then
-    local op=${match[1]} typed=${match[2]} motion=${match[3]}
+  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
+    local typed=${match[1]} motion=${match[2]}
+    # The operator typed twice works on lines: dd, cc and yy (the doubled
+    # c, d or y), g~~ or g~g~, guu or gugu, gUU or gUgU (_ as a motion)
+    if [[ $op == g? && ( $motion == $op || $motion == ${op[2]} ) ]]; then
+      motion=_
+    fi
     if [[ ( $motion != [cdy] || $motion == $op ) ]] &&
       zvm_motion_name "$motion"; then
       # f, t, F and T take a character
@@ -2456,7 +2485,7 @@ function zvm_range_handler() {
       $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
       if $ZVM_REPEAT_MODE; then
         zvm_exit_visual_mode false
-      elif [[ $op == [cd] ]]; then
+      elif [[ $op == (c|d|g~|gu|gU) ]]; then
         cmds+=($keys)
         zvm_reset_repeat_commands $cmds
       fi
@@ -2474,9 +2503,9 @@ function zvm_range_handler() {
   # Pre navigation handling
   local navkey=
 
-  if [[ $keys =~ '^[cdy]([1-9][0-9]*)?[ia][eE]$' ]]; then
+  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][eE]$' ]]; then
     navkey=
-  elif [[ $keys =~ '^.([1-9][0-9]*)?([^0-9]+)$' ]]; then
+  elif [[ ${keys:$oplen} =~ '^([1-9][0-9]*)?([^0-9]+)$' ]]; then
     count=${match[1]:-1}
     navkey=${match[2]}
   else
@@ -2513,8 +2542,8 @@ function zvm_range_handler() {
 
       if [[ -n "$cmd" ]]; then
         zvm_repeat_command "$cmd" $count
-      elif $ZVM_RANGE_SELECT_ONLY; then
-        # Select a surround text object (e.g. i" for ysi")
+      elif $ZVM_RANGE_SELECT_ONLY || [[ $op == g? ]]; then
+        # Select a surround text object (e.g. i" for ysi", or gUi")
         local -a range=($(zvm_text_object_range ${navkey: -2:1} "${keys[-1]}"))
         if (( $#range )); then
           MARK=${range[1]} CURSOR=$((range[2]-1))
@@ -2538,7 +2567,7 @@ function zvm_range_handler() {
       BUFFER+=$'\0'
 
       if zvm_navigation_handler "${count}${navkey}"; then
-        keys="${keys[1]}${retval}"
+        keys="${op}${retval}"
       else
         exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE
       fi
@@ -2557,7 +2586,7 @@ function zvm_range_handler() {
   fi
 
   # Post navigation handling
-  if [[ $keys =~ '^[cdy]([1-9][0-9]*)?[ia][wW]$' ]]; then
+  if [[ $op == (c|d|y|g~|gu|gU) && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][wW]$' ]]; then
     cursor=$MARK
   else
     cursor=$CURSOR
@@ -2569,17 +2598,15 @@ function zvm_range_handler() {
   fi
 
   # Handle operation
-  case "${keys}" in
-    c*) zvm_vi_change; cursor=;;
-    d*) zvm_vi_delete false; cursor=;;
-    y*) zvm_vi_yank false; cursor=;;
-    [vV]*) cursor=;;
+  case $op in
+    c|d|y|g~|gu|gU) zvm_operator_selection $op; cursor=;;
+    [vV]) cursor=;;
   esac
 
   # Reset the repeat commands when it's changing or deleting
   if $ZVM_REPEAT_MODE; then
     zvm_exit_visual_mode false
-  elif [[ $keys =~ '^[cd].*' ]]; then
+  elif [[ $op == (c|d|g~|gu|gU) ]]; then
     cmds+=($keys)
     zvm_reset_repeat_commands $cmds
   fi
@@ -3434,7 +3461,11 @@ function zvm_repeat_change() {
         zle vi-backward-char
         ;;
       c) zvm_repeat_vi_change;;
-      [cd]*) zvm_repeat_range_change;;
+      [cd]*|g[~uU]*)
+        # Once: a count given to . goes into the change
+        zvm_repeat_range_change $times
+        break
+        ;;
       R) zvm_repeat_replace;;
       r) zvm_repeat_replace_chars;;
       *) zle vi-repeat-change;;
@@ -3542,7 +3573,15 @@ function zvm_repeat_vi_change() {
 
 # Repeat changing a range of characters
 function zvm_repeat_range_change() {
+  local MATCH MBEGIN MEND match mbegin mend
   local cmd=${ZVM_REPEAT_COMMANDS[2]}
+  local -i times=${1:-1}
+
+  # A count given to . replaces the count of the change, as in Vim (2.
+  # after dw deletes 2 words, after gUw upcases 2)
+  if (( times > 1 )) && [[ $cmd =~ '^(g[~uU]|[cd])([1-9][0-9]*)?(.+)$' ]]; then
+    cmd=${match[1]}${times}${match[3]}
+  fi
 
   # Remove characters
   zvm_range_handler $cmd
