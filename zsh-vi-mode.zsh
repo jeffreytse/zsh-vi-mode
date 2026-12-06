@@ -2720,245 +2720,264 @@ function zvm_viopp_widget() {
   return 1
 }
 
-function zvm_range_handler() {
-  local MATCH MBEGIN MEND match mbegin mend REPLY
-  local keys=$1
-  local cursor=$CURSOR
-  local key=
-  local mode=
-  local cmds=($ZVM_MODE)
-  local count=1
-  local exit_code=$ZVM_RANGE_HANDLER_RET_OK
-  # A count typed before the operator (the 2 in "2cw") arrives as zle's
-  # $NUMERIC, not as part of the keys. Fold it into the count below (vim
-  # semantics: leading and trailing counts multiply) and clear it, so the
-  # inner zle widget calls don't apply the numeric argument a second time.
-  local -i leading=${NUMERIC:-1} leading_given=${+NUMERIC}
-  if (( ${+NUMERIC} )); then
-    unset NUMERIC
-  fi
+# Read one more key of an operator's keys, in operator pending mode (for
+# zvm_range_read: appends to the caller's keys)
+function zvm_range_more() {
+  local k
+  zvm_update_cursor
+  read -k 1 k
+  keys+=$k
+}
 
-  # Enter operator pending mode
-  zvm_enter_oppend_mode false
-
-  # The operator: c, d, y, or g~, gu and gU (the case operators), and at
-  # least one key after it (e.g. after d)
+# Read the keys of an operator: zvm_range_read <keys typed so far>, with
+# reply=(operator count rest widget) in the caller's reply: the operator
+# (c, d, y, g~, gu, gU, >, <, or v and V in visual mode), the count typed
+# after it, the rest (a motion or a text object, not yet with the
+# character of f, t, F and T or the text of / and ?) and a widget bound
+# to the rest in operator pending mode by a user or a plugin (e.g.
+# vi-motions). Returns 1 when the keys are cancelled (Esc).
+function zvm_range_read() {
+  local keys=$1 op typed
   local -i oplen=1
-  while :; do
-    [[ $keys == g* ]] && oplen=2
-    (( ${#keys} > oplen )) && break
-    zvm_update_cursor
-    read -k 1 key
-    keys="${keys}${key}"
-  done
-  local op=${keys:0:$oplen}
+  zvm_enter_oppend_mode false
+  [[ $keys == g* ]] && oplen=2
+  while (( $#keys <= oplen )); do zvm_range_more; done
+  op=${keys:0:$oplen}
 
-  # If the keys ends in numbers, we should read more
-  # keys (e.g. d2, c3, y10, etc.)
-  while [[ ${keys:$oplen} =~ ^[1-9][0-9]*$ ]]; do
-    zvm_update_cursor
-    read -k 1 key
-    keys="${keys}${key}"
+  # A count (not starting with 0, which is a motion), then what it counts
+  while [[ ${keys:$oplen} == [1-9]* && ${keys:$oplen} != *[^0-9]* ]]; do
+    zvm_range_more
   done
+  [[ ${keys:$oplen} == [1-9]* ]] && typed=${${keys:$oplen}%%[^0-9]*}
+  local rest=${keys:$((oplen+$#typed))}
 
-  # A motion or text object bound in operator pending mode (viopp) by a
-  # user or a plugin (e.g. vi-motions). Read on while the keys only start
-  # such bindings.
-  local user_widget= user_count=
-  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
-    user_count=${match[1]}
-    local motion=${match[2]}
-    while ! zvm_viopp_widget "$motion" &&
-      zvm_viopp_widget "$motion" true; do
-      zvm_update_cursor
-      read -k 1 key
-      keys="${keys}${key}"
-      motion="${motion}${key}"
+  # A motion or text object bound by a user or a plugin: read on while
+  # the keys only start such bindings
+  local widget=
+  if [[ $op != [vV] ]]; then
+    while ! zvm_viopp_widget "$rest" && zvm_viopp_widget "$rest" true; do
+      zvm_range_more
+      rest+=${keys[-1]}
     done
-    user_widget=$REPLY
+    zvm_viopp_widget "$rest" && widget=$REPLY
   fi
-
-  # If the 2nd character is `i` or `a`, optionally preceded by a
-  # count, we should read one more key (e.g. ciw, c2iw)
-  if [[ -n $user_widget ]]; then
-    :
-  elif [[ ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia]$' ]]; then
-    zvm_update_cursor
-    read -k 1 key
-    keys="${keys}${key}"
-  elif [[ ${keys:$oplen} =~ '^([1-9][0-9]*)?g$' ]]; then
-    # A motion starting with g (gg, ge, gE, and gu of gugu...): read
-    # its 2nd key
-    zvm_update_cursor
-    read -k 1 key
-    keys="${keys}${key}"
+  # i and a (text objects) and g (gg, ge, gE, and g~ of g~g~...) take
+  # one more key
+  if [[ -z $widget && $rest == [iag] ]]; then
+    zvm_range_more
+    rest+=${keys[-1]}
   fi
-
-  # Exit operator pending mode
   zvm_exit_oppend_mode
 
-  # Handle escape in operator pending mode
-  # escape non-printed characters (e.g. ^[)
   local escaped=$(zvm_escape_non_printed_characters "$keys")
   local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
-  if [[ $escaped =~ $escape_pattern ]]; then
-    return $ZVM_RANGE_HANDLER_RET_CANCEL
+  [[ $escaped =~ $escape_pattern ]] && return 1
+  reply=($op "$typed" "$rest" "$widget")
+}
+
+# The range of a text object at the cursor, in the caller's reply as
+# (start end type): zvm_range_object <i or a> <object> <count>. Returns 1
+# when there is none (or no such object).
+function zvm_range_object() {
+  local which=$1 obj=$2
+  local -i count=$3
+  case $obj in
+    p) zvm_text_object $which$obj $count;;
+    [wW])
+      if [[ $which == i ]]; then
+        zvm_text_object $which$obj $count
+        return
+      fi
+      # aw and aW: zle's own, from a visual selection at the cursor
+      local -i cursor=$CURSOR
+      zvm_select_vi_mode $ZVM_MODE_VISUAL false
+      if [[ $obj == w ]]; then
+        zle select-a-word -n $count
+      else
+        zle select-a-blank-word -n $count
+      fi
+      local -i from=$MARK to=$CURSOR
+      (( from > to )) && from=$CURSOR to=$MARK
+      zvm_exit_visual_mode false
+      CURSOR=$cursor
+      reply=($from $(( to + 1 )) inclusive)
+      ;;
+    ['()b[]{}B<>"'"'"'`t'])
+      # A count takes the pair around that many: the count-th one out
+      local -a range
+      local -i cursor=$CURSOR n
+      for (( n = 0; n < count; n++ )); do
+        range=($(zvm_text_object_range $which "$obj"))
+        (( $#range )) || { CURSOR=$cursor; return 1 }
+        (( n + 1 < count )) || break
+        # (from just outside the pair, which must be around this one)
+        [[ $obj == [\'\"\`] ]] && break
+        local -a pair=($(zvm_search_surround "$obj"))
+        (( pair[1] > 0 )) || { CURSOR=$cursor; return 1 }
+        CURSOR=$(( pair[1] - 1 ))
+        local -a outer=($(zvm_search_surround "$obj"))
+        if (( ! $#outer )) || (( outer[1] > pair[1] || outer[2] < pair[2] )); then
+          CURSOR=$cursor
+          return 1
+        fi
+      done
+      CURSOR=$cursor
+      reply=(${range[1]} ${range[2]} inclusive)
+      ;;
+    *) return 1;;
+  esac
+}
+
+# An operator with its motion or text object: zvm_range_handler <keys
+# typed so far> reads the rest and applies it. c, d, y, g~, gu, gU, > and
+# < take a motion (zvm_motion), a text object (zvm_range_object) or a
+# motion bound by a user or a plugin; v and V (keys of visual mode) take
+# a motion or text object that changes the selection.
+function zvm_range_handler() {
+  local MATCH MBEGIN MEND match mbegin mend REPLY
+  # A count typed before the operator (the 2 in "2cw") arrives as zle's
+  # $NUMERIC, not as part of the keys: it multiplies the count typed after
+  # it (vim semantics). Cleared, so that the inner zle widget calls don't
+  # apply the numeric argument a second time.
+  local -i leading=${NUMERIC:-1} leading_given=${+NUMERIC}
+  (( ${+NUMERIC} )) && unset NUMERIC
+
+  local -a reply
+  zvm_range_read "$1" || return $ZVM_RANGE_HANDLER_RET_CANCEL
+  local op=${reply[1]} typed=${reply[2]} rest=${reply[3]} widget=${reply[4]}
+
+  if [[ $op == [vV] ]]; then
+    zvm_range_visual "$op$typed$rest" $leading
+    return
   fi
 
-  if [[ -n $user_widget ]]; then
-    zvm_range_user_widget $user_widget $(( leading * ${user_count:-1} ))
-    (( $? == 0 )) || return $ZVM_RANGE_HANDLER_RET_CANCEL
+  # Changes are recorded for . with the count folded into one, before
+  # the operator, and enter insert mode for c
+  local insert=false
+  [[ $op == c ]] && insert=true
+  local -i count=$(( leading * ${typed:-1} ))
+  local given=false
+  [[ -n $typed ]] || (( leading_given )) && given=true
+
+  # A motion bound by a user or a plugin
+  if [[ -n $widget ]]; then
+    zvm_range_user_widget $widget $count ||
+      return $ZVM_RANGE_HANDLER_RET_CANCEL
     $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
     zvm_operator_selection $op
-    [[ $op == (c|d|g~|gu|gU|'>'|'<') ]] &&
-      zvm_record_change "$( (( leading_given )) && echo $leading )" "$keys" \
-        $([[ $op == c ]] && echo true || echo false)
+    [[ $op != y ]] &&
+      zvm_record_change "${${given:#false}:+$count}" "$op$rest" $insert
     return $ZVM_RANGE_HANDLER_RET_OK
   fi
 
-  # An operator with a motion (text objects take the way further below)
-  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?(.+)$' ]]; then
-    local typed=${match[1]} motion=${match[2]}
-    # The operator typed twice works on lines: dd, cc and yy (the doubled
-    # c, d or y), g~~ or g~g~, guu or gugu, gUU or gUgU, >> and << (_ as
-    # a motion)
-    if [[ $op == ('>'|'<') && $motion == $op ]] ||
-      [[ $op == g? && ( $motion == $op || $motion == ${op[2]} ) ]]; then
-      motion=_
-    fi
-    if [[ ( $motion != [cdy] || $motion == $op ) ]] &&
-      zvm_motion_name "$motion"; then
-      # / and ? take the text to search, up to Enter (Esc, or Backspace
-      # with nothing typed, cancels)
-      if [[ $motion == [/?]* ]]; then
-        zvm_enter_oppend_mode
-        while [[ $motion != *$'\r' ]]; do
-          zle -M "$motion"
-          zvm_update_cursor
-          read -k 1 key
-          case $key in
-            $'\e') motion=; break;;
-            $'\r'|$'\n') motion+=$'\r';;
-            $'\x7f'|$'\b')
-              (( $#motion > 1 )) || { motion=; break }
-              motion=${motion:0:-1}
-              ;;
-            *) motion+=$key;;
-          esac
-        done
-        zle -M ''
-        zvm_exit_oppend_mode
-        [[ -n $motion ]] || return $ZVM_RANGE_HANDLER_RET_CANCEL
-      fi
-      # f, t, F and T take a character
-      if [[ $motion == [fFtT] ]]; then
-        zvm_enter_oppend_mode
-        zvm_update_cursor
-        read -k 1 key
-        zvm_exit_oppend_mode
-        [[ $key == $'\e' ]] && return $ZVM_RANGE_HANDLER_RET_CANCEL
-        motion+=$key
-      fi
-      # The counts before and after the operator multiply (2d3w deletes 6
-      # words); recorded in the keys for the repeat
-      local given=false
-      local -i count=$(( leading * ${typed:-1} ))
-      [[ -n $typed ]] || (( leading_given )) && given=true
-      zvm_operator_motion $op "${motion%$'\r'}" $count $given ||
-        return $ZVM_RANGE_HANDLER_RET_CANCEL
-      $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
-      # (the counts folded into one, before the operator)
-      if [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
-        local changed=$op$motion
-        [[ $motion == _ ]] && changed=$op$op
-        [[ $op == g? && $motion == _ ]] && changed=$op${op[2]}
-        zvm_record_change "${${given:#false}:+$count}" "$changed" \
-          $([[ $op == c ]] && echo true || echo false)
-      fi
-      return $ZVM_RANGE_HANDLER_RET_OK
-    fi
+  # A text object
+  if [[ $rest == [ia]? ]]; then
+    zvm_range_object ${rest[1]} "${rest[2]}" $count ||
+      return $ZVM_RANGE_HANDLER_RET_CANCEL
+    zvm_operator_apply $op ${reply[1]} ${reply[2]} ${reply[3]} ${reply[1]} ||
+      return $ZVM_RANGE_HANDLER_RET_CANCEL
+    $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
+    [[ $op != y ]] &&
+      zvm_record_change "${${given:#false}:+$count}" "$op$rest" $insert
+    return $ZVM_RANGE_HANDLER_RET_OK
   fi
 
-  # Text objects worked out here: ip and ap, and iw and iW with a count
-  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') &&
-    ${keys:$oplen} =~ '^([1-9][0-9]*)?([ia])([pwW])$' ]]; then
-    local -i tcount=$(( leading * ${match[1]:-1} ))
-    local obj=${match[2]}${match[3]}
-    if [[ $obj == ?p ]] || { (( tcount > 1 )) && [[ $obj == i? ]] }; then
-      local -a reply
-      zvm_text_object $obj $tcount || return $ZVM_RANGE_HANDLER_RET_CANCEL
-      zvm_operator_apply $op ${reply[1]} ${reply[2]} ${reply[3]} ${reply[1]} ||
-        return $ZVM_RANGE_HANDLER_RET_CANCEL
-      $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
-      if [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
-        zvm_record_change "${${tcount:#1}}" "$op$obj" \
-          $([[ $op == c ]] && echo true || echo false)
-      fi
-      return $ZVM_RANGE_HANDLER_RET_OK
-    fi
+  # A motion. The operator typed twice works on lines: dd, cc and yy,
+  # g~~ or g~g~, guu or gugu, gUU or gUgU, >> and << (_ as a motion)
+  local motion=$rest
+  if [[ $op == ('>'|'<') && $motion == $op ]] ||
+    [[ $op == g? && ( $motion == $op || $motion == ${op[2]} ) ]]; then
+    motion=_
+  fi
+  [[ $motion == [cdy] && $motion != $op ]] &&
+    return $ZVM_RANGE_HANDLER_RET_CANCEL
+  zvm_motion_name "$motion" || return $ZVM_RANGE_HANDLER_RET_CANCEL
+
+  local key
+  # / and ? take the text to search, up to Enter (Esc, or Backspace with
+  # nothing typed, cancels)
+  if [[ $motion == [/?]* ]]; then
+    zvm_enter_oppend_mode
+    while [[ $motion != *$'\r' ]]; do
+      zle -M "$motion"
+      zvm_update_cursor
+      read -k 1 key
+      case $key in
+        $'\e') motion=; break;;
+        $'\r'|$'\n') motion+=$'\r';;
+        $'\x7f'|$'\b')
+          (( $#motion > 1 )) || { motion=; break }
+          motion=${motion:0:-1}
+          ;;
+        *) motion+=$key;;
+      esac
+    done
+    zle -M ''
+    zvm_exit_oppend_mode
+    [[ -n $motion ]] || return $ZVM_RANGE_HANDLER_RET_CANCEL
+  fi
+  # f, t, F and T take a character
+  if [[ $motion == [fFtT] ]]; then
+    zvm_enter_oppend_mode
+    zvm_update_cursor
+    read -k 1 key
+    zvm_exit_oppend_mode
+    [[ $key == $'\e' ]] && return $ZVM_RANGE_HANDLER_RET_CANCEL
+    motion+=$key
   fi
 
-  # Text objects (and motions after an operator is cancelled, in visual
-  # mode): from a visual selection
+  zvm_operator_motion $op "${motion%$'\r'}" $count $given ||
+    return $ZVM_RANGE_HANDLER_RET_CANCEL
+  $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
+  if [[ $op != y ]]; then
+    local changed=$op$motion
+    [[ $motion == _ ]] && changed=$op$op
+    [[ $op == g? && $motion == _ ]] && changed=$op${op[2]}
+    zvm_record_change "${${given:#false}:+$count}" "$changed" $insert
+  fi
+  return $ZVM_RANGE_HANDLER_RET_OK
+}
+
+# A motion or text object typed in visual mode (keys of v or V, e.g. viw,
+# vi", v3w): zvm_range_visual <keys> <count typed before>
+function zvm_range_visual() {
+  local MATCH MBEGIN MEND match mbegin mend
+  local keys=$1 op=${1[1]} count=1 navkey= cmd=
+  local -i leading=$2
+  local exit_code=$ZVM_RANGE_HANDLER_RET_OK
+
   if [[ $ZVM_MODE != $ZVM_MODE_VISUAL &&
     $ZVM_MODE != $ZVM_MODE_VISUAL_LINE ]]; then
     zvm_select_vi_mode $ZVM_MODE_VISUAL false
   fi
 
-  # Pre navigation handling
-  local navkey=
-
-  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][eE]$' ]]; then
-    navkey=
-  elif [[ ${keys:$oplen} =~ '^([1-9][0-9]*)?([^0-9]+)$' ]]; then
+  if [[ ${keys:1} =~ '^([1-9][0-9]*)?([^0-9]+)$' ]]; then
     count=${match[1]:-1}
     navkey=${match[2]}
-  else
-    navkey=
   fi
-
-  # Fold the leading count in (2c2iw acts like c4iw, like vim), a leading
-  # count of G and gg is the line number
+  # A count before it multiplies, but is the line number of G and gg
   if (( leading > 1 )); then
     case $navkey in
       G|gg|_) navkey=${leading}${navkey};;
-      *) (( count = leading * ${count:-1} ));;
+      *) (( count = leading * count ));;
     esac
   fi
 
-  # Handle navigation
-  local cmd=
   case $navkey in
     '') exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE;;
-    *[ia]?)
-      # At least 1 time
-      if [[ -z $count ]]; then
-        count=1
-      fi
-
-      # Retrieve the widget
-      cmd=
-      case ${navkey: -2} in
+    [ia]?)
+      case $navkey in
         iw) cmd=(zle select-in-word);;
         aw) cmd=(zle select-a-word);;
         iW) cmd=(zle select-in-blank-word);;
         aW) cmd=(zle select-a-blank-word);;
       esac
-
       if [[ -n "$cmd" ]]; then
         zvm_repeat_command "$cmd" $count
-      elif $ZVM_RANGE_SELECT_ONLY || [[ $op == (g?|'>'|'<') ]]; then
-        # Select a surround text object (e.g. i" for ysi", gUi" or >i")
-        local -a range=($(zvm_text_object_range ${navkey: -2:1} "${keys[-1]}"))
-        if (( $#range )); then
-          MARK=${range[1]} CURSOR=$((range[2]-1))
-        else
-          exit_code=$ZVM_RANGE_HANDLER_RET_CANCEL
-        fi
       elif [[ -n "$(zvm_match_surround "${keys[-1]}")" || "${keys[-1]}" == t ]]; then
         ZVM_KEYS="${keys}"
         exit_code=$ZVM_RANGE_HANDLER_RET_PUSHBACK
-      elif [[ "${keys[1]}" == 'v' ]]; then
+      elif [[ $op == v ]]; then
         exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE
       else
         exit_code=$ZVM_RANGE_HANDLER_RET_CANCEL
@@ -2966,59 +2985,15 @@ function zvm_range_handler() {
       ;;
     *)
       local retval=
-
-      # Prevent some actions(e.g. w, e) from affecting the auto
-      # suggestion suffix
+      # Room for word motions past the end (and away from
+      # zsh-autosuggestions' suggestion)
       BUFFER+=$'\0'
-
-      if zvm_navigation_handler "${count}${navkey}"; then
-        keys="${op}${retval}"
-      else
+      zvm_navigation_handler "${count}${navkey}" ||
         exit_code=$ZVM_RANGE_HANDLER_RET_CONTINUE
-      fi
-
       BUFFER[-1]=''
       ;;
   esac
-
-  # Check if there is no range selected
-  # For the exit code:
-  # 1) Loop in visual mode
-  # 2) Loop by ZVM_KEYS
-  # 3) Exit loop
-  if [[ $exit_code != 0 ]]; then
-    return $exit_code
-  fi
-
-  # Post navigation handling
-  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') && ${keys:$oplen} =~ '^([1-9][0-9]*)?[ia][wW]$' ]]; then
-    cursor=$MARK
-  else
-    cursor=$CURSOR
-  fi
-
-  # Only select the range (e.g. for ys)
-  if $ZVM_RANGE_SELECT_ONLY; then
-    return $ZVM_RANGE_HANDLER_RET_OK
-  fi
-
-  # Handle operation
-  case $op in
-    c|d|y|g~|gu|gU|'>'|'<') zvm_operator_selection $op; cursor=;;
-    [vV]) cursor=;;
-  esac
-
-  # Record the change for .: the keys as typed, the count before the
-  # operator first
-  if [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
-    zvm_record_change "${${leading:#1}}" "$keys" \
-      $([[ $op == c ]] && echo true || echo false)
-  fi
-
-  # Change the cursor position if the cursor is not null
-  if [[ ! -z $cursor ]]; then
-    CURSOR=$cursor
-  fi
+  return $exit_code
 }
 
 # Select the range of a user widget bound in operator pending mode: run
@@ -3809,35 +3784,6 @@ function zvm_change_surround() {
   CURSOR=$bpos
 }
 
-# Change surround text object
-function zvm_change_surround_text_object() {
-  local ret=($(zvm_parse_surround_keys))
-  local action=${1:-${ret[1]}}
-  local surround=${2:-${ret[2]//$ZVM_ESCAPE_SPACE/ }}
-  ret=($(zvm_text_object_range ${action:1:1} "$surround"))
-  if (( ! ${#ret[@]} )); then
-    zvm_select_vi_mode $ZVM_MODE_NORMAL
-    return
-  fi
-  local bpos=${ret[1]}
-  local epos=${ret[2]}
-  CUTBUFFER=${BUFFER:$bpos:$(($epos-$bpos))}
-  zvm_clipboard_copy_buffer
-  case ${action:0:1} in
-    c)
-      BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
-      CURSOR=$bpos
-      zvm_select_vi_mode $ZVM_MODE_INSERT
-      ;;
-    d)
-      BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
-      CURSOR=$bpos
-      ;;
-    y)
-      CURSOR=$bpos
-      ;;
-  esac
-}
 
 # Repeat the last change (.): type its keys again, with the count given
 # to . instead of its own (not for one made in visual mode, which takes
@@ -5328,7 +5274,6 @@ function zvm_init() {
   zvm_define_widget zvm_change_surround
   zvm_define_widget zvm_surround_operator
   zvm_define_widget zvm_move_around_surround
-  zvm_define_widget zvm_change_surround_text_object
   zvm_define_widget zvm_enter_insert_mode
   zvm_define_widget zvm_exit_insert_mode
   zvm_define_widget zvm_enter_visual_mode
@@ -5566,12 +5511,10 @@ function zvm_init() {
     surrounds+=($s)
   done
 
+  # (c, d and y take them as other operators do, in zvm_range_handler)
   for s in $surrounds; do
     for c in {a,i}${s}; do
       zvm_bindkey visual "$c" zvm_select_surround
-    done
-    for c in {c,d,y}{a,i}${s}; do
-      zvm_bindkey vicmd "$c" zvm_change_surround_text_object
     done
   done
 
