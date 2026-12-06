@@ -324,11 +324,6 @@ ZVM_CURSOR_BLINKING_BLOCK='bbl'
 ZVM_CURSOR_BLINKING_UNDERLINE='bul'
 ZVM_CURSOR_BLINKING_BEAM='bbe'
 
-# The commands need to be repeated
-ZVM_REPEAT_MODE=false
-ZVM_REPEAT_RESET=false
-ZVM_REPEAT_COMMANDS=($ZVM_MODE_NORMAL i)
-
 # Range handling return values
 ZVM_RANGE_HANDLER_RET_OK=0
 ZVM_RANGE_HANDLER_RET_CONTINUE=1
@@ -344,9 +339,8 @@ typeset -gA ZVM_NEX_KEY_WIDGETS
 # when it is bound on its own, empty when no longer bound to it
 typeset -gA ZVM_NEX_HANDLER_KEYS
 
-# The count of the insert command (e.g. 3 of 3ia), and of the last one
+# The count of the insert command (e.g. 3 of 3ia)
 ZVM_INSERT_COUNT=1
-ZVM_REPEAT_INSERT_COUNT=1
 
 # The last change, for . to do again: the keys of its command (without
 # its count), its count, whether it was made in visual mode (a count on
@@ -3860,208 +3854,6 @@ function zvm_repeat_change() {
   zle -U -- "$keys"
 }
 
-# Repeat inserting characters
-function zvm_repeat_insert() {
-  local cmd=${ZVM_REPEAT_COMMANDS[2]}
-  local cmds=(${ZVM_REPEAT_COMMANDS[3,-1]})
-
-  # Pre-handle the command
-  case $cmd in
-    a) CURSOR+=1;;
-    o)
-      zle vi-backward-char
-      zle vi-end-of-line
-      LBUFFER+=$'\n'
-      ;;
-    A)
-      zle vi-end-of-line
-      CURSOR=$((CURSOR+1))
-      ;;
-    I) zle vi-first-non-blank;;
-    gI) zle beginning-of-line;;
-    O)
-      zle vi-digit-or-beginning-of-line
-      LBUFFER+=$'\n'
-      CURSOR=$((CURSOR-1))
-      ;;
-  esac
-
-  zvm_repeat_insert_text
-}
-
-# Insert the recorded characters at the cursor
-function zvm_repeat_insert_text() {
-  local cmds=(${ZVM_REPEAT_COMMANDS[3,-1]})
-  local cmd=
-
-  # Insert characters
-  local i=
-  for ((i=1; i<=${#cmds[@]}; i++)); do
-    cmd="${cmds[$i]}"
-
-    # Handle the backspace command
-    if [[ $cmd == '' ]]; then
-      if (($#LBUFFER > 0)); then
-        LBUFFER=${LBUFFER:0:-1}
-      fi
-      continue
-    fi
-
-    # The length of character should be 1
-    if (($#cmd == 1)); then
-      zvm_self_insert "$cmd"
-    fi
-  done
-}
-
-# Repeat changing visual characters
-function zvm_repeat_vi_change() {
-  local mode=${ZVM_REPEAT_COMMANDS[1]}
-  local cmds=(${ZVM_REPEAT_COMMANDS[3,-1]})
-
-  # Backward move cursor to the beginning of line
-  if [[ $mode == $ZVM_MODE_VISUAL_LINE ]]; then
-    zle vi-digit-or-beginning-of-line
-  fi
-
-  local ncount=${cmds[1]}
-  local ccount=${cmds[2]}
-  local pos=$CURSOR epos=$CURSOR
-  local i=
-
-  # Forward expand the characters to the Nth newline character
-  for ((i=0; i<$ncount; i++)); do
-    pos=$(zvm_substr_pos $BUFFER $'\n' $pos)
-    if [[ $pos == -1 ]]; then
-      epos=$#BUFFER
-      break
-    fi
-    pos=$((pos+1))
-    epos=$pos
-  done
-
-  # Forward expand the remaining characters
-  for ((i=0; i<$ccount; i++)); do
-    local char=${BUFFER[$epos+i]}
-    if [[ $char == $'\n' || $char == '' ]]; then
-      ccount=$i
-      break
-    fi
-  done
-
-  epos=$((epos+ccount))
-  RBUFFER=${RBUFFER:$((epos-CURSOR))}
-}
-
-# Repeat changing a range of characters
-function zvm_repeat_range_change() {
-  local MATCH MBEGIN MEND match mbegin mend
-  local cmd=${ZVM_REPEAT_COMMANDS[2]}
-  local -i times=${1:-1}
-
-  # A count given to . replaces the count of the change, as in Vim (2.
-  # after dw deletes 2 words, after gUw upcases 2)
-  if (( times > 1 )) && [[ $cmd =~ '^(g[~uU]|[cd<>])([1-9][0-9]*)?(.+)$' ]]; then
-    cmd=${match[1]}${times}${match[3]}
-  fi
-
-  # A shift, as many times as it shifted (a count in visual mode)
-  if [[ $cmd == [\<\>]* ]]; then
-    local -i i amount=${ZVM_REPEAT_COMMANDS[3]:-1}
-    for (( i = 0; i < amount; i++ )); do
-      zvm_range_handler $cmd
-    done
-    return
-  fi
-
-  # Remove characters
-  zvm_range_handler $cmd
-
-  # Insert characters
-  zvm_repeat_insert
-}
-
-# Repeat replacing
-function zvm_repeat_replace() {
-  local cmds=(${ZVM_REPEAT_COMMANDS[3,-1]})
-  local cmd=
-  local cursor=$CURSOR
-  local i=
-
-  for ((i=1; i<=${#cmds[@]}; i++)); do
-    cmd="${cmds[$i]}"
-
-    # If the cmd or the character at cursor is a newline character,
-    # or the cursor is at the end of buffer, we should insert the
-    # cmd instead of replacing with the cmd.
-    if [[ $cmd == $'\n' ||
-      $BUFFER[$cursor+1] == $'\n' ||
-      $BUFFER[$cursor+1] == ''
-    ]]; then
-      LBUFFER+=$cmd
-    else
-      BUFFER[$cursor+1]=$cmd
-    fi
-
-    cursor=$((cursor+1))
-    CURSOR=$cursor
-  done
-
-  # The cursor position should go back one character after
-  # exiting the replace mode
-  zle vi-backward-char
-}
-
-# Repeat replacing characters
-function zvm_repeat_replace_chars() {
-  local mode=${ZVM_REPEAT_COMMANDS[1]}
-  local cmds=(${ZVM_REPEAT_COMMANDS[3,-1]})
-  local cmd=
-
-  # Replacement of visual mode should move backward cursor to the
-  # begin of current line, and replacing to the end of last line.
-  if [[ $mode == $ZVM_MODE_VISUAL_LINE ]]; then
-    zle vi-digit-or-beginning-of-line
-    cmds+=($'\n')
-  fi
-
-  local cursor=$((CURSOR+1))
-  local i=
-
-  for ((i=1; i<=${#cmds[@]}; i++)); do
-    cmd="${cmds[$i]}"
-
-    # If we meet a newline character in the buffer, we should keep
-    # stop replacing, util we meet next newline character command.
-    if [[ ${BUFFER[$cursor]} == $'\n' ]]; then
-      if [[ $cmd == $'\n' ]]; then
-        cursor=$((cursor+1))
-      fi
-      continue
-    fi
-
-    # A newline character command should keep replacing with last
-    # character, until we meet a newline character in the buffer,
-    # then we use next command.
-    if [[ $cmd == $'\n' ]]; then
-      i=$((i-1))
-      cmd="${cmds[$i]}"
-    fi
-
-    # The length of character should be 1
-    if (($#cmd == 1)); then
-      BUFFER[$cursor]="${cmd}"
-    fi
-
-    cursor=$((cursor+1))
-
-    # Break when it reaches the end
-    if ((cursor > $#BUFFER)); then
-      break
-    fi
-  done
-}
-
 # Select a word under the cursor
 function zvm_select_in_word() {
   local MATCH MBEGIN MEND match mbegin mend
@@ -4939,25 +4731,6 @@ function zvm_exit_insert_mode() {
   zvm_select_vi_mode $ZVM_MODE_NORMAL ${1:-true}
 }
 
-# Insert the recorded text count-1 more times (o and O open more lines)
-function zvm_repeat_insert_count() {
-  local count=$1 i=
-  (( count > 1 )) || return
-  case ${ZVM_REPEAT_COMMANDS[2]} in
-    [aioAIO]|gI) ;;
-    *) return;;
-  esac
-  local repeat_mode=$ZVM_REPEAT_MODE
-  ZVM_REPEAT_MODE=true
-  for ((i=1; i<count; i++)); do
-    case ${ZVM_REPEAT_COMMANDS[2]} in
-      [oO]) zvm_repeat_insert;;
-      *) zvm_repeat_insert_text;;
-    esac
-  done
-  ZVM_REPEAT_MODE=$repeat_mode
-}
-
 # Enter the vi operator pending mode
 function zvm_enter_oppend_mode() {
   ZVM_OPPEND_MODE=true
@@ -5012,12 +4785,6 @@ function zvm_self_insert() {
   fi
 
   LBUFFER+=${keys}
-}
-
-# Reset the repeat commands
-function zvm_reset_repeat_commands() {
-  ZVM_REPEAT_RESET=true
-  ZVM_REPEAT_COMMANDS=($@)
 }
 
 # Select vi mode
@@ -5277,54 +5044,6 @@ function zvm_update_highlight() {
   esac
 }
 
-# Updates repeat commands
-function zvm_update_repeat_commands() {
-  local MATCH MBEGIN MEND match mbegin mend
-  # We don't need to update the repeat commands if current
-  # mode is already the repeat mode.
-  $ZVM_REPEAT_MODE && return
-
-  # We don't need to update the repeat commands if it is
-  # resetting the repeat commands.
-  if $ZVM_REPEAT_RESET; then
-    ZVM_REPEAT_RESET=false
-    return
-  fi
-
-  # We update the repeat commands when it's the insert mode
-  [[ $ZVM_MODE == $ZVM_MODE_INSERT ]] || return
-
-  local char=$KEYS
-
-  # If current key is an arrow key, we should do something
-  if [[ "$KEYS" =~ '\[[ABCD]' ]]; then
-    # If last key is also an arrow key, we just replace it
-    if [[ ${ZVM_REPEAT_COMMANDS[-1]} =~ '\[[ABCD]' ]]; then
-      ZVM_REPEAT_COMMANDS=(${ZVM_REPEAT_COMMANDS[@]:0:-1})
-    fi
-  else
-    # If last command is arrow key movement, we should reset
-    # the repeat commands with i(nsert) command
-    if [[ ${ZVM_REPEAT_COMMANDS[-1]} =~ '\[[ABCD]' ]]; then
-      zvm_reset_repeat_commands $ZVM_MODE_NORMAL i
-    fi
-    char=${BUFFER[$CURSOR]}
-  fi
-
-  # If current key is backspace key, we should remove last
-  # one, until it has only the mode and initial command
-  if [[ "$KEYS" == '' || "$KEYS" == $'\b' ]]; then
-    if ((${#ZVM_REPEAT_COMMANDS[@]} > 2)) &&
-      [[ ${ZVM_REPEAT_COMMANDS[-1]} != '' ]]; then
-      ZVM_REPEAT_COMMANDS=(${ZVM_REPEAT_COMMANDS[@]:0:-1})
-    elif (($#LBUFFER > 0)); then
-      ZVM_REPEAT_COMMANDS+=('')
-    fi
-  else
-    ZVM_REPEAT_COMMANDS+=($char)
-  fi
-}
-
 # Clipboard support
 function zvm_clipboard_detect() {
   if [[ -n $ZVM_CLIPBOARD_COPY_CMD && -n $ZVM_CLIPBOARD_PASTE_CMD ]]; then
@@ -5489,7 +5208,6 @@ function zvm_zle-line-pre-redraw() {
     [[ "$TERMINAL_EMULATOR" == "JetBrains-JediTerm" ]] && zle redisplay
   fi
   zvm_update_highlight
-  zvm_update_repeat_commands
 
   # Always succeed: add-zle-hook-widget's dispatcher stops running
   # the remaining hooks as soon as one of them returns non-zero.

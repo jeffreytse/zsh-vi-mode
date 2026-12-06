@@ -239,7 +239,7 @@ zs_reset() {
   done
   # HISTNO=$HISTCMD: start from the newest history line, even if the
   # line before was a recalled history entry
-  print -r -- "CUTBUFFER=; killring=(); ZVM_REPEAT_COMMANDS=(\$ZVM_MODE_NORMAL i)
+  print -r -- "CUTBUFFER=; killring=(); ZVM_CHANGE_KEYS=
 HISTNO=\$HISTCMD; BUFFER=${(q)buf}; $sel; CURSOR=$cur; REGION_ACTIVE=0
 zle split-undo; UNDO_LIMIT_NO=\$UNDO_CHANGE_NO" > $ZS_DIR/cmd
   zs_dump
