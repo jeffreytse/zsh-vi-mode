@@ -37,6 +37,42 @@ yiwwdiwP	0	ab cd	3	n	abcd
 yiww"ayiw"0P	0	ab cd	4	n	ab abcd
 "0p	0	ab	0	n	ab
 yyjdd"0p	0	a\nb\nc	4	n	a\nc\na
+dd"1p	0	a\nb\nc	2	n	b\na\nc
+dddd"1p	0	a\nb\nc	2	n	c\nb
+dddd"2p	0	a\nb\nc	2	n	c\na
+dddddd"3P	0	a\nb\nc\nd	0	n	a\nd
+dddddd"1p"2p"3p	0	a\nb\nc\nd	6	n	d\nc\nb\na
+yydd"1p	0	a\nb	2	n	b\na
+dj"1p	0	a\nb\nc	2	n	c\na\nb
+Vjd"1p	0	a\nb\nc	2	n	c\na\nb
+cjX<Esc>"1p	0	a\nb\nc	2	n	X\na\nb\nc
+d/c<CR>"1p	0	ab cd	3	n	cab d
+d%"1p	1	x(a)y	4	n	xy(a)
+dw"1p	0	ab cd	0	n	cd
+"add"1p	0	a\nb	2	n	b\na
+"_dd"1p	0	a\nb	0	n	b
+yy"1p	0	a\nb	0	n	a\nb
+dd"9p	0	a\nb	0	n	b
+dd"1p..	0	a\nb\nc\nd	2	n	b\na\nc\nd
+dddddd"1p..	0	a\nb\nc\nd	6	n	d\nc\nb\na
+dddd"1pu.	0	a\nb\nc	2	n	c\na
+d$j"1p	0	ab\ncd	1	n	\ncd
+"2dd"2p	0	a\nb	0	n	b
+"2dd"1p	0	a\nb	2	n	b\na
+"add"Add"1p	0	a\nb\nc	2	n	c\nb
+"add"Add"2p	0	a\nb\nc	2	n	c\na
+"+dd"1p	0	a\nb	2	n	b\na
+dw"-p	0	ab cd	3	n	cab d
+x"-p	0	abc	1	n	bac
+dwx$"-p	0	ab cd	1	n	dc
+dd"-p	0	a\nb	0	n	b
+dwdd"-p	0	ab\ncd	2	n	cabd
+cwX<Esc>$"-p	0	ab cd	5	n	X cdab
+d/c<CR>$"-p	0	ab cd	4	n	cdab 
+"adw$"-p	0	ab cd	1	n	cd
+yiw"-p	0	ab	0	n	ab
+viwd$"-p	0	ab cd	4	n	 cdab
+"-p	0	ab	0	n	ab
 yiww"_dwP	0	ab cd ef	4	n	ab abef
 "_dd	0	a\nb	0	n	b
 "_xp	0	abc	0	n	bc

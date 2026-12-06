@@ -954,7 +954,7 @@ function zvm_backward_kill_region() {
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$bpos
-  zvm_store_cut delete
+  zvm_store_cut kill
 }
 
 # Remove all characters between the cursor position and the
@@ -977,7 +977,7 @@ function zvm_kill_line() {
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}$'\n'
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$bpos
-  zvm_store_cut delete
+  zvm_store_cut kill
 }
 
 # Remove all characters of the whole line.
@@ -993,7 +993,7 @@ function zvm_kill_whole_line() {
 
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$cpos
-  zvm_store_cut delete
+  zvm_store_cut kill
 }
 
 # Exchange the point and mark
@@ -1269,14 +1269,15 @@ function zvm_vi_backward_delete_char() { zvm_vi_builtin_with_copy vi-backward-de
 function zvm_vi_kill_eol() { zvm_vi_builtin_with_copy vi-kill-eol }
 
 # Name the register for the next command (", then its name): a-z, A-Z
-# to append to a-z, 0 (the last yank), _ (the black hole), + and * (the
-# system clipboard) and " (the unnamed one). A count typed before it
-# still counts for the command.
+# to append to a-z, 0 (the last yank), 1-9 (the last deletes), - (the
+# last delete within a line), _ (the black hole), + and * (the system
+# clipboard) and " (the unnamed one). A count typed before it still
+# counts for the command.
 function zvm_vi_set_register() {
   local key=
   read -k 1 key || return 1
   case $key in
-    [a-zA-Z0_+*]) ZVM_REGISTER=$key;;
+    [a-zA-Z0-9_+*-]) ZVM_REGISTER=$key;;
     '"') ZVM_REGISTER=;;
     *) ZVM_REGISTER=; return 1;;
   esac
@@ -1297,17 +1298,21 @@ function zvm_vi_set_register() {
 
 # A command has put text in CUTBUFFER (the unnamed register): put it in
 # the register named for it too, as Vim does
-#   zvm_store_cut <yank or delete>
+#   zvm_store_cut <yank, delete, or kill (insert mode: no register)>
 function zvm_store_cut() {
-  local reg=$ZVM_REGISTER
+  local reg=$ZVM_REGISTER nl=$'\n' text=$CUTBUFFER
+  [[ $1 == kill ]] && reg=
   ZVM_REGISTER= ZVM_REGISTER_USED=$reg
+  # (a delete into 1-9 goes to 1, as any delete of lines)
+  [[ $1 == delete && $reg == [1-9] ]] && reg=1
   case $reg in
     _) CUTBUFFER=$ZVM_REGISTER_SAVED; return;;
-    [a-z0]) ZVM_REGISTERS[$reg]=$CUTBUFFER;;
+    [a-z0-]|[2-9]) ZVM_REGISTERS[$reg]=$CUTBUFFER;;
+    1) [[ $1 == yank ]] && ZVM_REGISTERS[1]=$CUTBUFFER;;
     [A-Z])
       # Appending lines to characters, or the other way round, gives
       # lines
-      local name=${(L)reg} nl=$'\n'
+      local name=${(L)reg}
       local old=${ZVM_REGISTERS[$name]} new=$CUTBUFFER
       if [[ -n $old && $old != *$nl && $new == *$nl ]]; then
         old+=$nl
@@ -1317,11 +1322,31 @@ function zvm_store_cut() {
       ZVM_REGISTERS[$name]=$old$new
       CUTBUFFER=$old$new
       ;;
-    [+*]) zvm_clipboard_copy_buffer force; return;;
+    [+*]) ;;
   esac
-  # Register 0 has the last text yanked into the unnamed register
-  [[ $1 == yank && -z $reg ]] && ZVM_REGISTERS[0]=$CUTBUFFER
-  zvm_clipboard_copy_buffer
+  if [[ $1 == yank ]]; then
+    # Register 0 has the last text yanked into the unnamed register
+    [[ -z $reg ]] && ZVM_REGISTERS[0]=$CUTBUFFER
+  elif [[ $1 == delete && $reg != [0-]* ]]; then
+    # Register 1 has the last delete of lines (the ones before it move
+    # on to 2-9), or made with one of the motions Vi puts there however
+    # small (zvm_operator_motion sets zvm_cut_motion), even into a named
+    # register; register - the last other delete into no named one
+    if [[ $reg == 1 || $text == *$nl* ||
+      ${zvm_cut_motion-} == [%\(\)\`/?nN{}]* ]]; then
+      local -i i
+      for (( i = 9; i > 1; i-- )); do
+        ZVM_REGISTERS[$i]=${ZVM_REGISTERS[$((i-1))]}
+      done
+      ZVM_REGISTERS[1]=$text
+    fi
+    [[ -z $reg && $text != *$nl* ]] && ZVM_REGISTERS[-]=$text
+  fi
+  if [[ $reg == [+*] ]]; then
+    zvm_clipboard_copy_buffer force
+  else
+    zvm_clipboard_copy_buffer
+  fi
 }
 
 # The text of the register named for the command to put, in REPLY
@@ -2584,6 +2609,8 @@ function zvm_operator_range() {
 # selecting a range (ZVM_RANGE_SELECT_ONLY), the range is selected.
 function zvm_operator_motion() {
   local -a reply
+  # (for zvm_store_cut)
+  local zvm_cut_motion=$2
   zvm_operator_range "$@" || return 1
   zvm_operator_apply $1 ${reply[1]} ${reply[2]} ${reply[3]} ${reply[4]}
 }
@@ -3890,6 +3917,11 @@ function zvm_repeat_change() {
   [[ -n $ZVM_CHANGE_KEYS ]] || return 0
   local count=$ZVM_CHANGE_COUNT
   (( ${+NUMERIC} )) && ! $ZVM_CHANGE_VISUAL && count=$NUMERIC
+  # A change naming register 1-8 is repeated with the next one, as in Vim
+  # ("1p.. puts registers 1, 2 and 3)
+  if [[ $ZVM_CHANGE_KEYS == \"[1-8]* ]]; then
+    ZVM_CHANGE_KEYS=\"$(( ${ZVM_CHANGE_KEYS[2]} + 1 ))${ZVM_CHANGE_KEYS:2}
+  fi
   local keys=$count$ZVM_CHANGE_KEYS
   if $ZVM_CHANGE_ENTERS_INSERT; then
     ZVM_REPLAY_TEXT=$ZVM_CHANGE_TEXT ZVM_REPLAY_DELETED=$ZVM_CHANGE_DELETED
