@@ -1,4 +1,5 @@
-# System clipboard: yanks and deletes are copied, gp/gP paste from it.
+# System clipboard: yanks and deletes are copied, gp/gP paste from it,
+# and the "+ and "* registers are the clipboard.
 #
 # The clipboard is a file in the session directory, so the user's real
 # clipboard is never touched.
@@ -152,6 +153,66 @@ test_disabled_copies_nothing() {
   zs_reset 'foo bar' 0 n
   zs_keys 'yiwdw'
   assert_false test -e $ZS_DIR/clip
+  zs_stop
+  setup_file
+}
+
+test_black_hole_delete_copies_nothing() {
+  zs_reset 'foo bar' 0 n
+  zs_keys '"_dw'
+  assert_eq "$zs_buffer" 'bar'
+  assert_false test -e $ZS_DIR/clip
+}
+
+test_named_register_yank_is_copied() {
+  zs_reset 'foo bar' 0 n
+  zs_keys '"ayiw'
+  clip
+  assert_eq "$REPLY" 'foo'
+}
+
+test_plus_and_star_registers_put_the_clipboard() {
+  local reg
+  for reg in + '*'; do
+    zs_reset 'ac' 0 n
+    set_clip 'XY'
+    zs_keys "\"${reg}p"
+    assert_eq "$zs_buffer" 'aXYc' "\"${reg}p"
+    zs_keys "\"${reg}P"
+    assert_eq "$zs_buffer" 'aXXYYc' "\"${reg}P"
+  done
+}
+
+test_plus_register_put_of_lines() {
+  zs_reset $'a\nb' 0 n
+  set_clip $'XY\n'
+  zs_keys '"+p'
+  assert_eq "$zs_buffer" $'a\nXY\nb'
+}
+
+test_plus_register_keeps_the_unnamed_register() {
+  zs_reset 'foo bar' 0 n
+  zs_keys 'yiw'
+  set_clip 'XY'
+  zs_keys '$"+pp'
+  assert_eq "$zs_buffer" 'foo barXYfoo'
+}
+
+test_plus_and_star_registers_copy_when_the_clipboard_is_off() {
+  zs_stop
+  zs_start 'ZVM_CLIPBOARD_COPY_CMD="cat > \$ZT_DIR/clip"' \
+    'ZVM_CLIPBOARD_PASTE_CMD="cat \$ZT_DIR/clip"' || return
+  local reg
+  for reg in + '*'; do
+    command rm -f $ZS_DIR/clip
+    zs_reset 'foo bar' 0 n
+    zs_keys "\"${reg}yiw"
+    clip
+    assert_eq "$REPLY" 'foo' "\"${reg}yiw"
+    zs_keys 'wyiw'
+    clip
+    assert_eq "$REPLY" 'foo' "a plain yank after it isn't copied"
+  done
   zs_stop
   setup_file
 }
