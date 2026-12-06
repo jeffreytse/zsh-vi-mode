@@ -530,6 +530,9 @@ Auto-detection (first match wins, same order as Neovim's clipboard provider):
 - Termux: `termux-clipboard-set` and `termux-clipboard-get`
 - tmux (`$TMUX` set): `tmux load-buffer` and `tmux save-buffer`
 
+Only installed programs are detected, not shell functions or aliases of these
+names. To use a function of your own, name it in the override below.
+
 Override commands:
 
 ```zsh
