@@ -41,7 +41,12 @@ test_hooks_added_before_and_after_zvm_all_run() {
   zs_eval 'for h in init pre_redraw finish; do typeset -gi n_early_$h=0 n_late_$h=0; done' 
   zs_keys '<Esc>0wdw'
   assert_eq "$zs_buffer" 'print BB' "zvm's own edit still works"
-  zs_run 'true'
+  # Accept a line without zs_run: the ^C it starts with could interrupt
+  # a redraw still running, between one pre-redraw hook and the next
+  zs_eval 'BUFFER=true; CURSOR=4'
+  zs_send $'\r'
+  zs_sleep 0.3
+  zs_dump
   for h in init pre_redraw finish; do
     assert_ne "${zs_v[n_late_$h]}" 0 "$h hook added after zvm ran"
     assert_eq "${zs_v[n_late_$h]}" "${zs_v[n_early_$h]}" "$h hooks before and after zvm ran as often"
