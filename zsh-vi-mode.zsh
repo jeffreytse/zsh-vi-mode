@@ -630,7 +630,7 @@ function zvm_find_bindkey_widget() {
 
   # The keys in bindkey's notation, where only \ and ^ are special
   local spec=${keys//\\/\\\\}
-  spec=${spec//^/\\^}
+  spec=${spec//\^/\\^}
 
   # Each line bindkey lists is "keys" widget, the keys in its notation
   # quoted as in a double-quoted string: unquote, then turn the notation
