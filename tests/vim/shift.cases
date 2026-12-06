@@ -1,0 +1,48 @@
+# Shifting lines (> and <) on indented text: Vim's defaults, a shiftwidth
+# and tabstop of 8 and noexpandtab, so an indent is made again of tabs and
+# then spaces. Neovim gives the expectations (make fixtures).
+
+# --- Indents of spaces, tabs and both ---
+>> 0     x
+>> 0   \tx
+>> 3   ab
+<< 0     x
+<< 0           x
+<< 0 \t\tx
+<< 3 \tab
+<< 0 \t   x
+2<< 0 \tx\n\t\ty
+
+# --- Empty lines stay empty, lines of blanks don't ---
+>j 0 a\n\nb
+<j 0 \ta\n\n\tb
+>> 0    
+<< 0    
+
+# --- Counts and motions ---
+3>> 0 a\nb
+>3> 0 a\nb\nc\nd
+>2j 2 a\nb\nc\nd
+>k 0 a\nb
+>w 0 ab\ncd
+>0 0 abc
+>h 0 abc
+@known-bug the ip and ap text objects aren't supported
+>ip 0 a\nb\n\nc
+
+# --- Visual mode: a count shifts that many times ---
+V> 0 a\nb
+Vj> 0 a\nb\nc
+Vj2> 0 a\nb\nc
+v2< 0 \t\t\tx
+vj> 1 ab\ncd
+Vj< 2 \ta\n\tb
+
+# --- Repeat ---
+>>. 0 a
+>>j3. 0 a\nb\nc\nd
+>j. 0 a\nb\nc
+<<. 0 \t\t\tx
+Vj>. 0 a\nb\nc
+Vj2>. 0 a\nb\nc
+>>u 0 a

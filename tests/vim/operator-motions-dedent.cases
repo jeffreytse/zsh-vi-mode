@@ -3,110 +3,63 @@
 # wrong today are marked @known-bug.
 
 # --- < ---
-@known-bug > and < (shift lines) aren't supported
 <w 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <W 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <e 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <E 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <b 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <B 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <ge 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <gE 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <w 13 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <e 13 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <b 13 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <h 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <l 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <0 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <^ 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <$ 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <| 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <f, 5 abc,def,ghi,jkl
-@known-bug > and < (shift lines) aren't supported
 <t, 5 abc,def,ghi,jkl
-@known-bug > and < (shift lines) aren't supported
 <F, 5 abc,def,ghi,jkl
-@known-bug > and < (shift lines) aren't supported
 <T, 5 abc,def,ghi,jkl
-@known-bug > and < (shift lines) aren't supported
 f,<; 0 abc,def,ghi,jkl
-@known-bug > and < (shift lines) aren't supported
 f,<, 9 abc,def,ghi,jkl
 <j 4 aa\nbb bb\ncc\ndd
 <k 4 aa\nbb bb\ncc\ndd
-@known-bug > and < (shift lines) aren't supported
 <G 4 aa\nbb bb\ncc\ndd
-@known-bug > and < (shift lines) aren't supported
 <gg 4 aa\nbb bb\ncc\ndd
-@known-bug > and < (shift lines) aren't supported
 <_ 4 aa\nbb bb\ncc\ndd
 <- 4 aa\nbb bb\ncc\ndd
 <+ 4 aa\nbb bb\ncc\ndd
 << 4 aa\nbb bb\ncc\ndd
-@known-bug > and < (shift lines) aren't supported
 <iw 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <aw 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <iW 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <aW 6 one two.three  four five
-@known-bug > and < (shift lines) aren't supported
 <i( 4 x (a b) y
-@known-bug > and < (shift lines) aren't supported
 <a( 4 x (a b) y
-@known-bug > and < (shift lines) aren't supported
 <i[ 4 x [a b] y
-@known-bug > and < (shift lines) aren't supported
 <a[ 4 x [a b] y
-@known-bug > and < (shift lines) aren't supported
 <i{ 4 x {a b} y
-@known-bug > and < (shift lines) aren't supported
 <a{ 4 x {a b} y
-@known-bug > and < (shift lines) aren't supported
 <i< 4 x <a b> y
-@known-bug > and < (shift lines) aren't supported
 <a< 4 x <a b> y
-@known-bug > and < (shift lines) aren't supported
 <i" 4 x "a b" y
-@known-bug > and < (shift lines) aren't supported
 <a" 4 x "a b" y
-@known-bug > and < (shift lines) aren't supported
 <i' 4 x 'a b' y
-@known-bug > and < (shift lines) aren't supported
 <a' 4 x 'a b' y
-@known-bug > and < (shift lines) aren't supported
 <i` 4 x `a b` y
-@known-bug > and < (shift lines) aren't supported
 <a` 4 x `a b` y
-@known-bug > and < (shift lines) aren't supported
 <ib 4 x (a {b} c) y
-@known-bug > and < (shift lines) aren't supported
 <ab 4 x (a {b} c) y
-@known-bug > and < (shift lines) aren't supported
+@known-bug the iB and aB text objects aren't supported
 <iB 4 x (a {b} c) y
-@known-bug > and < (shift lines) aren't supported
+@known-bug the iB and aB text objects aren't supported
 <aB 4 x (a {b} c) y
-@known-bug > and < (shift lines) aren't supported
 <% 2 x (a b) y
-@known-bug > and < (shift lines) aren't supported
+@known-bug a search isn't supported as a motion
 </d<CR> 1 abc,def,ghi,jkl
 2<w 0 one two.three  four five
 <2w 0 one two.three  four five
@@ -116,7 +69,6 @@ f,<, 9 abc,def,ghi,jkl
 <2b 0 one two.three  four five
 2<2w 0 one two.three  four five
 <2f, 0 abc,def,ghi,jkl
-@known-bug > and < (shift lines) aren't supported
 <2iw 6 one two.three  four five
 <2j 0 aa\nbb bb\ncc\ndd
 2<< 0 aa\nbb bb\ncc\ndd
