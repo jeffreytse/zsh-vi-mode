@@ -107,3 +107,17 @@ d/[0-9]<CR> 0 ab 3c
 d/\d\d<CR> 0 a1 22
 d/(<CR> 0 ab (c)
 d/a\|c<CR> 1 ab c
+
+# --- Pairs: repeat and counts ---
+ci(X<Esc>W. 0 (a) (b)
+di"W. 0 "a" "b"
+da'w. 0 'a' 'b' c
+ci[X<Esc>w. 0 [a] [b]
+yi(P 1 (ab) x
+c2i(X<Esc> 3 ((a) b)
+d2a( 3 ((a) b) c
+yi"$p 2 "ab" x
+dit 5 <a>xy</a>
+cits<Esc>. 5 <a>xy</a>
+d3i( 5 (((a)))
+d2i( 1 (a) (b)

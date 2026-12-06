@@ -95,3 +95,15 @@ d/[0-9]<CR>	0	ab 3c	0	n	3c
 d/\d\d<CR>	0	a1 22	0	n	22
 d/(<CR>	0	ab (c)	0	n	(c)
 d/a\|c<CR>	1	ab c	1	n	ac
+ci(X<Esc>W.	0	(a) (b)	5	n	(X) (X)
+di"W.	0	"a" "b"	4	n	"" ""
+da'w.	0	'a' 'b' c	0	n	c
+ci[X<Esc>w.	0	[a] [b]	1	n	[X] [b]
+yi(P	1	(ab) x	2	n	(abab) x
+c2i(X<Esc>	3	((a) b)	1	n	(X)
+d2a(	3	((a) b) c	0	n	 c
+yi"$p	2	"ab" x	7	n	"ab" xab
+dit	5	<a>xy</a>	3	n	<a></a>
+cits<Esc>.	5	<a>xy</a>	3	n	<a>s</a>
+d3i(	5	(((a)))	5	n	(((a)))
+d2i(	1	(a) (b)	1	n	(a) (b)
