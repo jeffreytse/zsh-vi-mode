@@ -47,7 +47,7 @@ switch_to() {
   zs_wait_output "[$2]" || return
   # Let any later redraw arrive (no state read: replace mode would
   # take its key as text)
-  zs_sleep $ZS_SETTLE
+  zs_settle
   assert_shown $2 "after $(zt_show "$1")"
 }
 

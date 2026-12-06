@@ -1,12 +1,15 @@
 # Run one test file and print results in the runner's line protocol:
 #   ok <name> | not ok <name> (+ indented details) | skip <name> # reason
 #
-# usage: zsh -f tests/lib/exec.zsh <file> [engine] [name-pattern]
+# usage: zsh -f tests/lib/exec.zsh <file> [engine] [name-pattern] [part]
+#
+# part I/N runs only the I-th of N runs of consecutive tests (or cases)
+# in the file, so that the runner can spread a long file over jobs.
 
 emulate -L zsh
 setopt extendedglob
 
-local file=${1:A} engine=${2:-nex} pattern=${3:-}
+local file=${1:A} engine=${2:-nex} pattern=${3:-} part=${4:-1/1}
 local lib=${${(%):-%x}:A:h}
 export ZVM_TEST_ENGINE=$engine
 source $lib/harness.zsh
@@ -14,6 +17,14 @@ cd $ZT_ROOT
 
 zt_matches() {
   [[ -z $pattern || $1 == *${~pattern}* ]]
+}
+
+# zt_part <array-name>  -- keep only this part's run of the array
+zt_part() {
+  local -i pi=${part%/*} pn=${part#*/}
+  local -i n=${#${(P)1}}
+  local -i from=$(( (pi - 1) * n / pn + 1 )) to=$(( pi * n / pn ))
+  set -A $1 "${(@P)1[from,to]}"
 }
 
 zt_reset_result() {
@@ -44,6 +55,7 @@ zt_run_cases() {
   for (( i = 1; i <= $#ZC_KEYS; i++ )); do
     zt_matches "${ZC_KEYS[i]} ${ZC_RAW[i]}" && selected+=($i)
   done
+  zt_part selected
   (( $#selected )) || return 0
 
   # No fixture file at all (e.g. a new case file): skip, don't fail
@@ -104,12 +116,20 @@ zt_run_functions() {
   local -a tests
   tests=(${(f)"$(grep -oE '^(function[[:space:]]+)?test_[A-Za-z0-9_]+' $file | sed -E 's/^function[[:space:]]+//')"})
   tests=(${(u)tests})
+  local -a run=()
+  local t
+  for t in $tests; do
+    (( ${+functions[$t]} )) && zt_matches "${t#test_}" && run+=($t)
+  done
+  tests=($run)
+  zt_part tests
+  (( $#tests )) || return 0
 
   local isolate=true
   [[ $file == */unit/* ]] || isolate=false
 
   zt_reset_result
-  local t setup_failed=false
+  local setup_failed=false
   if (( ${+functions[setup_file]} )); then
     setup_file || setup_failed=true
     (( ZT_FAILED )) && setup_failed=true
@@ -120,8 +140,6 @@ zt_run_functions() {
   fi
 
   for t in $tests; do
-    (( ${+functions[$t]} )) || continue
-    zt_matches "${t#test_}" || continue
     if $setup_failed; then
       zt_finish "${t#test_}"
       continue
