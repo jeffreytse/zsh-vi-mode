@@ -55,6 +55,16 @@ sX<Esc>l.u	0	abcd	1	n	Xbcd
 xu	0	abc	0	n	abc
 3aX<Esc>u	0	ab	1	n	ab
 3oX<Esc>u	0	a	0	n	a
+3iX<Esc>u	1	ab	1	n	ab
+3IX<Esc>u	1	ab	0	n	ab
+3AX<Esc>u	0	ab	1	n	ab
+3OX<Esc>u	0	a	0	n	a
+2gIX<Esc>u	1	ab	0	n	ab
+3aXY<Esc>u	0	ab	1	n	ab
+3aX<Esc>u<C-r>	0	ab	1	n	aXXXb
+3aX<Esc>x	0	ab	3	n	aXXb
+3aX<Esc>xu	0	ab	3	n	aXXXb
+3aX<Esc>uu	0	ab	1	n	ab
 dwu	0	foo bar	0	n	foo bar
 dwdwu	0	a b c	0	n	b c
 xxuu	0	abc	0	n	abc
