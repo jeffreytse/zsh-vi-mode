@@ -17,9 +17,50 @@ rXl. 0 abc
 dfo. 0 foo bar boo
 gUiww. 0 abc def
 xp. 0 abcd
+sX<Esc>l. 0 abcd
+2sX<Esc>l. 0 abcdef
+SX<Esc>j. 0 ab\ncd
+CX<Esc>b. 0 ab cd
+J. 0 a\nb\nc
+3J. 0 a\nb\nc\nd\ne\nf
+yiwP. 0 ab
+3rXl. 0 abcdefgh
+5<C-a>. 0 1
+<C-a>3. 0 1
+viwd. 0 ab cd ef
+vlld. 0 abcdefgh
+vjd. 1 abc\ndef\nghi\njkl
+Vd. 0 a\nb\nc
+Vjd. 0 a\nb\nc\nd\ne
+viwU. 0 ab cd
+vlcX<Esc>w. 0 abc def
+IX<Esc>j. 0 ab\ncd
+2iX<Esc>. 0 ab
+3aX<Esc>2. 0 ab
+3oX<Esc>. 0 a
+iab<BS>c<Esc>. 0 x
+ciwX<Esc>w3. 0 a b c d e
+cfcX<Esc>. 0 abcabc
+x3. 0 abcdef
+gUU. 0 ab
+~3. 0 abcdef
+R12<Esc>l. 0 abcdef
+cw<C-w>Y<Esc>w. 0 aa bb cc
+d/c<CR>. 0 ab cd cd cd
+
+# --- Undo after repeat: one u undoes all of it ---
+cwX<Esc>w.u 0 aa bb cc
+dw.u 0 a b c
+3aX<Esc>.u 0 ab
+sX<Esc>l.u 0 abcd
+3oX<Esc>.u 0 a
 
 # --- Undo / redo ----------------------------------------------------------
 xu 0 abc
+@known-bug one u leaves the copies a count on an insert command typed
+3aX<Esc>u 0 ab
+@known-bug one u leaves the copies a count on an insert command typed
+3oX<Esc>u 0 a
 dwu 0 foo bar
 dwdwu 0 a b c
 xxuu 0 abc

@@ -348,6 +348,24 @@ typeset -gA ZVM_NEX_HANDLER_KEYS
 ZVM_INSERT_COUNT=1
 ZVM_REPEAT_INSERT_COUNT=1
 
+# The last change, for . to do again: the keys of its command (without
+# its count), its count, whether it was made in visual mode (a count on
+# . doesn't replace one there), and the text its insert mode typed (and
+# how many characters it deleted before the cursor first)
+typeset -g ZVM_CHANGE_KEYS= ZVM_CHANGE_COUNT= ZVM_CHANGE_VISUAL=false
+typeset -g ZVM_CHANGE_TEXT= ZVM_CHANGE_DELETED=0
+# Set while the insert mode of the last change is being typed
+typeset -g ZVM_CHANGE_INSERT=false ZVM_CHANGE_ENTERS_INSERT=false
+# The text before the cursor when insert mode started
+typeset -g ZVM_INSERT_START=
+# The text (and deletions) for the insert mode of a change . replays
+typeset -g ZVM_REPLAY_TEXT= ZVM_REPLAY_DELETED=0
+# The keys ending the insert mode of a change . replays (it types keys
+# again with zle -U): one types its text, the other leaves insert mode,
+# as two widgets so that one u undoes the whole change, as zle merges
+# the undo entries of an insert mode when it ends
+typeset -g ZVM_REPLAY_INSERT_KEY='^X^_' ZVM_REPLAY_EXIT_KEY='^X^]'
+
 # Set while the range handler only selects a range (e.g. for ys)
 ZVM_RANGE_SELECT_ONLY=false
 
@@ -999,7 +1017,7 @@ function zvm_open_line_below() {
   CURSOR=$i
   LBUFFER+=$'\n'
 
-  zvm_reset_repeat_commands $ZVM_MODE_NORMAL o
+  zvm_record_change "${NUMERIC:-}" o true
   zvm_select_vi_mode $ZVM_MODE_INSERT
 }
 
@@ -1019,7 +1037,7 @@ function zvm_open_line_above() {
   LBUFFER+=$'\n'
   CURSOR=$((CURSOR-1))
 
-  zvm_reset_repeat_commands $ZVM_MODE_NORMAL O
+  zvm_record_change "${NUMERIC:-}" O true
   zvm_select_vi_mode $ZVM_MODE_INSERT
 }
 
@@ -1103,7 +1121,7 @@ function zvm_vi_replace() {
     zle vi-backward-char
 
     zvm_select_vi_mode $ZVM_MODE_NORMAL
-    zvm_reset_repeat_commands $ZVM_MODE R $cmds
+    zvm_record_change '' "R${(j::)cmds}"$'\e'
   elif [[ $ZVM_MODE == $ZVM_MODE_VISUAL ]]; then
     zvm_enter_visual_mode V
     zvm_vi_change
@@ -1137,6 +1155,7 @@ function zvm_vi_replace_chars() {
   esac
 
   if [[ $ZVM_MODE == $ZVM_MODE_NORMAL ]]; then
+    zvm_record_change "${NUMERIC:-}" "${ZVM_KEYS:-$KEYS}$key"
     # A count replaces that many characters, and does nothing when the
     # line doesn't have them
     local count=${NUMERIC:-1} i=
@@ -1151,6 +1170,7 @@ function zvm_vi_replace_chars() {
     done
     CURSOR=$((CURSOR+count-1))
   else
+    zvm_record_visual_change "${ZVM_KEYS:-$KEYS}$key"
     local ret=($(zvm_calc_selection))
     local bpos=${ret[1]} epos=${ret[2]}
     for ((bpos=bpos+1; bpos<=epos; bpos++)); do
@@ -1166,9 +1186,6 @@ function zvm_vi_replace_chars() {
     zvm_exit_visual_mode
     CURSOR=${ret[1]}
   fi
-
-  # Reset the repeat commands
-  zvm_reset_repeat_commands $ZVM_MODE r $cmds
 }
 
 # Move the cursor to the first non-blank character of line number n
@@ -1224,7 +1241,7 @@ function zvm_vi_substitute() {
     CUTBUFFER=${BUFFER:$CURSOR:$n}
     zvm_clipboard_copy_buffer
     BUFFER="${BUFFER:0:$CURSOR}${BUFFER:$((CURSOR+n))}"
-    zvm_reset_repeat_commands $ZVM_MODE c 0 $n
+    zvm_record_change "${NUMERIC:-}" s true
     zvm_select_vi_mode $ZVM_MODE_INSERT
   else
     zvm_vi_change
@@ -1245,22 +1262,127 @@ function zvm_vi_delete_char() { zvm_vi_builtin_with_copy vi-delete-char }
 function zvm_vi_backward_delete_char() { zvm_vi_builtin_with_copy vi-backward-delete-char }
 function zvm_vi_kill_eol() { zvm_vi_builtin_with_copy vi-kill-eol }
 
-# Record a widget (with the count) for repeating it with .
+# Record the widget being run, by the keys that ran it and its count, as
+# the last change for . to do again
 function zvm_record_widget_repeat() {
-  $ZVM_REPEAT_MODE && return
-  ZVM_REPEAT_COMMANDS=($ZVM_MODE_NORMAL : $1 ${NUMERIC:-})
+  zvm_record_change "${NUMERIC:-}" "${ZVM_KEYS:-$KEYS}"
+}
+
+# Record the last change for . to do again:
+#   zvm_record_change <count> <keys> [<insert: true or false>]
+# The keys are the ones of its command, without the count (empty when
+# none). A change that enters insert mode gets the text typed there when
+# insert mode ends. Recording again while . replays a change keeps it.
+function zvm_record_change() {
+  ZVM_CHANGE_COUNT=$1
+  ZVM_CHANGE_KEYS=$2
+  ZVM_CHANGE_INSERT=${3:-false}
+  ZVM_CHANGE_ENTERS_INSERT=$ZVM_CHANGE_INSERT
+  ZVM_CHANGE_VISUAL=false
+  ZVM_CHANGE_TEXT= ZVM_CHANGE_DELETED=0
+}
+
+# Record a change made in visual mode: the keys that select as much text
+# from the cursor as the selection, then the keys of the operator (the
+# ones that ran the widget, by default), as Vim repeats it: the same
+# number of characters on one line, else the same number of lines, up to
+# the same column of the last one (or whole lines).
+#   zvm_record_visual_change [<keys>] [<insert: true or false>]
+# Call it before the selection is gone.
+function zvm_record_visual_change() {
+  local keys=${1:-${ZVM_KEYS:-$KEYS}}
+  local -i from=$MARK to=$CURSOR
+  (( from > to )) && from=$CURSOR to=$MARK
+  local nl=$'\n' sel
+  local nls=${BUFFER:$from:$((to-from))}
+  nls=${nls//[^$nl]/}
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]]; then
+    sel=V
+    (( $#nls )) && sel+=$#nls'j'
+  elif (( ! $#nls )); then
+    sel=v
+    (( to > from )) && sel+=$(( to - from ))'l'
+  else
+    local head=${BUFFER:0:$to}
+    head=${head##*$nl}
+    sel=v$#nls'j0'
+    (( $#head )) && sel+=$#head'l'
+  fi
+  zvm_record_change '' "$sel${NUMERIC:-}$keys" ${2:-false}
+  ZVM_CHANGE_VISUAL=true
+}
+
+# Insert mode ends: get the text typed there (as what changed before the
+# cursor since it started), type it again count-1 times for an insert
+# command with a count (3ia, 3oa), and keep it with the change that
+# entered insert mode, for . to type it again
+function zvm_insert_finish() {
+  local -i count=${1:-1} k=0
+  local start=$ZVM_INSERT_START
+  if [[ $LBUFFER == ${(b)start}* ]]; then
+    k=$#start
+  else
+    while (( k < $#start )) && [[ ${start[k+1]} == ${LBUFFER[k+1]} ]]; do
+      (( k++ ))
+    done
+  fi
+  local text=${LBUFFER:$k}
+  local -i deleted=$(( $#start - k )) i
+  if $ZVM_CHANGE_INSERT; then
+    if (( count > 1 )) && [[ $ZVM_CHANGE_KEYS == ([aioAIO]|gI) ]]; then
+      for (( i = 1; i < count; i++ )); do
+        [[ $ZVM_CHANGE_KEYS == [oO] ]] && LBUFFER+=$'\n'
+        LBUFFER+=$text
+      done
+    fi
+    ZVM_CHANGE_TEXT=$text ZVM_CHANGE_DELETED=$deleted
+    ZVM_CHANGE_INSERT=false
+  fi
+}
+
+# Type the text of the change . replays, as many times as the count of
+# an insert command asks (bound to ZVM_REPLAY_INSERT_KEY, which . types
+# after the keys of the change)
+function zvm_replay_insert() {
+  local text=$ZVM_REPLAY_TEXT
+  local -i deleted=$ZVM_REPLAY_DELETED count=$ZVM_INSERT_COUNT i
+  ZVM_REPLAY_TEXT= ZVM_REPLAY_DELETED=0
+  [[ $ZVM_MODE == $ZVM_MODE_INSERT ]] || return 0
+  (( deleted > $#LBUFFER )) && deleted=$#LBUFFER
+  (( deleted )) && LBUFFER=${LBUFFER:0:$(( $#LBUFFER - deleted ))}
+  LBUFFER+=$text
+  if $ZVM_CHANGE_INSERT; then
+    if [[ $ZVM_CHANGE_KEYS == ([aioAIO]|gI) ]]; then
+      for (( i = 1; i < count; i++ )); do
+        [[ $ZVM_CHANGE_KEYS == [oO] ]] && LBUFFER+=$'\n'
+        LBUFFER+=$text
+      done
+    fi
+    ZVM_CHANGE_TEXT=$text ZVM_CHANGE_DELETED=$deleted
+    ZVM_CHANGE_INSERT=false
+  fi
+  ZVM_INSERT_COUNT=1
+}
+
+# Leave the insert mode of the change . replays (bound to
+# ZVM_REPLAY_EXIT_KEY, which . types last)
+function zvm_replay_exit() {
+  [[ $ZVM_MODE == $ZVM_MODE_INSERT ]] && zvm_exit_insert_mode
+  return 0
 }
 
 # Run zle's case operators and leave repeating them to zle (they read
 # their motion themselves, e.g. gUiw)
 function zvm_vi_builtin_change() {
+  local count=${NUMERIC:-}
   zle $1
   local ret=$?
-  $ZVM_REPEAT_MODE || ZVM_REPEAT_COMMANDS=($ZVM_MODE_NORMAL zle)
+  zvm_record_change "$count" "${ZVM_KEYS:-$KEYS}"
   return $ret
 }
 
 function zvm_vi_swap_case() { zvm_vi_builtin_change vi-swap-case }
+function zvm_vi_join() { zvm_vi_builtin_change vi-join }
 function zvm_vi_oper_up_case() { zvm_operator gU }
 function zvm_vi_oper_down_case() { zvm_operator gu }
 function zvm_vi_oper_swap_case() { zvm_operator g~ }
@@ -1278,13 +1400,9 @@ function zvm_vi_shift() {
   local -i amount=${NUMERIC:-1} from=$MARK to=$CURSOR
   (( ${+NUMERIC} )) && unset NUMERIC
   (( from > to )) && from=$CURSOR to=$MARK
-  local lines=${BUFFER:$from:$((to-from))}
-  lines=${lines//[^$'\n']/}
+  zvm_record_visual_change "${${amount:#1}}$op"
   zvm_exit_visual_mode false
   zvm_shift_lines $op $from $to $amount
-  # . shifts as many lines from the cursor, as many times
-  $ZVM_REPEAT_MODE ||
-    zvm_reset_repeat_commands $ZVM_MODE_NORMAL "$op$(( $#lines + 1 ))_" $amount
 }
 
 # An operator (g~, gu, gU, > or <) with its motion or text object, the way
@@ -1308,8 +1426,10 @@ function zvm_vi_yank_whole_line() {
 
 # Substitute all characters of a line
 function zvm_vi_substitute_whole_line() {
+  local count=${NUMERIC:-}
   zvm_select_vi_mode $ZVM_MODE_VISUAL_LINE false
   zvm_vi_substitute
+  zvm_record_change "$count" S true
 }
 
 # Check if cursor is at an empty line
@@ -1452,16 +1572,19 @@ function zvm_vi_change_case() {
 
 # Upcase the visual selection
 function zvm_vi_up_case() {
+  zvm_record_visual_change
   zvm_vi_change_case upper
 }
 
 # Downcase the visual selection
 function zvm_vi_down_case() {
+  zvm_record_visual_change
   zvm_vi_change_case lower
 }
 
 # Toggle the case of the visual selection
 function zvm_vi_opp_case() {
+  zvm_record_visual_change
   zvm_vi_change_case toggle
 }
 
@@ -1626,18 +1749,21 @@ function zvm_replace_selection() {
 
 # Replace characters of the visual selection
 function zvm_vi_replace_selection() {
+  zvm_record_visual_change
   zvm_replace_selection $CUTBUFFER
   zvm_exit_visual_mode ${1:-true}
 }
 
 # Delete characters of the visual selection
 function zvm_vi_delete() {
+  zvm_record_visual_change
   zvm_replace_selection
   zvm_exit_visual_mode ${1:-true}
 }
 
 # Yank characters of the visual selection
 function zvm_vi_change() {
+  [[ $ZVM_MODE != $ZVM_MODE_NORMAL ]] && zvm_record_visual_change '' true
   local ret=($(zvm_calc_selection))
   local bpos=$ret[1] epos=$ret[2]
 
@@ -1651,30 +1777,6 @@ function zvm_vi_change() {
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$bpos
   zvm_clipboard_copy_buffer
-
-  # Return when it's repeating mode
-  $ZVM_REPEAT_MODE && return
-
-  # Reset the repeat commands
-  if [[ $ZVM_MODE != $ZVM_MODE_NORMAL ]]; then
-    local npos=0 ncount=0 ccount=0
-    # Count the amount of newline character and the amount of
-    # characters after the last newline character.
-    while :; do
-      # Forward find the last newline character's position
-      npos=$(zvm_substr_pos $CUTBUFFER $'\n' $npos)
-      if [[ $npos == -1 ]]; then
-        if (($ncount == 0)); then
-          ccount=$#CUTBUFFER
-        fi
-        break
-      fi
-      npos=$((npos+1))
-      ncount=$(($ncount + 1))
-      ccount=$(($#CUTBUFFER - $npos))
-    done
-    zvm_reset_repeat_commands $ZVM_MODE c $ncount $ccount
-  fi
 
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT ${1:-true}
@@ -1695,7 +1797,7 @@ function zvm_vi_change_eol() {
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
 
   zvm_clipboard_copy_buffer
-  zvm_reset_repeat_commands $ZVM_MODE c 0 $#CUTBUFFER
+  zvm_record_change "${NUMERIC:-}" C true
   zvm_select_vi_mode $ZVM_MODE_INSERT
 }
 
@@ -2714,12 +2816,9 @@ function zvm_range_handler() {
     (( $? == 0 )) || return $ZVM_RANGE_HANDLER_RET_CANCEL
     $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
     zvm_operator_selection $op
-    if $ZVM_REPEAT_MODE; then
-      zvm_exit_visual_mode false
-    elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
-      cmds+=($keys)
-      zvm_reset_repeat_commands $cmds
-    fi
+    [[ $op == (c|d|g~|gu|gU|'>'|'<') ]] &&
+      zvm_record_change "$( (( leading_given )) && echo $leading )" "$keys" \
+        $([[ $op == c ]] && echo true || echo false)
     return $ZVM_RANGE_HANDLER_RET_OK
   fi
 
@@ -2770,20 +2869,17 @@ function zvm_range_handler() {
       # words); recorded in the keys for the repeat
       local given=false
       local -i count=$(( leading * ${typed:-1} ))
-      if [[ -n $typed ]] || (( leading_given )); then
-        given=true
-        keys=$op$count$motion
-      else
-        keys=$op$motion
-      fi
+      [[ -n $typed ]] || (( leading_given )) && given=true
       zvm_operator_motion $op "${motion%$'\r'}" $count $given ||
         return $ZVM_RANGE_HANDLER_RET_CANCEL
       $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
-      if $ZVM_REPEAT_MODE; then
-        zvm_exit_visual_mode false
-      elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
-        cmds+=($keys)
-        zvm_reset_repeat_commands $cmds
+      # (the counts folded into one, before the operator)
+      if [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
+        local changed=$op$motion
+        [[ $motion == _ ]] && changed=$op$op
+        [[ $op == g? && $motion == _ ]] && changed=$op${op[2]}
+        zvm_record_change "${${given:#false}:+$count}" "$changed" \
+          $([[ $op == c ]] && echo true || echo false)
       fi
       return $ZVM_RANGE_HANDLER_RET_OK
     fi
@@ -2800,12 +2896,9 @@ function zvm_range_handler() {
       zvm_operator_apply $op ${reply[1]} ${reply[2]} ${reply[3]} ${reply[1]} ||
         return $ZVM_RANGE_HANDLER_RET_CANCEL
       $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
-      if $ZVM_REPEAT_MODE; then
-        zvm_exit_visual_mode false
-      elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
-        (( tcount > 1 )) && keys=$op$tcount$obj
-        cmds+=($keys)
-        zvm_reset_repeat_commands $cmds
+      if [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
+        zvm_record_change "${${tcount:#1}}" "$op$obj" \
+          $([[ $op == c ]] && echo true || echo false)
       fi
       return $ZVM_RANGE_HANDLER_RET_OK
     fi
@@ -2921,12 +3014,11 @@ function zvm_range_handler() {
     [vV]) cursor=;;
   esac
 
-  # Reset the repeat commands when it's changing or deleting
-  if $ZVM_REPEAT_MODE; then
-    zvm_exit_visual_mode false
-  elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
-    cmds+=($keys)
-    zvm_reset_repeat_commands $cmds
+  # Record the change for .: the keys as typed, the count before the
+  # operator first
+  if [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
+    zvm_record_change "${${leading:#1}}" "$keys" \
+      $([[ $op == c ]] && echo true || echo false)
   fi
 
   # Change the cursor position if the cursor is not null
@@ -3753,56 +3845,19 @@ function zvm_change_surround_text_object() {
   esac
 }
 
-# Repeat last change
+# Repeat the last change (.): type its keys again, with the count given
+# to . instead of its own (not for one made in visual mode, which takes
+# as much text again), and the text its insert mode typed
 function zvm_repeat_change() {
-  local times=${NUMERIC:-1}
-  # The count is applied by the loop below; clear it so the
-  # repeated commands don't apply it a second time
-  unset NUMERIC
-  ZVM_REPEAT_MODE=true
-  ZVM_RESET_PROMPT_DISABLED=true
-
-  local cmd=${ZVM_REPEAT_COMMANDS[2]}
-
-  # A recorded widget runs once, a count given to . replaces its count
-  if [[ $cmd == : ]]; then
-    local count=${ZVM_REPEAT_COMMANDS[4]}
-    (( times > 1 )) && count=$times
-    if [[ -n $count ]]; then
-      zle ${ZVM_REPEAT_COMMANDS[3]} -n $count
-    else
-      zle ${ZVM_REPEAT_COMMANDS[3]}
-    fi
-    times=0
+  [[ -n $ZVM_CHANGE_KEYS ]] || return 0
+  local count=$ZVM_CHANGE_COUNT
+  (( ${+NUMERIC} )) && ! $ZVM_CHANGE_VISUAL && count=$NUMERIC
+  local keys=$count$ZVM_CHANGE_KEYS
+  if $ZVM_CHANGE_ENTERS_INSERT; then
+    ZVM_REPLAY_TEXT=$ZVM_CHANGE_TEXT ZVM_REPLAY_DELETED=$ZVM_CHANGE_DELETED
+    keys+=${(g:ce:)ZVM_REPLAY_INSERT_KEY}${(g:ce:)ZVM_REPLAY_EXIT_KEY}
   fi
-
-  # Handle repeat command for the specified number of times
-  local i=
-  for ((i=0; i<$times; i++)); do
-    case $cmd in
-      [aioAIO]|gI)
-        zvm_repeat_insert
-        zvm_repeat_insert_count ${ZVM_REPEAT_INSERT_COUNT:-1}
-        # Like leaving insert mode, the cursor moves onto the last
-        # inserted character
-        zle vi-backward-char
-        ;;
-      c) zvm_repeat_vi_change;;
-      [cd\<\>]*|g[~uU]*)
-        # Once: a count given to . goes into the change
-        zvm_repeat_range_change $times
-        break
-        ;;
-      R) zvm_repeat_replace;;
-      r) zvm_repeat_replace_chars;;
-      *) zle vi-repeat-change;;
-    esac
-  done
-
-  zle redisplay
-
-  ZVM_RESET_PROMPT_DISABLED=false
-  ZVM_REPEAT_MODE=false
+  zle -U -- "$keys"
 }
 
 # Repeat inserting characters
@@ -4870,7 +4925,7 @@ function zvm_enter_insert_mode() {
     fi
   fi
 
-  zvm_reset_repeat_commands $ZVM_MODE_NORMAL $ZVM_INSERT_MODE
+  zvm_record_change "${NUMERIC:-}" "$keys" true
   zvm_select_vi_mode $ZVM_MODE_INSERT
 }
 
@@ -4880,10 +4935,7 @@ function zvm_exit_insert_mode() {
   # A count before the insert command repeats the insert (e.g. 3ia)
   local count=$ZVM_INSERT_COUNT
   ZVM_INSERT_COUNT=1
-  if ! $ZVM_REPEAT_MODE; then
-    ZVM_REPEAT_INSERT_COUNT=$count
-    zvm_repeat_insert_count $count
-  fi
+  zvm_insert_finish $count
   zvm_select_vi_mode $ZVM_MODE_NORMAL ${1:-true}
 }
 
@@ -4925,7 +4977,7 @@ function zvm_insert_bol() {
   zle vi-first-non-blank
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT
-  zvm_reset_repeat_commands $ZVM_MODE_NORMAL $ZVM_INSERT_MODE
+  zvm_record_change "${NUMERIC:-}" $ZVM_INSERT_MODE true
 }
 
 # Append at the end of the line
@@ -4936,7 +4988,7 @@ function zvm_insert_bol_column0() {
   zle beginning-of-line
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT
-  zvm_reset_repeat_commands $ZVM_MODE_NORMAL $ZVM_INSERT_MODE
+  zvm_record_change "${NUMERIC:-}" $ZVM_INSERT_MODE true
 }
 
 function zvm_append_eol() {
@@ -4945,7 +4997,7 @@ function zvm_append_eol() {
   zle vi-end-of-line
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT
-  zvm_reset_repeat_commands $ZVM_MODE_NORMAL $ZVM_INSERT_MODE
+  zvm_record_change "${NUMERIC:-}" $ZVM_INSERT_MODE true
 }
 
 # Self insert content to cursor position
@@ -4998,6 +5050,7 @@ function zvm_select_vi_mode() {
       ;;
     $ZVM_MODE_INSERT)
       ZVM_MODE=$ZVM_MODE_INSERT
+      ZVM_INSERT_START=$LBUFFER
       zvm_update_cursor
       zle vi-insert
       ;;
@@ -5464,6 +5517,7 @@ function zvm_keep_pre_redraw_hook_last() {
 # Start every prompt in the correct vi mode
 function zvm_zle-line-init() {
   zvm_keep_pre_redraw_hook_last
+  ZVM_CHANGE_INSERT=false
 
   # Save last mode
   local mode=${ZVM_MODE:-$ZVM_MODE_INSERT}
@@ -5580,10 +5634,13 @@ function zvm_init() {
   zvm_define_widget zvm_switch_keyword_decrease
   zvm_define_widget zvm_insert_bol_column0
   zvm_define_widget zvm_vi_swap_case
+  zvm_define_widget zvm_vi_join
   zvm_define_widget zvm_vi_oper_up_case
   zvm_define_widget zvm_vi_oper_down_case
   zvm_define_widget zvm_vi_oper_swap_case
   zvm_define_widget zvm_vi_shift_right
+  zvm_define_widget zvm_replay_insert
+  zvm_define_widget zvm_replay_exit
   zvm_define_widget zvm_vi_shift_left
   zvm_define_widget zvm_vi_goto_first_line
   zvm_define_widget zvm_vi_goto_last_line
@@ -5689,6 +5746,7 @@ function zvm_init() {
   zvm_bindkey vicmd  'C' zvm_vi_change_eol
   zvm_bindkey vicmd  'x' zvm_vi_delete_char
   zvm_bindkey vicmd  '~' zvm_vi_swap_case
+  zvm_bindkey vicmd  'J' zvm_vi_join
   zvm_bindkey vicmd  'gU' zvm_vi_oper_up_case
   zvm_bindkey vicmd  'gu' zvm_vi_oper_down_case
   zvm_bindkey vicmd  'g~' zvm_vi_oper_swap_case
@@ -5715,6 +5773,10 @@ function zvm_init() {
   zvm_bindkey visual '~' zvm_vi_opp_case
   zvm_bindkey visual 'v' zvm_vi_edit_command_line
   zvm_bindkey vicmd  '.' zvm_repeat_change
+  zvm_bindkey viins  "$ZVM_REPLAY_INSERT_KEY" zvm_replay_insert
+  zvm_bindkey vicmd  "$ZVM_REPLAY_INSERT_KEY" zvm_replay_insert
+  zvm_bindkey viins  "$ZVM_REPLAY_EXIT_KEY" zvm_replay_exit
+  zvm_bindkey vicmd  "$ZVM_REPLAY_EXIT_KEY" zvm_replay_exit
 
   # Open URL under cursor
   zvm_bindkey vicmd 'gx' zvm_open_under_cursor
