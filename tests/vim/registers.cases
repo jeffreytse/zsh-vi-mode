@@ -1,4 +1,4 @@
-# Registers: "a-"z ("A-"Z append), "0, "_ and "".
+# Registers: "a-"z ("A-"Z append), "0, "1-"9, "-, "_ and "".
 
 # --- Named registers -------------------------------------------------------
 "ayiw$"ap 0 ab cd
@@ -43,6 +43,46 @@ yiwwdiwP 0 ab cd
 yiww"ayiw"0P 0 ab cd
 "0p 0 ab
 yyjdd"0p 0 a\nb\nc
+
+# --- Registers 1-9: the last deletes of lines -----------------------------
+dd"1p 0 a\nb\nc
+dddd"1p 0 a\nb\nc
+dddd"2p 0 a\nb\nc
+dddddd"3P 0 a\nb\nc\nd
+dddddd"1p"2p"3p 0 a\nb\nc\nd
+yydd"1p 0 a\nb
+dj"1p 0 a\nb\nc
+Vjd"1p 0 a\nb\nc
+cjX<Esc>"1p 0 a\nb\nc
+d/c<CR>"1p 0 ab cd
+d%"1p 1 x(a)y
+dw"1p 0 ab cd
+"add"1p 0 a\nb
+"_dd"1p 0 a\nb
+yy"1p 0 a\nb
+dd"9p 0 a\nb
+dd"1p.. 0 a\nb\nc\nd
+dddddd"1p.. 0 a\nb\nc\nd
+dddd"1pu. 0 a\nb\nc
+d$j"1p 0 ab\ncd
+"2dd"2p 0 a\nb
+"2dd"1p 0 a\nb
+"add"Add"1p 0 a\nb\nc
+"add"Add"2p 0 a\nb\nc
+"+dd"1p 0 a\nb
+
+# --- Register -: the last delete within a line ------------------------------
+dw"-p 0 ab cd
+x"-p 0 abc
+dwx$"-p 0 ab cd
+dd"-p 0 a\nb
+dwdd"-p 0 ab\ncd
+cwX<Esc>$"-p 0 ab cd
+d/c<CR>$"-p 0 ab cd
+"adw$"-p 0 ab cd
+yiw"-p 0 ab
+viwd$"-p 0 ab cd
+"-p 0 ab
 
 # --- The black hole --------------------------------------------------------
 yiww"_dwP 0 ab cd ef

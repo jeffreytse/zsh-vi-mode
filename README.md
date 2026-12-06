@@ -108,7 +108,7 @@ smile suddenly appeared on your face like regaining a good life.
 - 💡 Text Objects (A word, inner word, etc.).
 - 🔎 Searching history.
 - ❇️  Undo, Redo, Cut, Copy, Paste, and Delete.
-- 🗂️ Registers (`"a`–`"z`, `"A`–`"Z` to append, `"0`, `"_`, `"+` and `"*`).
+- 🗂️ Registers (`"a`–`"z`, `"A`–`"Z` to append, `"0`, `"1`–`"9`, `"-`, `"_`, `"+` and `"*`).
 - 🪐 Better surrounds functionality (Add, Replace, Delete, Move Around, and Highlight).
 - 🧽 Switch keywords (Increase/Decrease Number, Boolean, Weekday, Month, etc.).
 - ⚙️  Open under cursor URL or file path with charming `gx`.
