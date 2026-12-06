@@ -61,7 +61,6 @@ xu 0 abc
 3oX<Esc>u 0 a
 3iX<Esc>u 1 ab
 3IX<Esc>u 1 ab
-@known-bug the cursor after undo or redo isn't where Vim puts it
 3AX<Esc>u 0 ab
 3OX<Esc>u 0 a
 2gIX<Esc>u 1 ab

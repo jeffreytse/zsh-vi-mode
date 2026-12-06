@@ -4845,7 +4845,6 @@ function zvm_insert_bol() {
   zvm_record_change "${NUMERIC:-}" $ZVM_INSERT_MODE true
 }
 
-# Append at the end of the line
 # Insert at the beginning of the line (gI)
 function zvm_insert_bol_column0() {
   ZVM_INSERT_MODE='gI'
@@ -4856,10 +4855,12 @@ function zvm_insert_bol_column0() {
   zvm_record_change "${NUMERIC:-}" $ZVM_INSERT_MODE true
 }
 
+# Append at the end of the line (a count repeats the insert, so it
+# mustn't move the cursor down lines as vi-end-of-line takes it)
 function zvm_append_eol() {
   ZVM_INSERT_MODE='A'
   ZVM_INSERT_COUNT=${NUMERIC:-1}
-  zle vi-end-of-line
+  zle vi-end-of-line -n 1
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT
   zvm_record_change "${NUMERIC:-}" $ZVM_INSERT_MODE true

@@ -33,3 +33,10 @@ i<End>X<Esc>	0	abc	3	n	abcX
 i<Del><Esc>	1	abc	0	n	ac
 RXY<Esc>	0	abcd	1	n	XYcd
 RXYZW<Esc>	1	abc	4	n	aXYZW
+3AX<Esc>	0	abc	5	n	abcXXX
+2AXY<Esc>	1	abc	6	n	abcXYXY
+3AX<Esc>	0	abc\ndef\nghi	5	n	abcXXX\ndef\nghi
+3A	0	abc	3	i	abc
+3IX<Esc>	2	  abc	4	n	  XXXabc
+3IX<Esc>	0	abc\ndef\nghi	2	n	XXXabc\ndef\nghi
+3gIX<Esc>	4	  abc	2	n	XXX  abc
