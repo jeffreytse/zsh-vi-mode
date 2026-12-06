@@ -55,12 +55,9 @@ gui` 4 X `A B` Y
 gua` 4 X `A B` Y
 guib 4 X (A {B} C) Y
 guab 4 X (A {B} C) Y
-@known-bug the iB and aB text objects aren't supported
 guiB 4 X (A {B} C) Y
-@known-bug the iB and aB text objects aren't supported
 guaB 4 X (A {B} C) Y
 gu% 2 X (A B) Y
-@known-bug a search isn't supported as a motion
 gu/D<CR> 1 ABC,DEF,GHI,JKL
 2guw 0 ONE TWO.THREE  FOUR FIVE
 gu2w 0 ONE TWO.THREE  FOUR FIVE

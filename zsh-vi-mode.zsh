@@ -2013,7 +2013,7 @@ function zvm_navigation_handler() {
   return $exit_code
 }
 
-# The motions an operator (c, d, y, g~, gu, gU) takes, and their type,
+# The motions an operator (c, d, y, g~, gu, gU, >, <) takes, and their type,
 # as in Vim: exclusive (the text up to the motion's end, not the
 # character there), inclusive (with it) or linewise (whole lines). Run by
 # zvm_motion.
@@ -2025,17 +2025,19 @@ typeset -gA ZVM_MOTION_TYPES=(
   f inclusive  t inclusive  F exclusive  T exclusive
   ';' find  ',' find
   '%' inclusive
+  # a search: / or ? and the text typed
+  / exclusive  '?' exclusive
   j linewise  k linewise  '+' linewise  '-' linewise  _ linewise
   G linewise  gg linewise
   # the operator typed twice (dd, cc, yy): count lines, the cursor's first
   c linewise  d linewise  y linewise
 )
 
-# The motion of the keys (for f, t, F and T, without their character),
-# in REPLY; returns 1 if they aren't a motion an operator takes
+# The motion of the keys (for f, t, F and T, without their character,
+# for / and ? without the text searched), in REPLY; returns 1 if they aren't a motion an operator takes
 function zvm_motion_name() {
   REPLY=$1
-  [[ $REPLY == [fFtT]? ]] && REPLY=${REPLY[1]}
+  [[ $REPLY == [fFtT]? || $REPLY == [/?]* ]] && REPLY=${REPLY[1]}
   (( ${+ZVM_MOTION_TYPES[$REPLY]} ))
 }
 
@@ -2137,6 +2139,9 @@ function zvm_motion() {
       zvm_move_around_surround
       (( CURSOR == start )) && return 1
       ;;
+    [/?]*)
+      zvm_search ${motion[1]} "${motion:1}" $count || return 1
+      ;;
     j|'+'|k|'-'|_|[cdy])
       # Lines down (up), as far as there are (none: the motion fails)
       local nl=$'\n'
@@ -2180,6 +2185,113 @@ function zvm_motion() {
   # A word motion that can't move fails (e.g. b at the start)
   [[ $motion == (w|W|e|E|b|B|ge|gE) ]] && (( CURSOR == start )) && return 1
   REPLY=$type
+}
+
+# The pattern searched last by / or ? after an operator
+typeset -g ZVM_SEARCH_TEXT=
+
+# Turn a Vim search pattern (the default, 'magic' syntax) into an
+# extended regular expression matched at the start of a string, in REPLY:
+# . * [...] ^ $ \+ \? \= \(\) \| \{n,m} \s \S \d \D \w \W \a \t \n. Other
+# characters, and the ones special only in a regular expression (+ ? ( )
+# | { }), match themselves.
+function zvm_search_regex() {
+  local pat=$1 out= c n
+  local -i i=1 len=$#pat
+  local -A classes=(s '[[:blank:]]' S '[^[:blank:]]' d '[0-9]' D '[^0-9]'
+    w '[[:alnum:]_]' W '[^[:alnum:]_]' a '[[:alpha:]]' t $'\t' n $'\n')
+  while (( i <= len )); do
+    c=${pat[i]}
+    if [[ $c == \\ ]] && (( i < len )); then
+      (( i++ ))
+      n=${pat[i]}
+      case $n in
+        [+\(\)\|]) out+=$n;;
+        [?=]) out+='?';;
+        '{')
+          # \{n,m}: copied up to its }
+          out+='{'
+          while (( i < len )) && [[ ${pat[i+1]} != '}' ]]; do
+            (( i++ )); out+=${pat[i]}
+          done
+          (( i < len )) && { (( i++ )); out+='}' }
+          ;;
+        [\<\>]) ;;
+        *)
+          if (( ${+classes[$n]} )); then
+            out+=${classes[$n]}
+          else
+            out+=\\$n
+          fi
+          ;;
+      esac
+    elif [[ $c == '[' ]] && [[ ${pat:$i} == *']'* ]]; then
+      # A bracket expression, copied as it is (] first is one of its
+      # characters)
+      out+=$c
+      (( i++ ))
+      [[ ${pat[i]} == '^' ]] && { out+='^'; (( i++ )) }
+      [[ ${pat[i]} == ']' ]] && { out+=']'; (( i++ )) }
+      while (( i <= len )) && [[ ${pat[i]} != ']' ]]; do
+        out+=${pat[i]}; (( i++ ))
+      done
+      out+=']'
+    elif [[ $c == '^' ]] && (( i == 1 )); then
+      out+='^'
+    elif [[ $c == '$' ]] && (( i == len )); then
+      out+='$'
+    elif [[ $c == [.*] ]]; then
+      out+=$c
+    else
+      # Literal: escape what is special in a regular expression
+      [[ $c == [\^\$+?\(\)\|\{\}\]\\] ]] && out+=\\
+      out+=$c
+    fi
+    (( i++ ))
+  done
+  REPLY=$out
+}
+
+# Whether a Vim search pattern (from zvm_search_regex) matches at a
+# position: zvm_search_at <pos> <regex>. ^ and $ match at the start and
+# end of a line.
+function zvm_search_at() {
+  local MATCH MBEGIN MEND match mbegin mend
+  local -i pos=$1
+  local re=$2
+  if [[ $re == '^'* ]]; then
+    (( pos == 0 )) || [[ ${BUFFER:$((pos-1)):1} == $'\n' ]] || return 1
+    re=${re:1}
+  fi
+  [[ $re == *'$' && $re != *'\$' ]] && re="${re%\$}(\$|"$'\n'")"
+  [[ ${BUFFER:$pos} =~ "^($re)" ]]
+}
+
+# Move the cursor to the count-th match of a Vim search pattern forward
+# (/) or backward (?), wrapping around the end of the buffer as Vim does
+# by default. No pattern searches the last one again. Returns 1 when
+# there is no match.
+function zvm_search() {
+  local dir=$1 text=${2:-$ZVM_SEARCH_TEXT} REPLY
+  local -i count=${3:-1} pos=$CURSOR size=$#BUFFER n i k found
+  [[ -n $text ]] || return 1
+  ZVM_SEARCH_TEXT=$text
+  zvm_search_regex "$text"
+  local re=$REPLY
+  for (( n = 0; n < count; n++ )); do
+    found=0
+    for (( k = 1; k <= size; k++ )); do
+      if [[ $dir == / ]]; then
+        (( i = (pos + k) % size ))
+      else
+        (( i = (pos - k + size) % size ))
+      fi
+      zvm_search_at $i "$re" && { found=1; break }
+    done
+    (( found )) || return 1
+    pos=i
+  done
+  CURSOR=$pos
 }
 
 # The range an operator works on with a motion:
@@ -2277,12 +2389,18 @@ function zvm_operator_range() {
 # fails (nothing is done), otherwise the operator is done or, while only
 # selecting a range (ZVM_RANGE_SELECT_ONLY), the range is selected.
 function zvm_operator_motion() {
-  local op=$1
-  local -i start=$CURSOR
   local -a reply
   zvm_operator_range "$@" || return 1
-  local -i from=${reply[1]} to=${reply[2]} end=${reply[4]}
-  local type=${reply[3]}
+  zvm_operator_apply $1 ${reply[1]} ${reply[2]} ${reply[3]} ${reply[4]}
+}
+
+# Apply an operator to a range: zvm_operator_apply <operator> <start>
+# <end> <type> <where the motion went>, the range being from start up to
+# end (not included), whole lines when the type is linewise
+function zvm_operator_apply() {
+  local op=$1 type=$4
+  local -i start=$CURSOR from=$2 to=$3 end=$5
+  local -a reply
 
   # Shifting takes the lines of the range, even an empty one (>0 at the
   # start of a line)
@@ -2328,6 +2446,88 @@ function zvm_operator_motion() {
     fi
   fi
   return 0
+}
+
+# The class of the character at a position for iw (blank, word or
+# other characters) or iW (blank or not), in REPLY
+function zvm_char_class() {
+  local c=${BUFFER:$1:1}
+  if [[ $c == [[:blank:]] ]]; then
+    REPLY=0
+  elif [[ $2 == W || $c == [[:alnum:]_] ]]; then
+    REPLY=1
+  else
+    REPLY=2
+  fi
+}
+
+# The range of a text object worked out here, in the caller's reply as
+# (start end type), the end not included: iw and iW with a count (each
+# counts a word or the blanks between words, on the cursor's line), ip
+# and ap. Returns 1 when there is no such object.
+function zvm_text_object() {
+  local obj=$1
+  local -i count=${2:-1} n cls
+  case $obj in
+    i[wW])
+      zvm_line_at $CURSOR
+      local -i bol=${reply[1]} eol=${reply[2]} from=$CURSOR to=$CURSOR
+      (( eol > bol )) || return 1
+      zvm_char_class $from ${obj[2]}; cls=$REPLY
+      while (( from > bol )); do
+        zvm_char_class $(( from - 1 )) ${obj[2]}
+        (( REPLY == cls )) || break
+        (( from-- ))
+      done
+      for (( n = 0; n < count; n++ )); do
+        (( to < eol )) || return 1
+        zvm_char_class $to ${obj[2]}; cls=$REPLY
+        while (( to < eol )); do
+          zvm_char_class $to ${obj[2]}
+          (( REPLY == cls )) || break
+          (( to++ ))
+        done
+      done
+      reply=($from $to inclusive)
+      ;;
+    [ia]p)
+      # Paragraphs are runs of lines with text or of blank lines; ap also
+      # takes the blank lines after (else before) the paragraph
+      local -a lines
+      lines=("${(@ps:\n:)BUFFER}")
+      zvm_line_at $CURSOR
+      local -i total=$#lines line=$(( reply[3] + 1 ))
+      local -i first=line last=$(( line - 1 )) runs=count blank b
+      [[ ${obj[1]} == a ]] && (( runs *= 2 ))
+      [[ -z ${lines[line]//[[:blank:]]/} ]] && blank=1 || blank=0
+      while (( first > 1 )); do
+        [[ -z ${lines[first-1]//[[:blank:]]/} ]] && cls=1 || cls=0
+        (( cls == blank )) || break
+        (( first-- ))
+      done
+      for (( n = 0; n < runs && last < total; n++ )); do
+        [[ -z ${lines[last+1]//[[:blank:]]/} ]] && cls=1 || cls=0
+        while (( last < total )); do
+          [[ -z ${lines[last+1]//[[:blank:]]/} ]] && b=1 || b=0
+          (( b == cls )) || break
+          (( last++ ))
+        done
+      done
+      if (( n < runs )); then
+        # No blank lines after the last paragraph: those before it
+        [[ ${obj[1]} == a ]] && (( blank == 0 && runs - n == 1 )) || return 1
+        while (( first > 1 )) && [[ -z ${lines[first-1]//[[:blank:]]/} ]]; do
+          (( first-- ))
+        done
+      fi
+      zvm_line_start $(( first - 1 ))
+      local -i from=$REPLY
+      zvm_line_start $(( last - 1 ))
+      zvm_line_at $REPLY
+      reply=($from ${reply[2]} linewise)
+      ;;
+    *) return 1;;
+  esac
 }
 
 # Shift the lines from offset $2 to offset $3 right (>) or left (<), $4
@@ -2535,6 +2735,28 @@ function zvm_range_handler() {
     fi
     if [[ ( $motion != [cdy] || $motion == $op ) ]] &&
       zvm_motion_name "$motion"; then
+      # / and ? take the text to search, up to Enter (Esc, or Backspace
+      # with nothing typed, cancels)
+      if [[ $motion == [/?]* ]]; then
+        zvm_enter_oppend_mode
+        while [[ $motion != *$'\r' ]]; do
+          zle -M "$motion"
+          zvm_update_cursor
+          read -k 1 key
+          case $key in
+            $'\e') motion=; break;;
+            $'\r'|$'\n') motion+=$'\r';;
+            $'\x7f'|$'\b')
+              (( $#motion > 1 )) || { motion=; break }
+              motion=${motion:0:-1}
+              ;;
+            *) motion+=$key;;
+          esac
+        done
+        zle -M ''
+        zvm_exit_oppend_mode
+        [[ -n $motion ]] || return $ZVM_RANGE_HANDLER_RET_CANCEL
+      fi
       # f, t, F and T take a character
       if [[ $motion == [fFtT] ]]; then
         zvm_enter_oppend_mode
@@ -2554,12 +2776,34 @@ function zvm_range_handler() {
       else
         keys=$op$motion
       fi
-      zvm_operator_motion $op "$motion" $count $given ||
+      zvm_operator_motion $op "${motion%$'\r'}" $count $given ||
         return $ZVM_RANGE_HANDLER_RET_CANCEL
       $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
       if $ZVM_REPEAT_MODE; then
         zvm_exit_visual_mode false
       elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
+        cmds+=($keys)
+        zvm_reset_repeat_commands $cmds
+      fi
+      return $ZVM_RANGE_HANDLER_RET_OK
+    fi
+  fi
+
+  # Text objects worked out here: ip and ap, and iw and iW with a count
+  if [[ $op == (c|d|y|g~|gu|gU|'>'|'<') &&
+    ${keys:$oplen} =~ '^([1-9][0-9]*)?([ia])([pwW])$' ]]; then
+    local -i tcount=$(( leading * ${match[1]:-1} ))
+    local obj=${match[2]}${match[3]}
+    if [[ $obj == ?p ]] || { (( tcount > 1 )) && [[ $obj == i? ]] }; then
+      local -a reply
+      zvm_text_object $obj $tcount || return $ZVM_RANGE_HANDLER_RET_CANCEL
+      zvm_operator_apply $op ${reply[1]} ${reply[2]} ${reply[3]} ${reply[1]} ||
+        return $ZVM_RANGE_HANDLER_RET_CANCEL
+      $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
+      if $ZVM_REPEAT_MODE; then
+        zvm_exit_visual_mode false
+      elif [[ $op == (c|d|g~|gu|gU|'>'|'<') ]]; then
+        (( tcount > 1 )) && keys=$op$tcount$obj
         cmds+=($keys)
         zvm_reset_repeat_commands $cmds
       fi
@@ -2979,7 +3223,9 @@ function zvm_search_surround() {
 }
 
 # Search the innermost bracket pair around the cursor, nested pairs are
-# skipped (e.g. `f((a) b)` with the cursor at `b` gets the outer pair)
+# skipped (e.g. `f((a) b)` with the cursor at `b` gets the outer pair).
+# Outside any pair, the next one after the cursor, as in Vim (not past a
+# closing bracket)
 function zvm_search_bracket() {
   local open=$1 close=$2 cursor=${3:-$CURSOR}
   local i= c= depth=0 bpos=-1 epos=-1
@@ -2994,6 +3240,13 @@ function zvm_search_bracket() {
         (( depth == 0 )) && { bpos=$i; break }
         ((depth--))
       fi
+    done
+  fi
+  if (( bpos < 0 )); then
+    for ((i=cursor+1; i<$#BUFFER; i++)); do
+      c=${BUFFER:$i:1}
+      [[ $c == "$close" ]] && return
+      [[ $c == "$open" ]] && { bpos=$i; break }
     done
   fi
   (( bpos >= 0 )) || return

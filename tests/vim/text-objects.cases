@@ -51,3 +51,59 @@ da{ 3 {a; b}
 di< 3 <a b>
 da< 3 <a b>
 ci(X<Esc> 2 f() x
+
+# --- A pair after the cursor, when it isn't inside one ---
+di( 0 x (a b) y
+di( 0 x\n(a b) y
+di( 8 x (a b) y (c)
+di( 0 x ) (a) y
+da[ 0 x [a] y
+ci{X<Esc> 0 f {a} g
+di( 0 x (a (b)) y
+
+# --- Words with a count ---
+d3iw 6 one two.three  four five
+d4iw 6 one two.three  four five
+d2iw 12 one two.three  four five
+d2iW 6 one two.three  four five
+d3iW 6 one two.three  four five
+y2iw 6 one two.three  four five
+gU2iw 6 one two.three  four five
+d2iw. 0 aa bb cc dd ee
+
+# --- Paragraphs ---
+dip 0 a\nb\n\nc
+dap 0 a\nb\n\nc
+dip 2 a\n\n\nb
+dap 2 a\n\n\nb
+d2ip 0 a\n\nb\nc
+dap 4 a\n\nb
+yip 2 a\nb\nc
+cipX<Esc> 0 a\nb\n\nc
+gUap 0 a\nb\n\nc
+dap. 0 a\n\nb\n\nc\n\nd
+
+# --- A search as a motion ---
+d/c<CR> 0 ab cd
+d/cd<CR> 0 ab cd cd
+d2/cd<CR> 0 ab cd cd ef
+2d/cd<CR> 0 ab cd cd ef
+d/zz<CR> 0 ab cd
+d/ab<CR> 3 ab cd
+d?a<CR> 4 ab cd
+d?cd<CR> 4 ab cd
+d/x<Esc> 0 ab x
+d/xy<BS><CR> 0 ab x
+d/c<CR>. 0 ab cd cd cd
+y/c<CR> 3 ab xy cd
+d/b<CR> 0 aa\nbb
+d/.<CR> 0 a b.c
+d/b.<CR> 0 a b. bx
+d/\.<CR> 0 a b.c
+d/x\+<CR> 0 a xxb
+d/^c<CR> 0 abc\ncd
+d/b$<CR> 0 ab b\nc
+d/[0-9]<CR> 0 ab 3c
+d/\d\d<CR> 0 a1 22
+d/(<CR> 0 ab (c)
+d/a\|c<CR> 1 ab c
