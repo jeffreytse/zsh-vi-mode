@@ -5177,49 +5177,49 @@ function zvm_clipboard_detect() {
   # foreground to serve the selection are left to fork (e.g. no
   # `xsel --nodetach` or `xclip -quiet`).
   local copy= paste=
-  if zvm_exist_command pbcopy && zvm_exist_command pbpaste; then
+  if zvm_exist_program pbcopy && zvm_exist_program pbpaste; then
     copy='env -u LC_ALL LC_CTYPE=UTF-8 pbcopy'
     paste='env -u LC_ALL LC_CTYPE=UTF-8 pbpaste'
   elif [[ -n $WAYLAND_DISPLAY ]] &&
-    zvm_exist_command wl-copy && zvm_exist_command wl-paste; then
+    zvm_exist_program wl-copy && zvm_exist_program wl-paste; then
     copy='wl-copy --type text/plain'
     paste='wl-paste --no-newline'
   elif [[ -n $WAYLAND_DISPLAY ]] &&
-    zvm_exist_command waycopy && zvm_exist_command waypaste; then
+    zvm_exist_program waycopy && zvm_exist_program waypaste; then
     copy='waycopy'
     paste='waypaste'
-  elif [[ -n $DISPLAY ]] && zvm_exist_command xsel &&
+  elif [[ -n $DISPLAY ]] && zvm_exist_program xsel &&
     xsel -o -b >/dev/null 2>&1; then
     copy='xsel --clipboard -i'
     paste='xsel --clipboard -o'
-  elif [[ -n $DISPLAY ]] && zvm_exist_command xclip; then
+  elif [[ -n $DISPLAY ]] && zvm_exist_program xclip; then
     copy='xclip -selection clipboard'
     paste='xclip -selection clipboard -o'
-  elif zvm_exist_command lemonade; then
+  elif zvm_exist_program lemonade; then
     copy='lemonade copy'
     paste='lemonade paste'
-  elif zvm_exist_command doitclient; then
+  elif zvm_exist_program doitclient; then
     copy='doitclient wclip'
     paste='doitclient wclip -r'
-  elif zvm_exist_command win32yank.exe; then
+  elif zvm_exist_program win32yank.exe; then
     copy='win32yank.exe -i --crlf'
     paste='win32yank.exe -o --lf'
-  elif zvm_exist_command putclip && zvm_exist_command getclip; then
+  elif zvm_exist_program putclip && zvm_exist_program getclip; then
     copy='putclip'
     paste='getclip'
-  elif zvm_exist_command clip.exe && zvm_exist_command powershell.exe; then
+  elif zvm_exist_program clip.exe && zvm_exist_program powershell.exe; then
     # WSL
     copy='clip.exe'
     paste="powershell.exe -NoProfile -NoLogo -Command Get-Clipboard | tr -d '\\r'"
-  elif zvm_exist_command clip && zvm_exist_command powershell; then
+  elif zvm_exist_program clip && zvm_exist_program powershell; then
     # Cygwin, MSYS2
     copy='clip'
     paste="powershell -NoProfile -NoLogo -Command Get-Clipboard | tr -d '\\r'"
-  elif zvm_exist_command termux-clipboard-set &&
-    zvm_exist_command termux-clipboard-get; then
+  elif zvm_exist_program termux-clipboard-set &&
+    zvm_exist_program termux-clipboard-get; then
     copy='termux-clipboard-set'
     paste='termux-clipboard-get'
-  elif [[ -n $TMUX ]] && zvm_exist_command tmux; then
+  elif [[ -n $TMUX ]] && zvm_exist_program tmux; then
     # tmux >= 3.2 can also forward the buffer to the system clipboard
     local version=${${(s: :)$(tmux -V 2>/dev/null)}[2]}
     if autoload -Uz is-at-least &&
@@ -5751,6 +5751,12 @@ function zvm_init() {
 # Check if a command is existed
 function zvm_exist_command() {
   command -v "$1" >/dev/null
+}
+
+# Check if a program is installed: a function or an alias of that name
+# doesn't count (e.g. for the clipboard commands, which run through env)
+function zvm_exist_program() {
+  whence -p "$1" >/dev/null
 }
 
 # Execute commands

@@ -40,6 +40,18 @@ test_macos_pbcopy() {
   assert_eq "$REPLY" "env -u LC_ALL LC_CTYPE=UTF-8 pbcopy | env -u LC_ALL LC_CTYPE=UTF-8 pbpaste"
 }
 
+test_functions_are_not_clipboard_tools() {
+  # A pbcopy function (or alias) can't run through env as the commands
+  # found do: the next tool found is used instead (#420)
+  pbcopy() { :; }; pbpaste() { :; }
+  alias pbcopy=true pbpaste=true
+  stub wl-copy; stub wl-paste
+  WAYLAND_DISPLAY=wayland-0
+  detect
+  unfunction pbcopy pbpaste; unalias pbcopy pbpaste
+  assert_eq "$REPLY" "wl-copy --type text/plain | wl-paste --no-newline"
+}
+
 test_wayland_wl_clipboard() {
   stub wl-copy; stub wl-paste
   WAYLAND_DISPLAY=wayland-0
