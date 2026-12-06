@@ -32,3 +32,10 @@ i<End>X<Esc> 0 abc
 i<Del><Esc> 1 abc
 RXY<Esc> 0 abcd
 RXYZW<Esc> 1 abc
+3AX<Esc> 0 abc
+2AXY<Esc> 1 abc
+3AX<Esc> 0 abc\ndef\nghi
+3A 0 abc
+3IX<Esc> 2   abc
+3IX<Esc> 0 abc\ndef\nghi
+3gIX<Esc> 4   abc
