@@ -7,12 +7,20 @@ on:
 
 jobs:
   test:
+    name: test (${{ matrix.os }}${{ matrix.shard && format(', {0}', matrix.shard) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # The macOS runners are slow: split their tests over 3 machines
+        include:
+          - os: ubuntu-latest
+          - os: macos-latest
+            shard: 1/3
+          - os: macos-latest
+            shard: 2/3
+          - os: macos-latest
+            shard: 3/3
     runs-on: ${{ matrix.os }}
-    # (the macOS runners are slow: the tests took up to 15 minutes there)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -32,9 +40,11 @@ jobs:
           screen -v || true
 
       - name: Test
-        run: make test
+        run: make test ARGS="${{ matrix.shard && format('-s {0}', matrix.shard) || '' }}"
 
       - name: Performance
+        # (once per OS)
+        if: matrix.shard != '2/3' && matrix.shard != '3/3'
         run: make perf
 
   # The oldest zsh the README supports, and a few releases since, built

@@ -4,7 +4,12 @@
 # usage: zsh tests/run.zsh [options] [path...]
 #
 #   path         test files or directories (default: unit behavior vim e2e)
-#   -j N         parallel jobs (default: number of CPUs)
+#   -j N         parallel jobs (default: 3 per CPU: the session tests
+#                mostly wait for the shell under test, not use a CPU).
+#                Long files are spread over several jobs, each running a
+#                part of their tests.
+#   -s I/N       run only shard I of N (e.g. 2/3) of the jobs, to split a
+#                run across machines
 #   -e ENGINE    readkey engine for session tests: nex, zle or all (default all)
 #   -k PATTERN   only run tests whose name contains PATTERN (zsh glob)
 #   -v           also list passing tests
@@ -22,12 +27,13 @@ zmodload zsh/datetime zsh/zselect
 
 local root=${0:A:h:h}
 local exec=$root/tests/lib/exec.zsh
-local jobs_max= engine_opt=all pattern= verbose=false
+local jobs_max= engine_opt=all pattern= verbose=false shard=
 
 local -A opts
-while getopts 'j:e:k:vh' opt; do
+while getopts 'j:s:e:k:vh' opt; do
   case $opt in
     j) jobs_max=$OPTARG;;
+    s) shard=$OPTARG;;
     e) engine_opt=$OPTARG;;
     k) pattern=$OPTARG;;
     v) verbose=true;;
@@ -40,6 +46,10 @@ shift $(( OPTIND - 1 ))
 if [[ -z $jobs_max ]]; then
   jobs_max=$( (getconf _NPROCESSORS_ONLN || sysctl -n hw.ncpu || nproc) 2>/dev/null | head -1)
   [[ $jobs_max == <-> ]] || jobs_max=4
+  (( jobs_max *= 3 ))
+fi
+if [[ -n $shard ]] && { [[ $shard != <1->/<1-> ]] || (( ${shard%/*} > ${shard#*/} )) }; then
+  print -u2 "bad shard (I/N, 1 <= I <= N): $shard"; return 2
 fi
 
 local -a engines
@@ -54,7 +64,8 @@ local -a targets files
 if (( $# )); then
   targets=("$@")
 else
-  targets=($root/tests/unit $root/tests/behavior $root/tests/vim $root/tests/e2e)
+  # (the slower files first, so that none is left running alone at the end)
+  targets=($root/tests/e2e $root/tests/behavior $root/tests/unit $root/tests/vim)
 fi
 local t
 for t in $targets; do
@@ -70,15 +81,53 @@ done
 files=(${(u)files})
 (( $#files )) || { print -u2 "no test files found"; return 2 }
 
-# Build the job list: "file engine"
-local -a job_file job_engine
-local f e
-for f in $files; do
-  case $f in
-    */tests/unit/*|*/tests/e2e/*) job_file+=($f); job_engine+=(nex);;
-    *) for e in $engines; do job_file+=($f); job_engine+=($e); done;;
+# parts_of <file>  -- REPLY: how many jobs to spread the file over, so
+# that none takes much longer than the others (the slowest one sets how
+# long the whole run takes). A Vim case takes about 0.3s: aim for 4s a
+# job. A behavior test takes seconds, some much longer: one job each.
+parts_of() {
+  local -i n
+  case $1 in
+    *.cases)
+      n=$(grep -cvE '^[[:space:]]*(#|@|$)' $1)
+      REPLY=$(( (n * 3 + 39) / 40 ));;
+    */tests/behavior/*)
+      n=$(grep -cE '^(function[[:space:]]+)?test_' $1)
+      REPLY=$n;;
+    *) REPLY=1;;
   esac
+  (( REPLY >= 1 )) || REPLY=1
+}
+
+# Build the job list: "file engine part"
+local -a job_file job_engine job_part
+local f e
+local -i p
+for f in $files; do
+  parts_of $f
+  for (( p = 1; p <= REPLY; p++ )); do
+    case $f in
+      */tests/unit/*|*/tests/e2e/*)
+        job_file+=($f); job_engine+=(nex); job_part+=($p/$REPLY);;
+      *)
+        for e in $engines; do
+          job_file+=($f); job_engine+=($e); job_part+=($p/$REPLY)
+        done;;
+    esac
+  done
 done
+
+# One shard of the jobs: every N-th one, from the I-th, so that each shard
+# gets a mix of long and short files
+if [[ -n $shard ]]; then
+  local -i si=${shard%/*} sn=${shard#*/} j
+  local -a sf se sp
+  for (( j = si; j <= $#job_file; j += sn )); do
+    sf+=(${job_file[j]}) se+=(${job_engine[j]}) sp+=(${job_part[j]})
+  done
+  job_file=($sf) job_engine=($se) job_part=($sp)
+  (( $#job_file )) || { print -u2 "shard $shard has no tests"; return 0 }
+fi
 
 local out=$(mktemp -d "${TMPDIR:-/tmp}/zvm-run.XXXXXX")
 trap "command rm -rf -- ${(q)out}" EXIT INT TERM
@@ -102,6 +151,7 @@ flush() {
     rel=${job_file[printed]#$root/}
     label=$rel
     [[ $rel == tests/(behavior|vim|perf)/* ]] && label+=" [${job_engine[printed]}]"
+    [[ ${job_part[printed]} != 1/1 ]] && label+=" (part ${job_part[printed]})"
     local -i f_ok=0 f_fail=0 f_skip=0 f_xfail=0
     local body= finished=false
     while IFS= read -r line; do
@@ -126,11 +176,12 @@ flush() {
     local mark="${green}✓${reset}"
     (( f_fail )) && mark="${red}✗${reset}"
     (( f_ok + f_fail == 0 && f_skip )) && mark="${yellow}-${reset}"
+    local secs=$(<$out/$printed.done)
     local counts="$f_ok passed"
     (( f_fail )) && counts+=", $f_fail failed"
     (( f_skip )) && counts+=", $f_skip skipped"
     (( f_xfail )) && counts+=", $f_xfail known bug${${f_xfail:#1}:+s}"
-    print -r -- "$mark $label ${dim}($counts)${reset}"
+    print -r -- "$mark $label ${dim}($counts, ${$(( secs ))%.*}s)${reset}"
     [[ -n $body ]] && print -rn -- "$body"
     (( printed++ ))
   done
@@ -146,8 +197,9 @@ while (( printed <= total )); do
   # Start new jobs
   while (( next <= total && $#pids < jobs_max )); do
     (
-      zsh -f $exec ${job_file[next]} ${job_engine[next]} "$pattern" > $out/$next.log 2>&1
-      : > $out/$next.done
+      local -F t0=$EPOCHREALTIME
+      zsh -f $exec ${job_file[next]} ${job_engine[next]} "$pattern" ${job_part[next]} > $out/$next.log 2>&1
+      print -r -- $(( EPOCHREALTIME - t0 )) > $out/$next.done
     ) &
     pids+=($!)
     (( next++ ))

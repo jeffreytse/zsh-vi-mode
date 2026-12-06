@@ -22,7 +22,7 @@ setup_file() {
 # raw <bytes>  -- send bytes exactly as a terminal would, then read state
 raw() {
   zs_send "$1"
-  zs_sleep $ZS_SETTLE
+  zs_settle
   zs_dump
 }
 

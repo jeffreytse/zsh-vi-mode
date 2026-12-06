@@ -9,6 +9,7 @@ make test ARGS="-e nex"   # one engine (nex or zle)
 make test ARGS="-k yank"  # only tests whose name contains "yank"
 make test ARGS="-v"       # list every test, and the known bugs
 zsh tests/run.zsh tests/behavior/keys.test.zsh   # a single file
+make test ARGS="-s 2/3"   # the 2nd of 3 shards, to split a run across machines
 make perf                 # timing budgets (not part of make test)
 ```
 
@@ -130,6 +131,11 @@ After `zs_keys`/`zs_eval`/`zs_dump` these are set: `zs_buffer`, `zs_cursor`,
 `ZS_DUMP_VARS`. `ZS_OUT` holds what the shell wrote to the terminal since the
 last `zs_mark` (cursor sequences, OSC 52...). See the top of
 `lib/session.zsh` and `lib/tmux.zsh` for the full API.
+
+The runner spreads long files over several jobs: each behavior test runs in a
+job of its own (after its own `setup_file`), and a case file is split into
+runs of cases. So a test must not count on what an earlier test in the file
+did to the session.
 
 Assertions (`lib/harness.zsh`): `assert_eq`, `assert_ne`, `assert_contains`,
 `assert_not_contains`, `assert_match` (zsh pattern), `assert_true cmd...`,
