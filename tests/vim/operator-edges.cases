@@ -46,3 +46,17 @@ d$j. 0 abc\ndef
 cwX<Esc>w. 0 aa bb cc
 @known-bug repeating a change in the middle of the line leaves the cursor one place right
 c2wX<Esc>w. 0 a b c d e f
+
+# --- The case operators: repeated, cancelled, counted ---
+gUiww. 0 aa bb cc
+g~~j. 0 ab\ncd
+gUw2. 0 a b c d
+3guu 0 A\nB\nC\nD
+gU<Esc>x 1 abc
+gUfc 0 abcd
+2gUw 0 a b c
+gUi" 4 x "ab" y
+g~a( 3 x (Ab) y
+dd2. 0 a\nb\nc\nd
+@known-bug repeating a change in the middle of the line leaves the cursor one place right
+cwX<Esc>w2. 0 aa bb cc dd

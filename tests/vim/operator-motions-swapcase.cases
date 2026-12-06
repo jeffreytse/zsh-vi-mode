@@ -9,9 +9,7 @@ g~e 6 one two.three  four five
 g~E 6 one two.three  four five
 g~b 6 one two.three  four five
 g~B 6 one two.three  four five
-@known-bug the case operators don't take this motion
 g~ge 6 one two.three  four five
-@known-bug the case operators don't take this motion
 g~gE 6 one two.three  four five
 g~w 13 one two.three  four five
 g~e 13 one two.three  four five
@@ -28,18 +26,12 @@ g~F, 5 abc,def,ghi,jkl
 g~T, 5 abc,def,ghi,jkl
 f,g~; 0 abc,def,ghi,jkl
 f,g~, 9 abc,def,ghi,jkl
-@known-bug the case operators don't take this motion
 g~j 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 g~k 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 g~G 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 g~gg 4 aa\nbb bb\ncc\ndd
-@known-bug the case operators don't take this motion
 g~_ 4 aa\nbb bb\ncc\ndd
 g~- 4 aa\nbb bb\ncc\ndd
-@known-bug the + and - motions aren't supported
 g~+ 4 aa\nbb bb\ncc\ndd
 g~~ 4 aa\nbb bb\ncc\ndd
 g~g~ 4 aa\nbb bb\ncc\ndd
@@ -47,37 +39,21 @@ g~iw 6 one two.three  four five
 g~aw 6 one two.three  four five
 g~iW 6 one two.three  four five
 g~aW 6 one two.three  four five
-@known-bug the case operators don't take pair text objects
 g~i( 4 x (a b) y
-@known-bug the case operators don't take pair text objects
 g~a( 4 x (a b) y
-@known-bug the case operators don't take pair text objects
 g~i[ 4 x [a b] y
-@known-bug the case operators don't take pair text objects
 g~a[ 4 x [a b] y
-@known-bug the case operators don't take pair text objects
 g~i{ 4 x {a b} y
-@known-bug the case operators don't take pair text objects
 g~a{ 4 x {a b} y
-@known-bug the case operators don't take pair text objects
 g~i< 4 x <a b> y
-@known-bug the case operators don't take pair text objects
 g~a< 4 x <a b> y
-@known-bug the case operators don't take pair text objects
 g~i" 4 x "a b" y
-@known-bug the case operators don't take pair text objects
 g~a" 4 x "a b" y
-@known-bug the case operators don't take pair text objects
 g~i' 4 x 'a b' y
-@known-bug the case operators don't take pair text objects
 g~a' 4 x 'a b' y
-@known-bug the case operators don't take pair text objects
 g~i` 4 x `a b` y
-@known-bug the case operators don't take pair text objects
 g~a` 4 x `a b` y
-@known-bug the case operators don't take pair text objects
 g~ib 4 x (a {b} c) y
-@known-bug the case operators don't take pair text objects
 g~ab 4 x (a {b} c) y
 @known-bug the iB and aB text objects aren't supported
 g~iB 4 x (a {b} c) y
