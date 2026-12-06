@@ -72,7 +72,7 @@ check_prefix_bindings() {
   zs_reset 'abc' 0 n
   zs_reset 'abc' 0 $mode
   zs_send $short
-  zs_sleep 0.5
+  zs_settle
   zs_dump
   assert_eq "$zs_buffer" one "$(zt_show $short) alone ($keymap)"
   zs_reset 'abc' 0 $mode
@@ -155,7 +155,7 @@ check_prefix_keys() {
       [[ $mode == v ]] && zs_keys v
       zs_send $typed
       # A shorter binding waits for ZVM_KEYTIMEOUT
-      (( n < levels )) && zs_sleep 0.5
+      (( n < levels )) && zs_settle
       zs_dump
       assert_eq "$zs_buffer" k${n}_$kind "$kind: $(zt_show $typed) ($keymap)"
     done

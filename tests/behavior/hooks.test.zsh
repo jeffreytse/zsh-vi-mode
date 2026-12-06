@@ -37,7 +37,9 @@ test_lazy_keybinding_hooks_run_on_first_normal_mode_only() {
 }
 
 test_select_mode_hooks_see_old_then_new_mode() {
+  # (enter normal mode once first, so the lazy keybinding hooks have run)
   zs_reset 'abc' 0 i
+  zs_keys '<Esc>i'
   zs_eval 'hook_log=()'
   zs_keys '<Esc>'
   assert_eq "${zs_v[hook_log]}" 'before:i after:n'

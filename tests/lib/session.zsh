@@ -25,8 +25,8 @@
 zmodload zsh/zpty zsh/datetime zsh/zselect 2>/dev/null
 source ${${(%):-%x}:A:h}/keys.zsh
 
-typeset -g ZS_DIR= ZS_OUT= ZS_LAST_OUT=
-typeset -gF ZS_OUT_TIME=0
+typeset -g ZS_DIR= ZS_OUT= ZS_LAST_OUT= ZS_FD=
+typeset -gF ZS_OUT_TIME=0 ZS_KEY_TIME=0
 typeset -gi ZS_SEQ=0
 typeset -ga ZS_DUMP_VARS=() ZS_ENV=() ZS_POST_SETUP=()
 typeset -gA zs_v
@@ -38,10 +38,16 @@ autoload -Uz is-at-least
 typeset -g ZS_MEMO=
 is-at-least 5.9 && ZS_MEMO=' memo=zsh-vi-mode'
 
-# Long enough to cover ZVM_KEYTIMEOUT below, so an ambiguous key prefix
-# has resolved before the state is read.
-typeset -g ZS_SETTLE=${ZS_SETTLE:-0.3}
-typeset -g ZS_ESC_PAUSE=${ZS_ESC_PAUSE:-0.12}
+# After keys are sent, wait until zsh has handled them: until its output
+# has been quiet for ZS_SETTLE, which is longer than ZVM_KEYTIMEOUT below,
+# so an ambiguous key prefix has resolved before the state is read. When
+# no output comes at all, wait ZS_SETTLE_MAX from the last key instead.
+typeset -g ZS_SETTLE=${ZS_SETTLE:-0.2}
+typeset -g ZS_SETTLE_MAX=${ZS_SETTLE_MAX:-0.45}
+# The same after a lone Esc, so the next key isn't read with it as an
+# Alt-key chord: longer than ZVM_ESCAPE_KEYTIMEOUT (0.03).
+typeset -g ZS_ESC_PAUSE=${ZS_ESC_PAUSE:-0.06}
+typeset -g ZS_ESC_PAUSE_MAX=${ZS_ESC_PAUSE_MAX:-0.12}
 
 # Read whatever output is available without blocking.
 zs_drain() {
@@ -55,25 +61,60 @@ zs_drain() {
   return 0
 }
 
-# zs_settle  -- wait ZS_SETTLE, then on until the output has been quiet
-# for a moment (at most 3s more). A busy machine can still be handling
-# the keys after ZS_SETTLE, and a state read sent then would be pending
-# input to them: zsh-syntax-highlighting and zsh-autosuggestions skip
-# their work while there is any.
-zs_settle() {
-  zs_sleep $ZS_SETTLE
-  local until=$(( EPOCHREALTIME + 3 ))
-  while (( EPOCHREALTIME - ZS_OUT_TIME < 0.15 && EPOCHREALTIME < until )); do
-    zselect -t 2 2>/dev/null
+# zs_quiet <quiet> <max>  -- wait until zsh's output has been quiet for
+# <quiet> seconds since it answered the last keys sent, or for <max>
+# seconds since they were sent when it hasn't answered them at all (at
+# most 3s in all). A busy machine can still be handling the keys a while
+# after they were sent, and a state read sent then would be pending input
+# to them: zsh-syntax-highlighting and zsh-autosuggestions skip their
+# work while there is any.
+zs_quiet() {
+  local until=$(( EPOCHREALTIME + 3 )) left
+  zs_drain
+  while (( EPOCHREALTIME < until )); do
+    if (( ZS_OUT_TIME >= ZS_KEY_TIME )); then
+      left=$(( $1 - (EPOCHREALTIME - ZS_OUT_TIME) ))
+    else
+      left=$(( $2 - (EPOCHREALTIME - ZS_KEY_TIME) ))
+    fi
+    (( left <= 0 )) && break
+    zs_wait $left
     zs_drain
   done
+}
+
+# zs_settle  -- wait until the keys sent have been handled
+zs_settle() {
+  zs_quiet $ZS_SETTLE $ZS_SETTLE_MAX
+}
+
+# zs_write_keys <keys>  -- send keys (Vim notation) in chunks, pausing
+# after each lone Esc
+zs_write_keys() {
+  local chunk
+  zt_keys_to_chunks "$1"
+  for chunk in $reply; do
+    zs_send "$chunk"
+    [[ $chunk == *$'\e' ]] && zs_quiet $ZS_ESC_PAUSE $ZS_ESC_PAUSE_MAX
+  done
+}
+
+# zs_wait <seconds>  -- wait that long, or until zsh writes something
+zs_wait() {
+  local -i t=$(( $1 * 100 + 0.999 ))
+  (( t < 1 )) && t=1
+  if [[ -n $ZS_FD ]]; then
+    zselect -t $t -r $ZS_FD 2>/dev/null
+  else
+    zselect -t $t 2>/dev/null
+  fi
 }
 
 # zs_sleep <seconds>  -- wait while draining output
 zs_sleep() {
   local until=$(( EPOCHREALTIME + $1 ))
   while (( EPOCHREALTIME < until )); do
-    zselect -t 1 2>/dev/null
+    zs_wait $(( until - EPOCHREALTIME ))
     zs_drain
   done
 }
@@ -140,6 +181,9 @@ _zt_after_init() {
 if \$ZVM_INIT_DONE; then _zt_after_init; else zvm_after_init_commands+=(_zt_after_init); fi
 EOF
   zpty ZT "env -i HOME=${(q)ZS_DIR} PATH=${(q)PATH} TERM=${(q)ZS_TERM} LANG=${(q)${LANG:-en_US.UTF-8}} ZT_DIR=${(q)ZS_DIR} ${(j: :)${(@q)ZS_ENV}} zsh -f -i" || return 1
+  # (zpty leaves the pty's file descriptor in REPLY)
+  ZS_FD=
+  [[ $REPLY == <-> ]] && ZS_FD=$REPLY
   zs_sleep 0.2
   zpty -w ZT "source ${(q)ZS_DIR}/rc.zsh"
   local until=$(( EPOCHREALTIME + 10 ))
@@ -158,13 +202,16 @@ zs_stop() {
     kill -KILL $(<$ZS_DIR/pid) 2>/dev/null
   fi
   zpty -d ZT 2>/dev/null
+  ZS_FD=
   [[ -n $ZS_DIR && -d $ZS_DIR ]] && command rm -rf -- $ZS_DIR
   ZS_DIR=
   return 0
 }
 
 zs_send() {
+  zs_drain
   zpty -wn ZT "$1"
+  ZS_KEY_TIME=$EPOCHREALTIME
 }
 
 # Ask the session to write its state, then load it.
@@ -189,7 +236,7 @@ zs_dump() {
       zt_fail "no state from session (stuck?); last output: $(zt_show "${ZS_LAST_OUT: -300}")"
       return 1
     fi
-    zselect -t 1 2>/dev/null
+    zs_wait 0.01
   done
   # On a busy machine the first ^T was only slow, not dropped, so the
   # extra ones are still queued. Wait for them to be answered: left in
@@ -198,7 +245,7 @@ zs_dump() {
   if (( extra )); then
     until=$(( EPOCHREALTIME + 3 ))
     while (( zs_seq < want + extra )) && (( EPOCHREALTIME < until )); do
-      zselect -t 1 2>/dev/null
+      zs_wait 0.01
       zs_drain
       [[ -f $ZS_DIR/state ]] && source $ZS_DIR/state
     done
@@ -233,7 +280,7 @@ zs_reset() {
   # (generous: a busy CI machine can take a while to redraw)
   local until=$(( EPOCHREALTIME + 3 )) now=$lines
   while (( now <= lines )) && (( EPOCHREALTIME < until )); do
-    zselect -t 1 2>/dev/null
+    zs_wait 0.01
     zs_drain
     [[ -f $ZS_DIR/lines ]] && now=$(<$ZS_DIR/lines)
   done
@@ -248,12 +295,7 @@ zle split-undo; UNDO_LIMIT_NO=\$UNDO_CHANGE_NO" > $ZS_DIR/cmd
 
 # zs_keys <keys>  -- type keys (Vim notation), wait, read state
 zs_keys() {
-  local chunk
-  zt_keys_to_chunks "$1"
-  for chunk in $reply; do
-    zpty -wn ZT "$chunk"
-    [[ $chunk == *$'\e' ]] && zs_sleep $ZS_ESC_PAUSE
-  done
+  zs_write_keys "$1"
   zs_settle
   zs_dump
 }
@@ -266,12 +308,7 @@ zs_mark() {
 # zs_type <keys>  -- type keys (Vim notation) without reading state, e.g.
 # to look at the terminal output while zvm waits for more keys
 zs_type() {
-  local chunk
-  zt_keys_to_chunks "$1"
-  for chunk in $reply; do
-    zpty -wn ZT "$chunk"
-    [[ $chunk == *$'\e' ]] && zs_sleep $ZS_ESC_PAUSE
-  done
+  zs_write_keys "$1"
   zs_settle
 }
 
@@ -294,7 +331,7 @@ zs_wait_output() {
       zt_fail "terminal output never contained: $(zt_show "$1")"$'\n'"      output: $(zt_show "${ZS_OUT: -300}")"
       return 1
     fi
-    zselect -t 1 2>/dev/null
+    zs_wait 0.01
     zs_drain
   done
 }
