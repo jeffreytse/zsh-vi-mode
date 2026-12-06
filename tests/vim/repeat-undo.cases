@@ -57,10 +57,19 @@ sX<Esc>l.u 0 abcd
 
 # --- Undo / redo ----------------------------------------------------------
 xu 0 abc
-@known-bug one u leaves the copies a count on an insert command typed
 3aX<Esc>u 0 ab
-@known-bug one u leaves the copies a count on an insert command typed
 3oX<Esc>u 0 a
+3iX<Esc>u 1 ab
+3IX<Esc>u 1 ab
+@known-bug the cursor after undo or redo isn't where Vim puts it
+3AX<Esc>u 0 ab
+3OX<Esc>u 0 a
+2gIX<Esc>u 1 ab
+3aXY<Esc>u 0 ab
+3aX<Esc>u<C-r> 0 ab
+3aX<Esc>x 0 ab
+3aX<Esc>xu 0 ab
+3aX<Esc>uu 0 ab
 dwu 0 foo bar
 dwdwu 0 a b c
 xxuu 0 abc

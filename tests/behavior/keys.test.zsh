@@ -71,6 +71,18 @@ test_escape_and_unbound_key_together() {
   assert_eq "$zs_cursor" 0
 }
 
+test_count_insert_with_escape_and_key_together() {
+  # The copies of 3aX are typed before the key that came with Esc
+  zs_reset 'ab' 0 n
+  zs_keys '3aX'
+  raw $'\e0'
+  assert_eq "$zs_buffer" 'aXXXb'
+  assert_eq "$zs_mode" n
+  assert_eq "$zs_cursor" 0 "0 ran in normal mode"
+  zs_keys 'u'
+  assert_eq "$zs_buffer" 'ab' "one u undoes the copies too"
+}
+
 test_escape_then_key_after_a_pause() {
   zs_reset 'abc' 3 i
   zs_keys '<Esc>x'
@@ -194,6 +206,19 @@ test_custom_insert_escape_key() {
   zs_reset 'abc' 3 i
   zs_keys '<Esc>'
   assert_eq "$zs_mode" n "Esc still works"
+  zs_stop
+  setup_file
+}
+
+test_count_insert_with_custom_escape_key() {
+  zs_stop
+  zs_start 'ZVM_VI_INSERT_ESCAPE_BINDKEY=jk' || return
+  zs_reset 'ab' 0 n
+  zs_keys '3aXjk'
+  assert_eq "$zs_buffer" 'aXXXb'
+  assert_eq "$zs_mode" n
+  zs_keys 'u'
+  assert_eq "$zs_buffer" 'ab' "one u undoes the copies too"
   zs_stop
   setup_file
 }

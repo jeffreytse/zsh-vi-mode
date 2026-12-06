@@ -367,6 +367,10 @@ typeset -g ZVM_REPLAY_TEXT= ZVM_REPLAY_DELETED=0
 # as two widgets so that one u undoes the whole change, as zle merges
 # the undo entries of an insert mode when it ends
 typeset -g ZVM_REPLAY_INSERT_KEY='^X^_' ZVM_REPLAY_EXIT_KEY='^X^]'
+# The same for the copies a count on an insert command asks for (3aX):
+# the key typing them before insert mode ends, and how many
+typeset -g ZVM_INSERT_COPIES_KEY='^X^^'
+typeset -gi ZVM_INSERT_COPIES=0
 
 # Set while the range handler only selects a range (e.g. for ys)
 ZVM_RANGE_SELECT_ONLY=false
@@ -1438,6 +1442,16 @@ function zvm_replay_insert() {
 
 # Leave the insert mode of the change . replays (bound to
 # ZVM_REPLAY_EXIT_KEY, which . types last)
+# Type the copies a count on an insert command asks for (bound to
+# ZVM_INSERT_COPIES_KEY, which leaving insert mode types)
+function zvm_insert_copies() {
+  local -i n=$ZVM_INSERT_COPIES
+  ZVM_INSERT_COPIES=0
+  [[ $ZVM_MODE == $ZVM_MODE_INSERT ]] || return 0
+  zvm_insert_finish $(( n + 1 ))
+  return 0
+}
+
 function zvm_replay_exit() {
   [[ $ZVM_MODE == $ZVM_MODE_INSERT ]] && zvm_exit_insert_mode
   return 0
@@ -1891,9 +1905,10 @@ function zvm_default_handler() {
   zvm_escape_keys "$keys"
   case $REPLY in
     '^['|$ZVM_VI_INSERT_ESCAPE_BINDKEY)
+      local zvm_insert_keys=
       zvm_exit_insert_mode false
       zvm_reset_prompt
-      ZVM_KEYS=${extra_keys}
+      ZVM_KEYS=${zvm_insert_keys}${extra_keys}
       return
       ;;
     [vV]'^['|[vV]$ZVM_VI_VISUAL_ESCAPE_BINDKEY)
@@ -1959,8 +1974,9 @@ function zvm_default_handler() {
         ZVM_KEYS="${keys:1}${extra_keys}"
         return
       elif [[ "${keys:0:1}" == $'\e' ]]; then
+        local zvm_insert_keys=
         zvm_exit_insert_mode false
-        ZVM_KEYS="${keys:1}${extra_keys}"
+        ZVM_KEYS="${zvm_insert_keys}${keys:1}${extra_keys}"
         return
       fi
       ;;
@@ -4751,10 +4767,26 @@ function zvm_enter_insert_mode() {
 
 # Exit the vi insert mode
 function zvm_exit_insert_mode() {
-  ZVM_INSERT_MODE=
   # A count before the insert command repeats the insert (e.g. 3ia)
   local count=$ZVM_INSERT_COUNT
   ZVM_INSERT_COUNT=1
+  # Type the copies with a widget of their own, then leave insert mode
+  # with another, so that zle merges them into the undo entry of the
+  # insert: one u undoes all of it. A caller that types keys again
+  # itself after this (with zle -U, which would put them first) gets
+  # these in its local zvm_insert_keys instead, to type them first.
+  if (( count > 1 )) && $ZVM_CHANGE_INSERT &&
+    [[ $ZVM_CHANGE_KEYS == ([aioAIO]|gI) ]]; then
+    ZVM_INSERT_COPIES=$(( count - 1 ))
+    local keys=${(g:ce:)ZVM_INSERT_COPIES_KEY}${(g:ce:)ZVM_REPLAY_EXIT_KEY}
+    if (( ${+zvm_insert_keys} )); then
+      zvm_insert_keys=$keys
+    else
+      zle -U -- "$keys"
+    fi
+    return 0
+  fi
+  ZVM_INSERT_MODE=
   zvm_insert_finish $count
   zvm_select_vi_mode $ZVM_MODE_NORMAL ${1:-true}
 }
@@ -5426,6 +5458,7 @@ function zvm_init() {
   zvm_define_widget zvm_vi_shift_right
   zvm_define_widget zvm_replay_insert
   zvm_define_widget zvm_replay_exit
+  zvm_define_widget zvm_insert_copies
   zvm_define_widget zvm_vi_shift_left
   zvm_define_widget zvm_vi_goto_first_line
   zvm_define_widget zvm_vi_goto_last_line
@@ -5566,6 +5599,7 @@ function zvm_init() {
   zvm_bindkey viins  "$ZVM_REPLAY_INSERT_KEY" zvm_replay_insert
   zvm_bindkey vicmd  "$ZVM_REPLAY_INSERT_KEY" zvm_replay_insert
   zvm_bindkey viins  "$ZVM_REPLAY_EXIT_KEY" zvm_replay_exit
+  zvm_bindkey viins  "$ZVM_INSERT_COPIES_KEY" zvm_insert_copies
   zvm_bindkey vicmd  "$ZVM_REPLAY_EXIT_KEY" zvm_replay_exit
 
   # Open URL under cursor
