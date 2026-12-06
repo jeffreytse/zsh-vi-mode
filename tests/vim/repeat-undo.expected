@@ -63,3 +63,14 @@ ciwX<Esc>u	4	foo bar	4	n	foo bar
 AX<Esc>u	0	abc	2	n	abc
 ddu	4	abc\ndef	4	n	abc\ndef
 u	0	abc	0	n	abc
+yiwwviwpu	0	ab cd	3	n	ab cd
+yiwwviwPu	0	ab cd	3	n	ab cd
+yiwwvlpu	0	ab cdef	3	n	ab cdef
+viwdu	3	ab cd	3	n	ab cd
+yiwwviw"_du	0	ab cd	3	n	ab cd
+yiwwviwcX<Esc>u	0	ab cd	3	n	ab cd
+viwUu	3	ab cd	3	n	ab cd
+yyjVpu	0	ab\ncd	3	n	ab\ncd
+viwdu<C-r>	3	ab cd ef	3	n	ab  ef
+vlldwu<C-r>	0	abcdef gh	0	n	def gh
+yiwwviwpuu	0	ab cd	3	n	ab cd

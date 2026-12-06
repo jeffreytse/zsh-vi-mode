@@ -69,3 +69,16 @@ ciwX<Esc>u 4 foo bar
 AX<Esc>u 0 abc
 ddu 4 abc\ndef
 u 0 abc
+
+# --- Undo / redo of a change in visual mode: the cursor goes to its start ---
+yiwwviwpu 0 ab cd
+yiwwviwPu 0 ab cd
+yiwwvlpu 0 ab cdef
+viwdu 3 ab cd
+yiwwviw"_du 0 ab cd
+yiwwviwcX<Esc>u 0 ab cd
+viwUu 3 ab cd
+yyjVpu 0 ab\ncd
+viwdu<C-r> 3 ab cd ef
+vlldwu<C-r> 0 abcdef gh
+yiwwviwpuu 0 ab cd
