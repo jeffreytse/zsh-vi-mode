@@ -5283,11 +5283,14 @@ function zvm_insert_bol_column0() {
 }
 
 # Append at the end of the line (a count repeats the insert, so it
-# mustn't move the cursor down lines as vi-end-of-line takes it)
+# mustn't move the cursor down lines as vi-end-of-line takes it). zle's
+# own vi-end-of-line: zsh-autosuggestions wraps vi-end-of-line to accept
+# its suggestion, leaving the cursor before its last character, as in
+# normal mode (#356). A appends to the line typed: the suggestion stays.
 function zvm_append_eol() {
   ZVM_INSERT_MODE='A'
   ZVM_INSERT_COUNT=${NUMERIC:-1}
-  zle vi-end-of-line -n 1
+  zle .vi-end-of-line -n 1
   zvm_exit_visual_mode false
   zvm_select_vi_mode $ZVM_MODE_INSERT
   zvm_record_change "${NUMERIC:-}" $ZVM_INSERT_MODE true
