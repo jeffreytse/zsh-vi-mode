@@ -65,6 +65,11 @@
 # ZVM_VI_INSERT_MODE_LEGACY_UNDO:
 # using legacy undo behavior in vi insert mode (default is false)
 #
+# ZVM_VI_HIGHLIGHT_ENABLED:
+# enable zsh-vi-mode's highlighting (default is true): the visual
+# selection, the text put and the surrounds being changed. When false,
+# zle and highlighting plugins draw the selection in their own style
+#
 # ZVM_VI_HIGHLIGHT_FOREGROUND:
 # the behavior of highlight foreground (surrounds, visual-line, etc) in vi mode
 #
@@ -453,6 +458,7 @@ fi
 
 : ${ZVM_VI_INSERT_MODE_LEGACY_UNDO:=false}
 : ${ZVM_VI_SURROUND_BINDKEY:=classic}
+: ${ZVM_VI_HIGHLIGHT_ENABLED:=true}
 : ${ZVM_VI_HIGHLIGHT_BACKGROUND:=#cc0000}
 : ${ZVM_VI_HIGHLIGHT_FOREGROUND:=#eeeeee}
 : ${ZVM_VI_HIGHLIGHT_EXTRASTYLE:=default}
@@ -5081,6 +5087,17 @@ function zvm_sync_zle_highlight_region() {
     return
   fi
 
+  # Highlighting off: zle's own region style (taking ours out if it was
+  # set before)
+  if ! $ZVM_VI_HIGHLIGHT_ENABLED; then
+    if [[ -n $current ]]; then
+      typeset -ga zle_highlight
+      zle_highlight=("${(@)zle_highlight:#region:*}")
+      ZVM_ZLE_HIGHLIGHT_REGION=
+    fi
+    return
+  fi
+
   if [[ $current != $entry ]]; then
     # (zle reads it from the global scope)
     typeset -ga zle_highlight
@@ -5119,6 +5136,12 @@ function zvm_highlight() {
     mode)
       case "$ZVM_MODE" in
         $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
+          # (highlighting off: zle draws the selection, the region)
+          if ! $ZVM_VI_HIGHLIGHT_ENABLED; then
+            zvm_sync_zle_highlight_region
+            [[ $2 == noredraw ]] || zle -R
+            return
+          fi
           local ret=($(zvm_calc_selection))
           local bpos=$((ret[1])) epos=$((ret[2]))
           local REPLY=
@@ -5134,6 +5157,7 @@ function zvm_highlight() {
       [[ $2 == noredraw ]] || redraw=true
       ;;
     custom)
+      $ZVM_VI_HIGHLIGHT_ENABLED || return
       local bpos=$2 epos=$3
       local REPLY=
       zvm_highlight_style "$5" "$4" "$6"

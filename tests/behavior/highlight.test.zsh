@@ -127,3 +127,44 @@ test_user_zle_region_style_is_kept() {
   zs_stop
   setup_file
 }
+
+test_highlighting_off() {
+  # zle and highlighting plugins draw the selection in their own style
+  # (#348)
+  zs_stop
+  zs_start 'ZVM_VI_HIGHLIGHT_ENABLED=false' || return
+  zs_reset 'abcdef' 0 n
+  zs_eval 'region_highlight+=("1 4 fg=blue")'
+  zs_keys 'vll'
+  zvm_entries
+  [[ -n $ZS_MEMO ]] || reply=(${reply:#1 4 fg=blue})
+  assert_eq "$#reply" 0 "no selection highlight"
+  assert_contains "${(j:|:)zs_region_highlight}" '1 4 fg=blue'
+  assert_eq "$zs_mode" v
+  zs_eval 'print -r -- "${zle_highlight[(r)region:*]}:$REGION_ACTIVE" > $ZT_DIR/region'
+  assert_eq "$(<$ZS_DIR/region)" ':1' "zle's own region style"
+  zs_keys 'd'
+  assert_eq "$zs_buffer" 'def'
+  zs_keys 'P'
+  zvm_entries
+  [[ -n $ZS_MEMO ]] || reply=(${reply:#1 4 fg=blue})
+  assert_eq "$#reply" 0 "no put highlight"
+  assert_eq "$zs_buffer" 'abcdef'
+  zs_stop
+  setup_file
+}
+
+test_highlighting_turned_off_later() {
+  # zvm's region style set before is taken out
+  zs_stop
+  zs_start || return
+  zs_reset 'abc' 0 n
+  zs_keys 'vl<Esc>'
+  zs_eval 'ZVM_VI_HIGHLIGHT_ENABLED=false'
+  zs_reset 'abc' 0 n
+  zs_keys 'vl'
+  zs_eval 'print -r -- "${zle_highlight[(r)region:*]}" > $ZT_DIR/region'
+  assert_eq "$(<$ZS_DIR/region)" ''
+  zs_stop
+  setup_file
+}

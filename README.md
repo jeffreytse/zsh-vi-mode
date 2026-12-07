@@ -1148,6 +1148,14 @@ show it in the same style, regardless of the order the plugins are
 loaded in. If you set a `region` style in `zle_highlight` yourself, it
 is left untouched and used for the selection instead.
 
+To turn zsh-vi-mode's highlighting off (the selection, the text put and
+the surrounds being changed), and leave the selection to zle and your
+highlighting plugin, in their own `region` style:
+
+```zsh
+ZVM_VI_HIGHLIGHT_ENABLED=false
+```
+
 Command Line Initial Mode
 --------
 
