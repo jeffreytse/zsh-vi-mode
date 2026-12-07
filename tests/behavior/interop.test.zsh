@@ -195,6 +195,39 @@ test_autosuggestion_accepted_at_end_of_line() {
   assert_eq "$zs_buffer" 'echo hello world' "<C-e> accepts"
 }
 
+# check_append_with_suggestion  -- A with a suggestion shown appends to
+# what was typed: the suggestion stays, the cursor after the last
+# character typed (#356)
+check_append_with_suggestion() {
+  zs_reset '' 0 i
+  type_until_suggested 'echo h' || return
+  # (Esc and A typed as people do: reading the state in between would
+  # run a widget, which zsh-autosuggestions wraps)
+  zs_send $'\e'
+  zs_sleep 0.5
+  zs_send A
+  zs_sleep 0.5
+  zs_dump
+  assert_eq "$zs_buffer:$zs_cursor:$zs_mode" 'echo h:6:i' "A appends to what was typed"
+  zs_keys 'X'
+  assert_eq "$zs_buffer" 'echo hX'
+}
+
+test_append_at_end_of_line_with_autosuggestion() {
+  start_with_autosuggestions || return
+  check_append_with_suggestion
+}
+
+test_append_at_end_of_line_with_autosuggestion_loaded_first() {
+  # zsh-autosuggestions loaded before zvm and not rebinding its widgets
+  # later: it doesn't wrap zvm's, but wraps zle's vi-end-of-line
+  need_plugin $ZSH_AUTOSUGGESTIONS || return
+  ZS_DUMP_VARS=(POSTDISPLAY)
+  zs_start 'print -s "echo hello world"' 'ZSH_AUTOSUGGEST_MANUAL_REBIND=1' \
+    "source ${(q)REPLY}/zsh-autosuggestions.zsh" || return
+  check_append_with_suggestion
+}
+
 test_normal_mode_edits_with_autosuggestions() {
   # zsh-autosuggestions wraps zle's builtin widgets; zvm must still treat
   # them as builtins (d, x... used to stop working on the NEX engine).
