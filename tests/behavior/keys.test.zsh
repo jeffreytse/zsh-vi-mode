@@ -144,9 +144,15 @@ test_bracketed_paste() {
   assert_eq "$zs_buffer:$zs_mode" 'abjjj:i' "pastes together"
 }
 
+# Timeouts far longer than the pauses of the tests below, which a slow
+# machine may stretch (the ZLE engine's KEYTIMEOUT is ZVM_KEYTIMEOUT)
+SLOW_TIMEOUTS=('ZVM_KEYTIMEOUT=2' 'ZVM_ESCAPE_KEYTIMEOUT=2')
+
 test_bracketed_paste_arriving_slowly() {
   # The pasted text may come in parts (over ssh, or a long paste): it's
   # all text however long it takes, up to ZVM_KEYTIMEOUT a part (#353)
+  zs_stop
+  zs_start $SLOW_TIMEOUTS || return
   zs_reset 'ab' 2 i
   zs_send $'\e[200~jk'
   zs_sleep 0.1
@@ -162,6 +168,8 @@ test_bracketed_paste_arriving_slowly() {
   zs_sleep 0.1
   raw $'0~j\e[201~'
   assert_eq "$zs_buffer:$zs_mode" 'abj:i' "a pause in its start"
+  zs_stop
+  setup_file
 }
 
 test_bracketed_paste_after_escape_read_alone() {
@@ -169,7 +177,7 @@ test_bracketed_paste_after_escape_read_alone() {
   # rest and more pastes right after it: the escape sequence ends at the
   # start of the paste, the rest is pasted (#353)
   zs_stop
-  zs_start 'ZVM_ESCAPE_KEYTIMEOUT=0.5' || return
+  zs_start $SLOW_TIMEOUTS || return
   zs_reset 'ab' 2 i
   zs_send $'\e'
   zs_sleep 0.1
