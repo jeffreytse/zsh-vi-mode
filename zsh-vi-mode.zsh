@@ -239,6 +239,14 @@
 # Avoid sourcing plugin multiple times
 command -v 'zvm_version' >/dev/null && return
 
+# Parse the rest of this file with alias expansion off: aliases defined
+# before it, e.g. oh-my-zsh's global G='| grep' and T='| tail', would
+# expand in its code. Turned back on before the user's config.
+if [[ -o aliases ]]; then
+  typeset -g _zvm_restore_aliases=true
+  setopt no_aliases
+fi
+
 # Plugin information
 typeset -gr ZVM_NAME='zsh-vi-mode'
 typeset -gr ZVM_DESCRIPTION='💻 A better and friendly vi(vim) mode plugin for ZSH.'
@@ -5845,6 +5853,12 @@ function zvm_system_report() {
   print - "- ZSH version: $($shell --version)"
   print - "- ZVM version: $(zvm_version | head -n 1)"
 }
+
+# Every function is defined: expand aliases again (see the top)
+if [[ -n $_zvm_restore_aliases ]]; then
+  setopt aliases
+  unset _zvm_restore_aliases
+fi
 
 # Load config by calling the config function
 if zvm_exist_command "$ZVM_CONFIG_FUNC"; then
