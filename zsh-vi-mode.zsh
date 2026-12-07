@@ -692,6 +692,22 @@ function zvm_find_bindkey_widget() {
   done
 }
 
+# Whether the keys are a whole escape sequence: Esc then a CSI (Esc [,
+# parameters, a final character), an SS3 (Esc O and a character) or one
+# character (an alt-chord), after any more Escs (alt with a sequence).
+# The keys after it (e.g. a paste's text) aren't part of it (#353)
+function zvm_escape_sequence_complete() {
+  local seq=$1
+  while [[ $seq == $'\e\e'* ]]; do seq=${seq:1}; done
+  case $seq in
+    $'\e'|$'\e['|$'\eO'|$'\e[[') return 1;;
+    # (the Linux console's F1-F5: Esc [ [ and a letter)
+    $'\e[['?) return 0;;
+    $'\e['*) [[ ${seq: -1} == [@-~] ]];;
+    *) return 0;;
+  esac
+}
+
 # Read keys for retrieving widget
 function zvm_readkeys() {
   local keymap=$1
@@ -708,9 +724,10 @@ function zvm_readkeys() {
   local mapped=false
 
   while :; do
-    # Keep reading key for escape character
+    # Keep reading key for escape character, to the end of the escape
+    # sequence: keys typed (or pasted) right after it aren't part of it
     if [[ "$key" == $'\e' ]]; then
-      while :; do
+      while ! zvm_escape_sequence_complete "$key"; do
         local k=
         read -t $ZVM_ESCAPE_KEYTIMEOUT -k 1 k || break
         key="${key}${k}"
@@ -2122,6 +2139,25 @@ function zvm_readkeys_handler() {
   fi
 
   ZVM_KEYS=
+}
+
+# Paste with bracketed paste. zle's bracketed-paste reads the pasted text
+# until a gap of KEYTIMEOUT, which the NEX engine sets to 0.01 seconds
+# (and zle reads it once a line, so it can't be raised for a paste):
+# text arriving slower (over ssh, or a long paste) would be left to run
+# as keys (#353). Read the text up to the end of the paste here, waiting
+# ZVM_KEYTIMEOUT as zle does by default, then give it to bracketed-paste
+# (whichever widget it is, e.g. bracketed-paste-magic), which reads it
+# back without waiting
+function zvm_bracketed_paste() {
+  local text= k=
+  while :; do
+    read -t $ZVM_KEYTIMEOUT -k 1 k || break
+    text+=$k
+    [[ $k == '~' && $text == *$'\e[201~' ]] && break
+  done
+  zle -U -- "$text"
+  zle bracketed-paste -- "$@"
 }
 
 # Find and move cursor to next character
@@ -6187,6 +6223,18 @@ function zvm_init() {
   # Since normally '^?' (backspace) is bound to vi-backward-delete-char
   zvm_bindkey viins '^?' backward-delete-char
   zvm_bindkey viins '^H' backward-delete-char
+
+  # Bracketed paste waiting for the pasted text longer than KEYTIMEOUT
+  # (NEX), where the start of a paste is bound to zle's own widget
+  if [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX ]]; then
+    zvm_define_widget zvm_bracketed_paste
+    local km= REPLY=
+    for km in viins vicmd; do
+      zvm_bindkey_output -M $km $'\e[200~'
+      [[ $REPLY == *' bracketed-paste' ]] &&
+        bindkey -M $km $'\e[200~' zvm_bracketed_paste
+    done
+  fi
 
   # Initialize ZVM_MODE value
   case ${ZVM_LINE_INIT_MODE:-$ZVM_MODE_INSERT} in

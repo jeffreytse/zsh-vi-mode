@@ -131,6 +131,54 @@ test_delete_key() {
   assert_eq "$zs_mode" n
 }
 
+# A bracketed paste: Esc [ 200 ~, the text, Esc [ 201 ~
+PASTE=$'\e[200~j\e[201~'
+
+test_bracketed_paste() {
+  zs_reset 'ab' 2 i
+  raw "$PASTE"
+  assert_eq "$zs_buffer:$zs_mode" 'abj:i'
+  # pastes one after another, as when the paste key is held (#353)
+  zs_reset 'ab' 2 i
+  raw "$PASTE$PASTE$PASTE"
+  assert_eq "$zs_buffer:$zs_mode" 'abjjj:i' "pastes together"
+}
+
+test_bracketed_paste_arriving_slowly() {
+  # The pasted text may come in parts (over ssh, or a long paste): it's
+  # all text however long it takes, up to ZVM_KEYTIMEOUT a part (#353)
+  zs_reset 'ab' 2 i
+  zs_send $'\e[200~jk'
+  zs_sleep 0.1
+  raw $'l\e[201~x'
+  assert_eq "$zs_buffer:$zs_mode" 'abjklx:i' "a pause in the text"
+  zs_reset 'ab' 2 i
+  zs_send $'\e[200~j\e[2'
+  zs_sleep 0.1
+  raw $'01~x'
+  assert_eq "$zs_buffer:$zs_mode" 'abjx:i' "a pause in its end"
+  zs_reset 'ab' 2 i
+  zs_send $'\e[20'
+  zs_sleep 0.1
+  raw $'0~j\e[201~'
+  assert_eq "$zs_buffer:$zs_mode" 'abj:i' "a pause in its start"
+}
+
+test_bracketed_paste_after_escape_read_alone() {
+  # The start of a paste coming after its Esc (as a lone Esc would), the
+  # rest and more pastes right after it: the escape sequence ends at the
+  # start of the paste, the rest is pasted (#353)
+  zs_stop
+  zs_start 'ZVM_ESCAPE_KEYTIMEOUT=0.5' || return
+  zs_reset 'ab' 2 i
+  zs_send $'\e'
+  zs_sleep 0.1
+  raw $'[200~j\e[201~'"$PASTE$PASTE"
+  assert_eq "$zs_buffer:$zs_mode" 'abjjj:i'
+  zs_stop
+  setup_file
+}
+
 test_arrow_keys_move_in_insert_mode() {
   zs_reset 'abc' 1 i
   raw $'\e[C'
