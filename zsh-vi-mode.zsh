@@ -206,7 +206,8 @@
 # If you don't set these two commands, the plugin will try to detect them
 # automatically for you, in the same order as Neovim: pbcopy, wl-copy,
 # waycopy (Wayland), xsel, xclip (X11), lemonade, doitclient, win32yank,
-# putclip, clip (WSL, Cygwin), termux-clipboard-set and tmux.
+# putclip, clip (WSL, Cygwin), termux-clipboard-set and tmux. One set alone
+# is kept, and the other detected.
 #
 # ZVM_CLIPBOARD_USE_OSC52
 # use OSC 52 escape sequence for clipboard (default is false), this is useful
@@ -5711,23 +5712,29 @@ function zvm_clipboard_detect() {
     paste='tmux refresh-client -l && sleep 0.05 && tmux save-buffer -'
   fi
 
-  ZVM_CLIPBOARD_COPY_CMD=$copy
-  ZVM_CLIPBOARD_PASTE_CMD=$paste
+  # A command the user set alone is kept (#349)
+  : ${ZVM_CLIPBOARD_COPY_CMD:=$copy}
+  : ${ZVM_CLIPBOARD_PASTE_CMD:=$paste}
 }
 
-# Check if clipboard is available
+# Check if clipboard is available: for copying (copy), pasting (paste)
+# or both (no argument)
 function zvm_clipboard_available() {
   zvm_clipboard_detect
-  if [[ -n $ZVM_CLIPBOARD_COPY_CMD && -n $ZVM_CLIPBOARD_PASTE_CMD ]]; then
-    return 0
-  fi
-  return 1
+  case $1 in
+    copy) [[ -n $ZVM_CLIPBOARD_COPY_CMD ]];;
+    paste) [[ -n $ZVM_CLIPBOARD_PASTE_CMD ]];;
+    *) [[ -n $ZVM_CLIPBOARD_COPY_CMD && -n $ZVM_CLIPBOARD_PASTE_CMD ]];;
+  esac
 }
 
 # Copy text using OSC 52 escape sequence
 function zvm_clipboard_copy_osc52() {
   local text="$1"
   local encoded=$(printf %s "$text" | base64)
+  # (GNU base64 breaks its output into lines, which mustn't be in the
+  # sequence: some terminals then drop the copy)
+  encoded=${encoded//[$'\n\r']/}
   local osc52="\033]52;c;${encoded}\a"
 
   # Check if we should wrap for tmux
@@ -5751,13 +5758,13 @@ function zvm_clipboard_copy_buffer() {
     return
   fi
 
-  zvm_clipboard_available || return
+  zvm_clipboard_available copy || return
   print -rn -- "$CUTBUFFER" | eval "$ZVM_CLIPBOARD_COPY_CMD" >/dev/null 2>&1
 }
 
 # Get content from system clipboard
 function zvm_clipboard_get() {
-  zvm_clipboard_available || return
+  zvm_clipboard_available paste || return
   eval "$ZVM_CLIPBOARD_PASTE_CMD" 2>/dev/null
 }
 

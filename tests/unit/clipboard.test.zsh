@@ -158,6 +158,34 @@ test_user_commands_are_kept() {
   assert_eq "$ZVM_CLIPBOARD_COPY_CMD | $ZVM_CLIPBOARD_PASTE_CMD" "my-copy | my-paste"
 }
 
+test_one_user_command_is_kept() {
+  # The other is detected, and copying needs no paste command (#349)
+  ZVM_CLIPBOARD_COPY_CMD='my-copy'
+  detect
+  assert_eq "$REPLY" "my-copy | "
+  () {
+    local -x PATH=$STUBS
+    assert_true zvm_clipboard_available copy
+    assert_false zvm_clipboard_available paste
+  }
+  stub pbcopy; stub pbpaste
+  ZVM_CLIPBOARD_COPY_CMD='my-copy' ZVM_CLIPBOARD_PASTE_CMD=
+  detect
+  assert_eq "$REPLY" "my-copy | env -u LC_ALL LC_CTYPE=UTF-8 pbpaste"
+  ZVM_CLIPBOARD_COPY_CMD= ZVM_CLIPBOARD_PASTE_CMD='my-paste'
+  detect
+  assert_eq "$REPLY" "env -u LC_ALL LC_CTYPE=UTF-8 pbcopy | my-paste"
+}
+
+test_copy_buffer_with_a_copy_command_alone() {
+  ZVM_SYSTEM_CLIPBOARD_ENABLED=true ZVM_CLIPBOARD_USE_OSC52=false
+  ZVM_CLIPBOARD_COPY_CMD="cat > $STUBS/copied"
+  CUTBUFFER=hello
+  local -x PATH=$STUBS:/usr/bin:/bin
+  zvm_clipboard_copy_buffer
+  assert_eq "$(<$STUBS/copied)" hello
+}
+
 test_osc52_sequence() {
   unset TMUX ZVM_CLIPBOARD_OSC52_TMUX
   assert_eq "$(zvm_clipboard_copy_osc52 hello)" $'\e]52;c;aGVsbG8=\a'
@@ -197,4 +225,12 @@ test_copy_buffer_sends_cutbuffer() {
   local -x PATH=$STUBS:/usr/bin:/bin
   zvm_clipboard_copy_buffer
   assert_eq "$(<$STUBS/copied)" hello
+}
+
+test_osc52_long_text_on_one_line() {
+  # base64 breaking its output into lines (GNU's does) (#349)
+  unset TMUX ZVM_CLIPBOARD_OSC52_TMUX
+  stub base64 'printf "aGVs\nbG8=\n"'
+  local -x PATH=$STUBS:/usr/bin:/bin
+  assert_eq "$(zvm_clipboard_copy_osc52 hello)" $'\e]52;c;aGVsbG8=\a'
 }

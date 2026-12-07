@@ -543,6 +543,9 @@ ZVM_CLIPBOARD_COPY_CMD='xclip -selection clipboard'
 ZVM_CLIPBOARD_PASTE_CMD='xclip -selection clipboard -o'
 ```
 
+One of them can be set alone: it's kept, and the other is detected (or left
+unset, which only turns off that half, e.g. copying with no paste command).
+
 Keybindings:
 
 - Normal: `gp` paste clipboard after cursor, `gP` before cursor
