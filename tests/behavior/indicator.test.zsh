@@ -117,3 +117,29 @@ test_hook_list_indicator() {
   new_line_from n
   assert_shown INSERT "a new line after one left in normal mode"
 }
+
+# A prompt drawn from $KEYMAP and $ZLE_STATE, as Powerlevel10k's is (#357):
+# replace mode shows as in zsh's own R (an insert keymap, overwriting),
+# and normal mode again after it
+KEYMAP_PROMPT='setopt prompt_subst
+PS1='\''<${KEYMAP:-none}${${(M)ZLE_STATE:#*overwrite*}:+/OWR}> '\''
+RPS1='
+
+test_replace_mode_in_a_prompt_from_the_keymap() {
+  zs_start "$KEYMAP_PROMPT" || return
+  zs_reset 'abcd' 0 n
+  zs_mark
+  zs_send R
+  zs_wait_output '<viins/OWR>' || return
+  zs_send XY
+  zs_mark
+  zs_send $'\e'
+  zs_wait_output '<vicmd>' || return
+  zs_settle
+  zs_dump
+  assert_eq "$zs_buffer:$zs_cursor:$zs_mode" 'XYcd:1:n' "the text and cursor after R"
+  assert_eq "${${ZS_OUT##*<}%%>*}" vicmd "the last prompt drawn"
+  # . repeats it
+  zs_keys 'l.'
+  assert_eq "$zs_buffer:$zs_cursor" 'XYXY:3'
+}

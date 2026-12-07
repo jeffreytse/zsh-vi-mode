@@ -5329,6 +5329,13 @@ function zvm_select_vi_mode() {
     zvm_exit_oppend_mode false
   fi
 
+  # Leaving replace mode: back to the command keymap, inserting (before
+  # vi-cmd-mode, which moves the cursor when it leaves an insert keymap)
+  if [[ $ZVM_MODE == $ZVM_MODE_REPLACE ]]; then
+    [[ $ZLE_STATE == *overwrite* ]] && zle overwrite-mode
+    zle -K vicmd
+  fi
+
   case $mode in
     $ZVM_MODE_NORMAL)
       ZVM_MODE=$ZVM_MODE_NORMAL
@@ -5354,6 +5361,12 @@ function zvm_select_vi_mode() {
     $ZVM_MODE_REPLACE)
       ZVM_MODE=$ZVM_MODE_REPLACE
       zvm_enter_oppend_mode
+      # The keymap and state of zsh's own replace mode (an insert keymap,
+      # overwriting), so that prompts drawn from $KEYMAP and $ZLE_STATE
+      # (e.g. Powerlevel10k's) show it. The keys are still read by
+      # zvm_vi_replace.
+      zle -K viins
+      [[ $ZLE_STATE == *insert* ]] && zle overwrite-mode
       ;;
   esac
 
