@@ -278,6 +278,20 @@ test_two_key_bindings_with_extendedglob() {
   assert_eq "$zs_buffer:$zs_mode" 'a:n' "j, a short pause, j"
 }
 
+test_global_aliases_named_like_motions() {
+  # Global aliases defined before the plugin is sourced, like oh-my-zsh's
+  # common-aliases (G='| grep', T='| tail'), expand anywhere on a line and
+  # must not break parsing the plugin: here every capital letter is one
+  ZS_DUMP_VARS=(expanded)
+  zs_start "for c in {A..Z}; do alias -g \$c='| cat'; done" || return
+  zs_reset $'one\ntwo\nthree' 0 n
+  zs_keys 'dG'
+  assert_eq "$zs_buffer" '' "dG deletes to the last line"
+  # and the user's aliases expand again once the plugin is loaded
+  zs_eval 'eval "expanded() { echo G }"; expanded=${functions[expanded]}'
+  assert_eq "${zs_v[expanded]//[[:space:]]/}" 'echo|cat' "aliases on again"
+}
+
 # Alt chords bound in each notation bindkey takes; the first key is Esc
 # then, so backslash and other keys keep typing themselves (#260)
 check_alt_binding() {
