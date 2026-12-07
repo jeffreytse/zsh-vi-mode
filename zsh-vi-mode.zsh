@@ -235,6 +235,21 @@
 # ZVM_OPEN_FILE_CMD
 # the command for opening file path (default is $ZVM_OPEN_CMD)
 #
+# ZVM_VI_MAN_PAGER
+# the pager K opens man pages with: a command (with its arguments) or the
+# name of a shell function. less, nvim and vim open the page at the option
+# under the cursor; a function gets the page, the section, and the option
+# patterns (extended regex, Vim regex) to do it itself (default is empty:
+# nvim or vim if $MANPAGER or $PAGER is one, else less)
+#
+# ZVM_VI_INSERT_MAN_BINDKEY
+# the key opening the man page in insert mode, as K does in normal mode
+# (default is empty: none)
+#
+# ZVM_EMACS_MAN_BINDKEY
+# the key opening the man page in the emacs keymap (default is ^Xk,
+# empty for none)
+#
 
 # Avoid sourcing plugin multiple times
 command -v 'zvm_version' >/dev/null && return
@@ -463,6 +478,11 @@ fi
 : ${ZVM_OPEN_CMD:=}
 : ${ZVM_OPEN_URL_CMD:=${ZVM_OPEN_CMD:-}}
 : ${ZVM_OPEN_FILE_CMD:=${ZVM_OPEN_CMD:-}}
+
+# Man page feature (K)
+: ${ZVM_VI_MAN_PAGER:=}
+: ${ZVM_VI_INSERT_MAN_BINDKEY:=}
+: ${ZVM_EMACS_MAN_BINDKEY=^Xk}
 
 # All the extra commands
 commands_array_names=(
@@ -3441,6 +3461,289 @@ function zvm_open_under_cursor() {
   fi
 }
 
+# The substitutions ($(...), <(...), >(...), `...`) around a position of
+# the buffer: the innermost one's text (or the whole buffer), in reply as
+# (start end), end not included
+function zvm_man_page_context() {
+  local -i cursor=$1 i=0 n=$#BUFFER
+  local quote= ch two
+  # The open ones: their start, kind (s: a substitution, p: a plain
+  # parenthesis) and the quote outside them
+  local -a starts kinds quotes
+  local -i best_start=0 best_end=n
+  while (( i < n )); do
+    ch=${BUFFER:$i:1} two=${BUFFER:$i:2}
+    if [[ $quote == "'" ]]; then
+      [[ $ch == "'" ]] && quote=
+      (( i++ ))
+      continue
+    fi
+    if [[ $ch == \\ ]]; then
+      (( i += 2 ))
+      continue
+    fi
+    if [[ $two == ('$('|'<('|'>(') && ( -z $quote || $two == '$(' ) ]]; then
+      starts+=($(( i + 2 ))) kinds+=(s) quotes+=("$quote")
+      quote=
+      (( i += 2 ))
+      continue
+    fi
+    if [[ $ch == '`' ]]; then
+      if [[ ${kinds[-1]} == b && -z $quote ]]; then
+        ch=')'
+      else
+        starts+=($(( i + 1 ))) kinds+=(b) quotes+=("$quote")
+        quote=
+        (( i++ ))
+        continue
+      fi
+    fi
+    case $ch in
+      "'") [[ -z $quote ]] && quote="'";;
+      '"') if [[ $quote == '"' ]]; then quote=; elif [[ -z $quote ]]; then quote='"'; fi;;
+      '(') [[ -z $quote ]] && starts+=($i) kinds+=(p) quotes+=('');;
+      ')')
+        if [[ -z $quote ]] && (( $#starts )); then
+          # A substitution around the position, inner than the last one
+          if [[ ${kinds[-1]} != p ]] && (( starts[-1] <= cursor && cursor <= i &&
+            starts[-1] >= best_start )); then
+            best_start=${starts[-1]} best_end=$i
+          fi
+          quote=${quotes[-1]}
+          starts[-1]=() kinds[-1]=() quotes[-1]=()
+        fi
+        ;;
+    esac
+    (( i++ ))
+  done
+  # Substitutions left open (the line isn't finished)
+  local -i j
+  for (( j = 1; j <= $#starts; j++ )); do
+    [[ ${kinds[j]} != p ]] && (( starts[j] <= cursor && starts[j] >= best_start )) &&
+      best_start=${starts[j]} best_end=n
+  done
+  reply=($best_start $best_end)
+}
+
+# The command around a position of the buffer (default the cursor) to
+# look up in the manual, in reply as (command subcommand option offset):
+# the command's name, the word after it if the position is on or after
+# it (for a page like git-commit), the option under the position and
+# the position's offset in it. Returns 1 if there's no command.
+function zvm_man_page_command() {
+  local MATCH MBEGIN MEND match mbegin mend
+  setopt localoptions extendedglob norematchpcre
+  local -i cursor=${1:-$CURSOR}
+  zvm_man_page_context $cursor
+  local -i start=${reply[1]}
+  local ctx=${BUFFER:$start:$(( reply[2] - start ))}
+  (( cursor -= start ))
+  local -a words=(${(z)ctx})
+  local -a wstart wend
+  local -i pos=0 w
+  local word nl=$'\n'
+  # Where each word is in the text
+  for word in $words; do
+    while [[ ${ctx:$pos:1} == [[:blank:]] ]] ||
+      [[ ${ctx:$pos:1} == $nl && $word != ';' ]]; do
+      (( pos++ ))
+    done
+    if [[ ${ctx:$pos:$#word} != $word ]]; then
+      # (a newline the shell's lexer gives as ;)
+      [[ $word == ';' && ${ctx:$pos:1} == $nl ]] && word=$nl
+      if [[ ${ctx:$pos:$#word} != $word ]]; then
+        local -i at=${ctx[(ieb:pos+1:)$word]}
+        (( at <= $#ctx )) && pos=$(( at - 1 ))
+      fi
+    fi
+    wstart+=($pos) wend+=($(( pos + $#word )))
+    (( pos += $#word ))
+  done
+  (( $#words )) || return 1
+  # The word at the position: on it, just after it, the next, the last
+  local -i cur=0
+  for (( w = 1; w <= $#words; w++ )); do
+    (( wstart[w] <= cursor && cursor < wend[w] )) && { cur=$w; break }
+  done
+  if (( ! cur )); then
+    for (( w = 1; w <= $#words; w++ )); do
+      (( wend[w] == cursor )) && cur=$w
+      (( wstart[w] > cursor )) && { (( cur )) || cur=$w; break }
+    done
+    (( cur )) || cur=$#words
+  fi
+  # The simple command it's in: between separators and reserved words
+  local -a seps=(';' ';;' ';&' ';|' '|' '||' '&&' '&' '|&' '&!' '&|' '(' ')'
+    '()' '{' '}' '!' if then elif else fi do done while until for in case esac
+    select repeat time coproc function '[[' ']]')
+  if (( ${seps[(Ie)${words[cur]}]} )); then
+    # (on a separator: the command after it, else the one before it)
+    if (( cur < $#words && ! ${seps[(Ie)${words[cur+1]}]} )); then
+      (( cur++ ))
+    elif (( cur > 1 && ! ${seps[(Ie)${words[cur-1]}]} )); then
+      (( cur-- ))
+    else
+      return 1
+    fi
+  fi
+  local -i first=cur last=cur
+  while (( first > 1 && ! ${seps[(Ie)${words[first-1]}]} )); do (( first-- )); done
+  while (( last < $#words && ! ${seps[(Ie)${words[last+1]}]} )); do (( last++ )); done
+  # Skip assignments, redirections and precommand modifiers to the command
+  local -i c=first
+  while (( c <= last )); do
+    word=${words[c]}
+    if [[ $word =~ '^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=' ]]; then
+      (( c++ ))
+    elif [[ $word =~ '^[0-9]*(>|>>|<|<<|<<<|>&|<&|>\||>!|&>|&>>|<>)$' ]]; then
+      (( c += 2 ))
+    elif [[ $word == (noglob|nocorrect|command|builtin|exec|-) ]] ||
+      [[ $word == (sudo|doas|env|nohup) && ${words[c+1]} != -* ]]; then
+      (( c == cur )) && break
+      (( c++ ))
+    else
+      break
+    fi
+  done
+  (( c <= last )) || return 1
+  local cmd=${(Q)words[c]} sub= opt=
+  local -i offset=0
+  cmd=${cmd:t}
+  [[ $cmd == ('['|'[[') ]] && cmd=test
+  # (a plain word: not an option, a redirection, a quoted string...)
+  if (( c < last && cur > c )) && [[ ${words[c+1]} == [A-Za-z0-9][A-Za-z0-9_-]# ]]; then
+    sub=${words[c+1]}
+  fi
+  if (( cur > c )) && [[ ${words[cur]} == -* ]]; then
+    opt=${(Q)words[cur]}
+    (( offset = cursor - wstart[cur] ))
+  fi
+  reply=("$cmd" "$sub" "$opt" $offset)
+}
+
+# The man page of a command (and the word after it): the subcommand's
+# page if there's one (git commit: git-commit), in REPLY
+#   zvm_man_page_name <command> <subcommand> [<section>]
+function zvm_man_page_name() {
+  setopt localoptions extendedglob
+  REPLY=$1
+  [[ -n $2 && $2 == [A-Za-z0-9]* ]] &&
+    man -w $3 "$1-$2" >/dev/null 2>&1 &&
+    REPLY=$1-$2
+}
+
+# The patterns finding where a man page describes an option, in reply as
+# (extended regex, Vim regex), for the first of the option's forms its
+# text has. For a single dash and several letters, the whole word (find
+# -name), then the letter at the offset (ls -la: -l or -a). Returns 1 if
+# none is found (or the option isn't one).
+#   zvm_man_page_patterns <option> <offset in it> <page text>
+function zvm_man_page_patterns() {
+  local MATCH MBEGIN MEND match mbegin mend
+  setopt localoptions norematchpcre
+  local opt=${1%%=*}
+  local -i offset=$2
+  # (only these characters: nothing typed reaches a pager's command)
+  [[ $opt =~ '^--?[A-Za-z0-9][A-Za-z0-9_.-]*$' ]] || return 1
+  local -a forms=($opt)
+  if [[ $opt =~ '^-[A-Za-z0-9]{2,}$' ]]; then
+    (( offset < 1 || offset >= $#opt )) && offset=1
+    forms+=(-${opt:$offset:1})
+  fi
+  local -a lines=("${(@f)3}")
+  local form ere esc line
+  for form in $forms; do
+    esc=${form//./\\.}
+    ere="^[[:space:]]*(-[^[:space:],/]*[[:space:]]*[,/][[:space:]]*)*${esc}([[:space:],/=:]|\\[|\$)"
+    for line in $lines; do
+      if [[ $line =~ $ere ]]; then
+        reply=("$ere" "\\v${${ere//\//\\/}}")
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+# Open a man page with ZVM_VI_MAN_PAGER, at the option the patterns find
+#   zvm_man_page_open <page> <section> <extended regex> <Vim regex>
+function zvm_man_page_open() {
+  local page=$1 sect=$2 ere=$3 vim=$4
+  local -a cmd=() sects=(${sect:+$sect})
+  if [[ -n $ZVM_VI_MAN_PAGER ]]; then
+    cmd=("${(@Q)${(z)ZVM_VI_MAN_PAGER}}")
+  else
+    local auto=${(Q)${(z)${MANPAGER:-$PAGER}}[1]}
+    case ${auto:t} in
+      nvim|vim) cmd=($auto);;
+      *) cmd=(less);;
+    esac
+  fi
+  # A shell function of the user's (not one named as a pager below)
+  if (( $#cmd == 1 && ${+functions[${cmd[1]}]} )) &&
+    [[ ${cmd[1]} != (less|nvim|vim) ]]; then
+    ${cmd[1]} "$page" "$sect" "$ere" "$vim"
+    return
+  fi
+  local pager=${(j: :)${(@q)cmd}}
+  case ${cmd[1]:t} in
+    less)
+      # (case-sensitive even if $LESS ignores case)
+      [[ -n $ere ]] && pager+=" -+i -+I -p ${(qq)ere}"
+      MANPAGER=$pager man $sects $page
+      ;;
+    nvim|vim)
+      local -a args=(+"Man ${sect:+$sect }$page" +only)
+      [[ ${cmd[1]:t} == vim ]] && args=(+'runtime ftplugin/man.vim' $args)
+      [[ -n $vim ]] && args+=(+"/$vim")
+      MANWIDTH=999 $cmd $args
+      ;;
+    *) MANPAGER=$pager man $sects $page;;
+  esac
+}
+
+# K: open the man page of the command under the cursor, at the option
+# under it; with a count, in that section; in visual mode, the page of the
+# text selected
+function zvm_vi_man() {
+  setopt localoptions extendedglob
+  local -a reply
+  local REPLY page= sect=${NUMERIC:-} opt=
+  local -i offset=0
+  if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) ]]; then
+    local -a sel=($(zvm_selection))
+    page=${BUFFER:${sel[1]}:$(( sel[2] - sel[1] ))}
+    page=${${page##[[:space:]]#}%%[[:space:]]#}
+    zvm_exit_visual_mode
+  elif zvm_man_page_command; then
+    zvm_man_page_name "${reply[1]}" "${reply[2]}" $sect
+    page=$REPLY opt=${reply[3]} offset=${reply[4]}
+  fi
+  if [[ -z $page ]]; then
+    zle -M "No command under the cursor"
+    return 1
+  fi
+  # (a page name that is a name: it becomes part of Vim's :Man command)
+  if [[ $page != [A-Za-z0-9_][A-Za-z0-9_.:+@-]# ]] ||
+    ! man -w $sect $page >/dev/null 2>&1; then
+    zle -M "No manual entry for ${sect:+$sect }$page"
+    return 1
+  fi
+  local ere= vim=
+  if [[ -n $opt ]]; then
+    local text=$(MANPAGER=cat man $sect $page 2>/dev/null)
+    # (no bold or underline by overstriking)
+    text=${text//?$'\b'/}
+    if zvm_man_page_patterns "$opt" $offset "$text"; then
+      ere=${reply[1]} vim=${reply[2]}
+    fi
+  fi
+  zle -I
+  zvm_man_page_open "$page" "$sect" "$ere" "$vim" </dev/tty >/dev/tty
+  zle reset-prompt
+  return 0
+}
+
 # Get the substr position in a string
 function zvm_substr_pos() {
   local pos=-1
@@ -5619,6 +5922,7 @@ function zvm_init() {
   zvm_define_widget zvm_insert_copies
   zvm_define_widget zvm_vi_shift_left
   zvm_define_widget zvm_vi_goto_first_line
+  zvm_define_widget zvm_vi_man
   zvm_define_widget zvm_vi_screen_line_down
   zvm_define_widget zvm_vi_screen_line_up
   zvm_define_widget zvm_vi_goto_last_line
@@ -5736,6 +6040,12 @@ function zvm_init() {
   zvm_bindkey vicmd  'gg' zvm_vi_goto_first_line
   zvm_bindkey vicmd  'gj' zvm_vi_screen_line_down
   zvm_bindkey vicmd  'gk' zvm_vi_screen_line_up
+  zvm_bindkey vicmd  'K' zvm_vi_man
+  zvm_bindkey visual 'K' zvm_vi_man
+  [[ -n $ZVM_VI_INSERT_MAN_BINDKEY ]] &&
+    zvm_bindkey viins "$ZVM_VI_INSERT_MAN_BINDKEY" zvm_vi_man
+  [[ -n $ZVM_EMACS_MAN_BINDKEY ]] &&
+    bindkey -M emacs "$ZVM_EMACS_MAN_BINDKEY" zvm_vi_man
   zvm_bindkey vicmd  'G' zvm_vi_goto_last_line
   zvm_bindkey vicmd  '_' zvm_vi_first_non_blank_line
   zvm_bindkey vicmd  'X' zvm_vi_backward_delete_char

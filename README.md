@@ -370,6 +370,7 @@ Movement
 - `,`   : Repeat latest f, t, F or T in opposite direction
 - `gj`  : [count] rows down on the screen, through a long line that wraps
 - `gk`  : [count] rows up on the screen, through a long line that wraps
+- `K`   : Open the man page of the command under the cursor, at its option (see [Man Page](#man-page))
 
 
 Insertion
@@ -695,6 +696,66 @@ Or set the `cygstart` command as a alias as below:
 ```zsh
 # Add a open alias to your .zshrc for Windows users
 open='cygstart'
+```
+
+Man Page
+--------
+
+In `Normal mode`, you can use `K` to open the man page of the command under
+the cursor, as Vim's `K` does:
+
+- On the command (or its arguments), it opens the command's man page. For a
+  subcommand with a page of its own, that page: `git commit` opens
+  `git-commit`, `docker run` opens `docker-run`.
+- On an option, it opens the page where the option is described: `-r`,
+  `--color=always` (`--color`), `find -name`, and for combined options
+  like `ls -la` the letter under the cursor (`-l` or `-a`).
+- It finds the command in pipelines, lists (`;`, `&&`, `||`), command
+  substitutions (`$(...)`, `` `...` ``, `<(...)`) and after `if`, `!`,
+  `sudo`, `VAR=value` and so on. `[ ... ]` opens `test`.
+- With a count, it opens the page of that section: `3K` on `printf` opens
+  `man 3 printf`.
+- In `Visual mode`, it opens the page of the text selected.
+
+The pager is set by the `ZVM_VI_MAN_PAGER` option: a command (with its
+arguments) or the name of a shell function. `less`, `nvim` and `vim` open the
+page at the option; another command is used as man's pager, opening the
+page at the top. By default, it is `nvim` or `vim` if `$MANPAGER` (or
+`$PAGER`) is one, else `less`.
+
+```zsh
+# Read man pages in Neovim
+ZVM_VI_MAN_PAGER=nvim
+
+# less with options of your own
+ZVM_VI_MAN_PAGER='less -R --mouse'
+```
+
+A shell function gets the page, the section (or nothing) and two patterns
+finding the option (or nothing): an extended regular expression and the
+same as a Vim regular expression, so any pager can open the page at the
+option:
+
+```zsh
+# Open man pages with bat, at the option
+function my_man_pager() {
+  local page=$1 section=$2 regex=$3
+  local line=1
+  if [[ -n $regex ]]; then
+    line=$(man $section $page | col -bx | grep -nE -m1 -- "$regex")
+    line=${${line%%:*}:-1}
+  fi
+  man $section $page | col -bx | bat -l man -p --pager "less -R +${line}g"
+}
+ZVM_VI_MAN_PAGER=my_man_pager
+```
+
+You can also open the man page from insert mode, with the key set in the
+`ZVM_VI_INSERT_MAN_BINDKEY` option (none by default), and in the emacs
+keymap with `Ctrl-X k` (the `ZVM_EMACS_MAN_BINDKEY` option, empty for none):
+
+```zsh
+ZVM_VI_INSERT_MAN_BINDKEY='^K'
 ```
 
 Custom Escape Key
