@@ -368,6 +368,8 @@ Movement
 - `F{char}`   : To [count]'th occurrence of {char} to the left
 - `;`   : Repeat latest f, t, F or T [count] times
 - `,`   : Repeat latest f, t, F or T in opposite direction
+- `gj`  : [count] rows down on the screen, through a long line that wraps
+- `gk`  : [count] rows up on the screen, through a long line that wraps
 
 
 Insertion

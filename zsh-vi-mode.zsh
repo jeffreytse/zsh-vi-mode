@@ -1230,6 +1230,14 @@ function zvm_vi_goto_first_line() {
   zvm_goto_line ${NUMERIC:-1}
 }
 
+# gj and gk: down and up a row on the screen (wrapped lines too)
+function zvm_vi_screen_line_down() {
+  zvm_screen_line_move j ${NUMERIC:-1}
+}
+function zvm_vi_screen_line_up() {
+  zvm_screen_line_move k ${NUMERIC:-1}
+}
+
 # G: go to the last line (or line N), at its first non-blank character
 function zvm_vi_goto_last_line() {
   local ret=($(zvm_line_number))
@@ -2191,6 +2199,10 @@ function zvm_navigation_handler() {
     local lines=($(zvm_line_number))
     cmd=(zvm_goto_line $((lines[1] + ${match[1]:-1} - 1)))
     count=1
+  # Handle gj and gk commands (screen rows)
+  elif [[ $keys =~ '^([1-9][0-9]*)?g([jk])$' ]]; then
+    cmd=(zvm_screen_line_move ${match[2]} ${match[1]:-1})
+    count=1
   # Handle ge and gE commands
   elif [[ $keys =~ '^([1-9][0-9]*)?g([eE])$' ]]; then
     count=${match[1]:-1}
@@ -2255,6 +2267,7 @@ typeset -gA ZVM_MOTION_TYPES=(
   # a search: / or ? and the text typed
   / exclusive  '?' exclusive
   j linewise  k linewise  '+' linewise  '-' linewise  _ linewise
+  gj exclusive  gk exclusive
   G linewise  gg linewise
   # the operator typed twice (dd, cc, yy): count lines, the cursor's first
   c linewise  d linewise  y linewise
@@ -2299,6 +2312,108 @@ function zvm_first_non_blank() {
   line=${line%%$nl*}
   local blanks=${line%%[^[:blank:]]*}
   REPLY=$(( $1 + $#blanks ))
+}
+
+# The width of the prompt's last line as the terminal shows it (without
+# its escape sequences), plus $PREDISPLAY: where the buffer starts on the
+# screen, in REPLY
+function zvm_prompt_width() {
+  local MATCH MBEGIN MEND
+  setopt localoptions extendedglob
+  local nl=$'\n' esc=$'\e' bel=$'\a'
+  local p=${(%%)PS1}
+  p=${p##*$nl}
+  # CSI sequences (colours...), then OSC ones (titles, links...)
+  p=${p//$esc\[[0-9:;<=>?]#[ -\/]#[@-~]/}
+  p=${p//$esc\][^$bel$esc]#($bel|$esc\\)/}
+  REPLY=$(( ${(m)#p} + ${(m)#PREDISPLAY} ))
+}
+
+# Where zle draws each position of the buffer (0 to its length) on the
+# screen, wrapping at $COLUMNS: in the caller's rows and cols arrays, at
+# index position+1, the row counted from the prompt's last line
+function zvm_screen_layout() {
+  local REPLY ch
+  zvm_prompt_width
+  local -i width=${COLUMNS:-80} r=0 c=$REPLY w i
+  (( width > 0 )) || width=80
+  (( c >= width )) && (( r = c / width, c %= width ))
+  rows=() cols=()
+  for (( i = 1; i <= $#BUFFER; i++ )); do
+    ch=${BUFFER[i]}
+    if [[ $ch == $'\n' ]]; then
+      rows+=($r) cols+=($c)
+      (( r++, c = 0 ))
+      continue
+    fi
+    case $ch in
+      # (zle draws a tab up to the next tab stop, a control character
+      # as ^X)
+      $'\t') (( w = 8 - c % 8 ));;
+      [[:cntrl:]]) w=2;;
+      *) w=${(m)#ch};;
+    esac
+    # A character that doesn't fit at the end of a row goes on the next
+    (( c + w > width )) && (( r++, c = 0 ))
+    rows+=($r) cols+=($c)
+    (( c += w ))
+  done
+  (( c >= width )) && (( r++, c = 0 ))
+  rows+=($r) cols+=($c)
+}
+
+# The screen column gj and gk keep while they follow each other (-1:
+# none), the cursor they left, and how many redraws ago (the next command
+# but gj and gk forgets the column)
+typeset -gi ZVM_SCREEN_COLUMN=-1 ZVM_SCREEN_CURSOR=-1 ZVM_SCREEN_AGE=0
+
+# gj and gk: move the cursor count rows down (j) or up (k) on the screen,
+# as zle draws the buffer, wrapped lines too: to the same screen column,
+# or the last character of a row that ends before it. As far as there are
+# rows; returns 1 when there are none.
+#   zvm_screen_line_move <j or k> <count>
+function zvm_screen_line_move() {
+  local dir=$1
+  local -i count=${2:-1}
+  local -a rows cols
+  zvm_screen_layout
+  local -i len=$#BUFFER row=${rows[CURSOR+1]} col=${cols[CURSOR+1]} p
+  # Successive gj and gk keep the column they started from
+  if (( ZVM_SCREEN_COLUMN >= 0 && ZVM_SCREEN_AGE <= 1 &&
+    CURSOR == ZVM_SCREEN_CURSOR )); then
+    col=$ZVM_SCREEN_COLUMN
+  fi
+  # The positions the cursor can be on: a character (not a newline, nor
+  # the NUL visual mode puts at the end), or an empty line
+  local -a valid
+  local nl=$'\n'
+  for (( p = 0; p <= len; p++ )); do
+    if (( p < len )) && [[ ${BUFFER[p+1]} != ($nl|$'\0') ]]; then
+      valid+=($p)
+    elif (( p == 0 )) || [[ ${BUFFER[p]} == $nl ]]; then
+      (( p == len )) || [[ ${BUFFER[p+1]} == $nl ]] && valid+=($p)
+    fi
+  done
+  (( $#valid )) || return 1
+  local -i first=${rows[valid[1]+1]} last=${rows[valid[-1]+1]} target
+  if [[ $dir == j ]]; then
+    (( target = row + count > last ? last : row + count ))
+  else
+    (( target = row - count < first ? first : row - count ))
+  fi
+  (( target == row )) && return 1
+  # The last position on the row at or before the column, else the
+  # row's first (a column inside the prompt)
+  local -i pos=-1
+  for p in $valid; do
+    (( rows[p+1] < target )) && continue
+    (( rows[p+1] > target )) && break
+    (( pos < 0 || cols[p+1] <= col )) && pos=$p
+  done
+  (( pos < 0 )) && return 1
+  CURSOR=$pos
+  ZVM_SCREEN_COLUMN=$col ZVM_SCREEN_CURSOR=$CURSOR ZVM_SCREEN_AGE=0
+  return 0
 }
 
 # Move the cursor by a motion, the way an operator uses it:
@@ -2393,6 +2508,7 @@ function zvm_motion() {
       fi
       type=linewise
       ;;
+    gj|gk) zvm_screen_line_move ${motion[2]} $count || return 1;;
     G|gg)
       # Line count when given, else the last (G) or the first (gg)
       local -i target=0
@@ -5347,6 +5463,7 @@ function zvm_zle-line-pre-redraw() {
     (( ++ZVM_REGISTER_AGE > 1 )); then
     ZVM_REGISTER=
   fi
+  (( ++ZVM_SCREEN_AGE ))
 
   # Always succeed: add-zle-hook-widget's dispatcher stops running
   # the remaining hooks as soon as one of them returns non-zero.
@@ -5502,6 +5619,8 @@ function zvm_init() {
   zvm_define_widget zvm_insert_copies
   zvm_define_widget zvm_vi_shift_left
   zvm_define_widget zvm_vi_goto_first_line
+  zvm_define_widget zvm_vi_screen_line_down
+  zvm_define_widget zvm_vi_screen_line_up
   zvm_define_widget zvm_vi_goto_last_line
   zvm_define_widget zvm_vi_first_non_blank_line
   zvm_define_widget zvm_vi_backward_delete_char
@@ -5615,6 +5734,8 @@ function zvm_init() {
   zvm_bindkey visual '>' zvm_vi_shift_right
   zvm_bindkey visual '<' zvm_vi_shift_left
   zvm_bindkey vicmd  'gg' zvm_vi_goto_first_line
+  zvm_bindkey vicmd  'gj' zvm_vi_screen_line_down
+  zvm_bindkey vicmd  'gk' zvm_vi_screen_line_up
   zvm_bindkey vicmd  'G' zvm_vi_goto_last_line
   zvm_bindkey vicmd  '_' zvm_vi_first_non_blank_line
   zvm_bindkey vicmd  'X' zvm_vi_backward_delete_char
