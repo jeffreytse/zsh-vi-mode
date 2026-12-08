@@ -28,6 +28,7 @@ zt_map_mode() {
     v) REPLY=v;;
     V) REPLY=vl;;
     R) REPLY=r;;
+    $'\x16') REPLY=vb;;
     *) REPLY=$1;;
   esac
 }

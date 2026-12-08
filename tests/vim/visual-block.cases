@@ -1,0 +1,81 @@
+# Visual block mode (Ctrl-V): selecting a column of text over several
+# lines, and the operators on it (I, A, c, d, x, y, r, ~, u, U, p, P, .)
+
+# --- Selecting ------------------------------------------------------------
+# (after $, Vim puts the cursor past the end of the line, zle keeps it on
+# the last character: cases with $ end with an operator or <Esc>, which
+# leave the cursor where Vim does)
+<C-v> 1 abcd\nefgh\nijkl
+<C-v>jl 1 abcd\nefgh\nijkl
+<C-v>2jl<Esc> 1 abcd\nefgh\nijkl
+<C-v><C-v> 1 abcd\nefgh\nijkl
+<C-v>jV 1 abcd\nefgh\nijkl
+V<C-v> 1 abcd\nefgh\nijkl
+<C-v>jlo 1 abcd\nefgh\nijkl
+<C-v>jlO 1 abcd\nefgh\nijkl
+<C-v>jlOd 1 abcd\nefgh\nijkl
+<C-v>jlod 1 abcd\nefgh\nijkl
+<C-v>khd 6 abcd\nefgh\nijkl
+<C-v>j$<Esc> 1 ab\nefgh\nijkl
+<C-v>$jy 1 abcd\nef\nijkl
+<C-v>$jIX<Esc> 1 abcd\nef\nijkl
+
+# --- Delete and yank ------------------------------------------------------
+<C-v>jd 1 abcd\nefgh\nijkl
+<C-v>jlx 1 abcd\nefgh\nijkl
+<C-v>2jld 2 abcd\na\nijkl
+<C-v>j$d 1 ab\nefgh\nijkl
+<C-v>jly 1 abcd\nefgh\nijkl
+<C-v>jlyP 0 abcd\nefgh\nijkl
+<C-v>jlyp 0 abcd\nefgh\nijkl
+<C-v>jly$p 1 abcd\nefgh\nijkl
+<C-v>jlyGp 1 abcd\nefgh\nij
+<C-v>jdu 1 abcd\nefgh\nijkl
+<C-v>jdu 0 abcd\nefgh\nijkl
+<C-v>jIX<Esc>u 0 abcd\nefgh\nijkl
+<C-v>j$yGP 0 ab\nefgh\nijkl
+<C-v>jl"ay"aP 0 abcd\nefgh\nijkl
+<C-v>jlyjjp 0 abcd\nefgh\nijkl
+<C-v>jly2P 0 abcd\nefgh\nijkl
+<C-v>jD 1 abcd\nefgh\nijkl
+
+# --- Insert, append and change on every line ------------------------------
+<C-v>jIXY<Esc> 1 abcd\nefgh\nijkl
+<C-v>2jIX<Esc> 2 abcd\na\nijkl
+<C-v>2jIX<Esc> 1 abcd\na\nijkl
+<C-v>jlAXY<Esc> 1 abcd\nefgh\nijkl
+<C-v>2jlAX<Esc> 1 abcd\na\nijkl
+<C-v>2j$AX<Esc> 1 abcd\na\nijkl
+<C-v>jlcXY<Esc> 1 abcd\nefgh\nijkl
+<C-v>2jlcX<Esc> 2 abcd\na\nijkl
+<C-v>2jlcX<Esc> 1 abcd\na\nijkl
+<C-v>jA<Esc> 1 abcd\nefgh\nijkl
+<C-v>jCX<Esc> 1 abcd\nefgh\nijkl
+<C-v>jIX<BS>Y<Esc> 1 abcd\nefgh\nijkl
+<C-v>jIXY<Esc>u 1 abcd\nefgh\nijkl
+<C-v>jI<Esc> 1 abcd\nefgh\nijkl
+<C-v>kIX<Esc> 6 abcd\nefgh\nijkl
+
+# --- Replace and case -----------------------------------------------------
+<C-v>jlrZ 1 abcd\nefgh\nijkl
+<C-v>2jlrZ 2 abcd\na\nijkl
+<C-v>jl~ 1 aBcd\nEfGh\nijkl
+<C-v>jlU 1 abcd\nefgh\nijkl
+<C-v>jlu 1 ABCD\nEFGH\nIJKL
+
+# --- Put over a block -----------------------------------------------------
+yl<C-v>jlp 0 abcd\nefgh\nijkl
+
+# --- Repeating ------------------------------------------------------------
+<C-v>jd. 0 abcd\nefgh\nijkl
+<C-v>jlIX<Esc>ll. 0 abcd\nefgh\nijkl
+<C-v>jAX<Esc>j. 0 abcd\nefgh\nijkl
+<C-v>jlcX<Esc>l. 0 abcdef\nefghij\nijkl
+<C-v>$<Esc> 1 abcd\nef
+<C-v>j$<Esc> 1 ab\nefgh\nijkl
+<C-v>$jd 1 abcd\nef\nijklmn
+<C-v>$jjd 1 abcd\nef\nijklmn
+<C-v>$jhd 1 abcd\nefg\nijkl
+<C-v>$2hd 0 abcdef\nefgh
+<C-v>$jbd 1 ab cd\nefg hij
+<C-v>$j0d 2 abcd\nefgh
