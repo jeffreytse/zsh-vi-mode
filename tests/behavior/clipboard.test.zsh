@@ -217,6 +217,47 @@ test_plus_and_star_registers_copy_when_the_clipboard_is_off() {
   setup_file
 }
 
+# The README's recipe: keys of your own for the clipboard, with the
+# clipboard integration off, the registers kept apart from it
+test_clipboard_keys_of_your_own() {
+  zs_stop
+  zs_start 'ZVM_CLIPBOARD_COPY_CMD="cat > \$ZT_DIR/clip"' \
+    'ZVM_CLIPBOARD_PASTE_CMD="cat \$ZT_DIR/clip"' \
+    "function my_clipboard_yank() { zle -U -- '\"+y' }" \
+    "function my_clipboard_put_after() { zle -U -- '\"+p' }" \
+    "function my_clipboard_put_before() { zle -U -- '\"+P' }" \
+    'function zvm_after_lazy_keybindings() {' \
+    '  zvm_define_widget my_clipboard_yank' \
+    '  zvm_define_widget my_clipboard_put_after' \
+    '  zvm_define_widget my_clipboard_put_before' \
+    "  zvm_bindkey vicmd ' y' my_clipboard_yank" \
+    "  zvm_bindkey visual ' y' my_clipboard_yank" \
+    "  zvm_bindkey vicmd ' p' my_clipboard_put_after" \
+    "  zvm_bindkey vicmd ' P' my_clipboard_put_before" \
+    '}' || return
+  zs_reset 'alpha beta' 0 n
+  zs_keys 'yiw'
+  assert_false test -e $ZS_DIR/clip "a plain yank isn't copied"
+  zs_keys '<Space>yiw'
+  clip
+  assert_eq "$REPLY" 'alpha' '<Space>yiw'
+  zs_keys '<Space>yy'
+  clip
+  assert_eq "$REPLY" $'alpha beta\n' '<Space>yy'
+  zs_keys 'wve<Space>y'
+  clip
+  assert_eq "$REPLY" 'beta' '<Space>y in visual mode'
+  assert_eq "$zs_mode" n
+  zs_reset 'ac' 0 n
+  set_clip 'XY'
+  zs_keys '<Space>p'
+  assert_eq "$zs_buffer" 'aXYc' '<Space>p'
+  zs_keys '<Space>P'
+  assert_eq "$zs_buffer" 'aXXYYc' '<Space>P'
+  zs_stop
+  setup_file
+}
+
 test_osc52_is_written_to_the_terminal() {
   zs_stop
   zs_start 'ZVM_SYSTEM_CLIPBOARD_ENABLED=true' 'ZVM_CLIPBOARD_USE_OSC52=true' || return

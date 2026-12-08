@@ -585,6 +585,29 @@ Note: `p`/`P` keep using ZLE's CUTBUFFER; `gp`/`gP` use the system clipboard.
 The `"+` and `"*` registers are the system clipboard too, as in Vim (e.g.
 `"+yy`, `"+p`), even when `ZVM_SYSTEM_CLIPBOARD_ENABLED` is off.
 
+To keep the registers and the system clipboard apart, as many Neovim users
+do, leave `ZVM_SYSTEM_CLIPBOARD_ENABLED` off: `y`, `d`, `c`... then only
+fill the registers, and `"+y`, `"+p` work with the clipboard. Keys of your
+own can type `"+` for you, e.g. `<Space>y` and `<Space>p`:
+
+```zsh
+# Copy to the system clipboard with <Space>y (<Space>yiw, <Space>yy, or
+# <Space>y in visual mode), paste from it with <Space>p and <Space>P
+function my_clipboard_yank() { zle -U -- '"+y' }
+function my_clipboard_put_after() { zle -U -- '"+p' }
+function my_clipboard_put_before() { zle -U -- '"+P' }
+
+function zvm_after_lazy_keybindings() {
+  zvm_define_widget my_clipboard_yank
+  zvm_define_widget my_clipboard_put_after
+  zvm_define_widget my_clipboard_put_before
+  zvm_bindkey vicmd ' y' my_clipboard_yank
+  zvm_bindkey visual ' y' my_clipboard_yank
+  zvm_bindkey vicmd ' p' my_clipboard_put_after
+  zvm_bindkey vicmd ' P' my_clipboard_put_before
+}
+```
+
 Behavior:
 
 - When enabled, yanks/deletes/changes that set CUTBUFFER also copy to the system clipboard
