@@ -21,9 +21,11 @@ TIP: Please report security problems privately as described in SECURITY.md
 
 ## General information
 
-<!-- TIP: You can open a new terminal program, and then run the following
-command `zvm_system_report | pbcopy` to copy straight to clipboard, then
-paste here -->
+<!-- TIP: Run `zvm_system_report` in the terminal where the problem happens
+and paste its output here: it fills in this section and most of the next one.
+To copy it straight to the clipboard: `zvm_system_report | pbcopy` (macOS),
+`| wl-copy` (Wayland), `| xclip -selection clipboard` (X11) or `| clip.exe`
+(WSL) -->
 
 <!--
 Please report the following information as possible as you can:
@@ -38,11 +40,13 @@ Please report the following information as possible as you can:
 ## Configuration
 
 <!--
-- Readkey engine: (nex is the default, or zle if you set ZVM_READKEY_ENGINE)
-- Your zsh-vi-mode settings: (any ZVM_* options, zvm_config, zvm_bindkey or
-  zvm_*_commands from your zshrc)
-- Other zsh plugins loaded: (e.g. zsh-syntax-highlighting,
-  zsh-autosuggestions, fzf, powerlevel10k...)
+The second part of zvm_system_report's output goes here (readkey engine,
+settings changed, hooks, other plugins...). Please also add:
+
+- Your zsh-vi-mode configuration from your zshrc: zvm_config, zvm_bindkey,
+  zvm_define_widget and the zvm_*_commands you use
+- Other zsh plugins it doesn't list (e.g. ones that bind keys or wrap zle
+  widgets)
 -->
 
 ## Basic examination
