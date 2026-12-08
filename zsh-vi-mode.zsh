@@ -267,7 +267,7 @@ command -v 'zvm_version' >/dev/null && return
 # before it, e.g. oh-my-zsh's global G='| grep' and T='| tail', would
 # expand in its code. Turned back on before the user's config.
 if [[ -o aliases ]]; then
-  typeset -g _zvm_restore_aliases=true
+  typeset -g ZVM_RESTORE_ALIASES=true
   setopt no_aliases
 fi
 
@@ -279,7 +279,7 @@ typeset -gr ZVM_VERSION='0.12.0'
 
 # The file this plugin is loaded from (for zvm_version and
 # zvm_system_report)
-typeset -gr _zvm_source_file=${${(%):-%x}:A}
+typeset -gr ZVM_SOURCE_FILE=${${(%):-%x}:A}
 
 # Plugin initial status
 ZVM_INIT_DONE=false
@@ -313,7 +313,7 @@ ZVM_INSERT_MODE='i'
 ZVM_MODE=''
 
 # Whether ZVM_MODE was set without running the mode hooks (by zvm_init)
-_zvm_mode_hooks_pending=false
+ZVM_MODE_HOOKS_PENDING=false
 
 # The keys typed to invoke this widget, as a literal string
 ZVM_KEYS=''
@@ -545,7 +545,7 @@ zvm_switch_keyword_history=()
 function zvm_version() {
   # The commit of this plugin's own checkout (e.g. a plugin manager's
   # clone), not of the repository the shell happens to be in
-  local git_info= dir=${_zvm_source_file:h}
+  local git_info= dir=${ZVM_SOURCE_FILE:h}
   if [[ -e $dir/.git ]] && zvm_exist_command git; then
     git_info=$(git -C $dir show -s --format="(%h, %ci)" 2>/dev/null)
   fi
@@ -644,57 +644,57 @@ function zvm_current_keys() {
 # would fork as well; mktemp is left for when zsh/system can't. bindkey's
 # errors go to /dev/null, kept open too, as opening it on each call takes
 # longer than bindkey itself
-typeset -g _zvm_bindkey_file=
-typeset -gi _zvm_bindkey_fd=0 _zvm_null_fd=0
+typeset -g ZVM_BINDKEY_FILE=
+typeset -gi ZVM_BINDKEY_FD=0 ZVM_NULL_FD=0
 function zvm_bindkey_output() {
-  if [[ -z $_zvm_bindkey_file ]]; then
-    _zvm_bindkey_file=-
+  if [[ -z $ZVM_BINDKEY_FILE ]]; then
+    ZVM_BINDKEY_FILE=-
     local file= i=
     if zmodload -F zsh/system b:sysopen b:sysread b:sysseek f:systell 2>/dev/null; then
       for i in {1..10}; do
         file=${ZVM_TMPDIR%/}/zvm-bindkey.$$.$RANDOM
-        if sysopen -rw -o cloexec,creat,excl -m 600 -u _zvm_bindkey_fd \
+        if sysopen -rw -o cloexec,creat,excl -m 600 -u ZVM_BINDKEY_FD \
           $file 2>/dev/null; then
-          _zvm_bindkey_file=$file
-          sysopen -w -o cloexec -u _zvm_null_fd /dev/null 2>/dev/null ||
-            _zvm_null_fd=0
+          ZVM_BINDKEY_FILE=$file
+          sysopen -w -o cloexec -u ZVM_NULL_FD /dev/null 2>/dev/null ||
+            ZVM_NULL_FD=0
           break
         fi
       done
     fi
-    if [[ $_zvm_bindkey_file == - ]] &&
+    if [[ $ZVM_BINDKEY_FILE == - ]] &&
       file=$(mktemp "${ZVM_TMPDIR%/}/zvm-bindkey.XXXXXX" 2>/dev/null); then
-      _zvm_bindkey_file=$file
-      _zvm_bindkey_fd=0
+      ZVM_BINDKEY_FILE=$file
+      ZVM_BINDKEY_FD=0
     fi
-    if [[ $_zvm_bindkey_file != - ]]; then
+    if [[ $ZVM_BINDKEY_FILE != - ]]; then
       typeset -ga zshexit_functions
       zshexit_functions+=(zvm_remove_bindkey_file)
     fi
   fi
-  if (( _zvm_bindkey_fd )); then
-    sysseek -u $_zvm_bindkey_fd 0
-    if (( _zvm_null_fd )); then
-      bindkey "$@" >&$_zvm_bindkey_fd 2>&$_zvm_null_fd
+  if (( ZVM_BINDKEY_FD )); then
+    sysseek -u $ZVM_BINDKEY_FD 0
+    if (( ZVM_NULL_FD )); then
+      bindkey "$@" >&$ZVM_BINDKEY_FD 2>&$ZVM_NULL_FD
     else
-      bindkey "$@" >&$_zvm_bindkey_fd 2>/dev/null
+      bindkey "$@" >&$ZVM_BINDKEY_FD 2>/dev/null
     fi
     # (what is left after it from a longer output before isn't read)
-    local -i n=$(( systell(_zvm_bindkey_fd) ))
-    sysseek -u $_zvm_bindkey_fd 0
+    local -i n=$(( systell(ZVM_BINDKEY_FD) ))
+    sysseek -u $ZVM_BINDKEY_FD 0
     REPLY=
-    (( n )) && sysread -s $n -i $_zvm_bindkey_fd REPLY
+    (( n )) && sysread -s $n -i $ZVM_BINDKEY_FD REPLY
     REPLY=${REPLY%$'\n'}
-  elif [[ $_zvm_bindkey_file != - ]] &&
-    bindkey "$@" >| $_zvm_bindkey_file 2>/dev/null; then
-    REPLY=$(<$_zvm_bindkey_file)
+  elif [[ $ZVM_BINDKEY_FILE != - ]] &&
+    bindkey "$@" >| $ZVM_BINDKEY_FILE 2>/dev/null; then
+    REPLY=$(<$ZVM_BINDKEY_FILE)
   else
     REPLY=$(bindkey "$@" 2>/dev/null)
   fi
 }
 
 function zvm_remove_bindkey_file() {
-  [[ -f $_zvm_bindkey_file ]] && command rm -f -- $_zvm_bindkey_file
+  [[ -f $ZVM_BINDKEY_FILE ]] && command rm -f -- $ZVM_BINDKEY_FILE
 }
 
 # Find the widget the keys are bound to: retval=(keys widget), and in
@@ -931,14 +931,14 @@ function zvm_bindkey() {
     # hundreds of bindings zvm makes adds up, so the keys zvm bound to the
     # handler are tracked (ZVM_NEX_HANDLER_KEYS): a key zvm never bound to
     # it isn't. While zvm makes a batch of its own bindings
-    # (_zvm_own_handler_keys set), nothing else binds keys, so what zvm
+    # (ZVM_OWN_HANDLER_KEYS set), nothing else binds keys, so what zvm
     # bound in the batch is still bound; otherwise (e.g. a user's call,
     # maybe after a bindkey of their own) ask, without a subshell.
     #
     # The key is recorded as the character typed (^X as the control
     # character, \\ as a backslash), the way the handler looks it up
     local id=$keymap:${(g:ce:)key} current= own= REPLY=
-    (( ${+_zvm_own_handler_keys} )) && own=${_zvm_own_handler_keys[$id]}
+    (( ${+ZVM_OWN_HANDLER_KEYS} )) && own=${ZVM_OWN_HANDLER_KEYS[$id]}
     if [[ -n ${ZVM_NEX_HANDLER_KEYS[$id]} && -n $own ]]; then
       current=zvm_readkeys_handler
     elif [[ -n ${ZVM_NEX_HANDLER_KEYS[$id]} || $keys != "$key" ]]; then
@@ -993,7 +993,7 @@ function zvm_bindkey() {
 # Record what zvm_bindkey bound to zvm_readkeys_handler (see there)
 function zvm_mark_handler_key() {
   ZVM_NEX_HANDLER_KEYS[$1]=$2
-  (( ${+_zvm_own_handler_keys} )) && _zvm_own_handler_keys[$1]=$2
+  (( ${+ZVM_OWN_HANDLER_KEYS} )) && ZVM_OWN_HANDLER_KEYS[$1]=$2
 }
 
 # Convert string to hexadecimal
@@ -6030,11 +6030,11 @@ function zvm_select_vi_mode() {
     # A batch of bindings with nothing else binding keys in between, so
     # zvm_bindkey can trust what it binds (see there)
     local r
-    local -A _zvm_own_handler_keys
+    local -A ZVM_OWN_HANDLER_KEYS
     for r in "${list[@]}"; do
       eval "zvm_bindkey ${r}"
     done
-    unset _zvm_own_handler_keys
+    unset ZVM_OWN_HANDLER_KEYS
 
     zvm_exec_commands 'after_lazy_keybindings'
   fi
@@ -6479,8 +6479,8 @@ function zvm_zle-line-init() {
   # zvm_init set the first mode without running the mode hooks. Forget
   # it, so selecting it below runs them (e.g. to set a vi mode
   # indicator) and redraws the prompt.
-  if $_zvm_mode_hooks_pending; then
-    _zvm_mode_hooks_pending=false
+  if $ZVM_MODE_HOOKS_PENDING; then
+    ZVM_MODE_HOOKS_PENDING=false
     ZVM_MODE=
   fi
 
@@ -6534,7 +6534,7 @@ function zvm_init() {
   zvm_exec_commands 'before_init'
 
   # zvm's own bindings follow: let zvm_bindkey trust what it binds
-  local -A _zvm_own_handler_keys
+  local -A ZVM_OWN_HANDLER_KEYS
 
   # Correct the readkey engine
   case $ZVM_READKEY_ENGINE in
@@ -6873,13 +6873,13 @@ function zvm_init() {
     $ZVM_MODE_INSERT) ZVM_MODE=$ZVM_MODE_INSERT;;
     *) ZVM_MODE=$ZVM_MODE_NORMAL;;
   esac
-  _zvm_mode_hooks_pending=true
+  ZVM_MODE_HOOKS_PENDING=true
 
   # Enable vi keymap
   bindkey -v
 
   # The hooks may bind keys themselves
-  unset _zvm_own_handler_keys
+  unset ZVM_OWN_HANDLER_KEYS
 
   zvm_exec_commands 'after_init'
 }
@@ -7067,7 +7067,7 @@ function zvm_system_report() {
   # documented and defaulted ZVM_* parameters), against their values in a
   # new zsh that loads it without any configuration
   local -a names lines
-  lines=(${(f)"$(<$_zvm_source_file)"})
+  lines=(${(f)"$(<$ZVM_SOURCE_FILE)"})
   names=(${${(M)lines:#\# ZVM_[A-Z0-9_]##}#\# }
     ${${${(M)lines:#: \$\{ZVM_[A-Z0-9_]##:=*}#: \$\{}%%:=*})
   names=(${(u)names})
@@ -7077,7 +7077,7 @@ function zvm_system_report() {
     ${TMPDIR:+TMPDIR=$TMPDIR} ${EDITOR:+EDITOR=$EDITOR} \
     ${zsh_bin:-zsh} -f -c 'source $1; shift
       for n; do print -r -- "$n=${(P)n}"; done' zvm \
-    $_zvm_source_file $names 2>/dev/null)"}; do
+    $ZVM_SOURCE_FILE $names 2>/dev/null)"}; do
     defaults[${def%%=*}]=${def#*=}
   done
   items=()
@@ -7155,13 +7155,13 @@ function zvm_system_report() {
   print -r - "- Main keymap: $keymap"
   print -r - "- System clipboard: $clipboard"
   print -r - "- Locale: ${locale:-not set}"
-  print -r - "- Loaded from: ${_zvm_source_file/#$home/~}"
+  print -r - "- Loaded from: ${ZVM_SOURCE_FILE/#$home/~}"
 }
 
 # Every function is defined: expand aliases again (see the top)
-if [[ -n $_zvm_restore_aliases ]]; then
+if [[ -n $ZVM_RESTORE_ALIASES ]]; then
   setopt aliases
-  unset _zvm_restore_aliases
+  unset ZVM_RESTORE_ALIASES
 fi
 
 # Load config by calling the config function
