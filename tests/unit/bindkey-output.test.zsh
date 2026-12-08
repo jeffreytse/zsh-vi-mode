@@ -23,8 +23,8 @@ in_zsh() {
     zvm_bindkey_output -M vicmd -p Q
     out+=\":\$REPLY\"
     mode=
-    [[ -f \$_zvm_bindkey_file ]] && mode=\$(command ls -l \$_zvm_bindkey_file | cut -c1-10)
-    print -r -- \"\$out|\${_zvm_bindkey_file:t:r}|\$(( _zvm_bindkey_fd > 0 ))|\$mode\"
+    [[ -f \$ZVM_BINDKEY_FILE ]] && mode=\$(command ls -l \$ZVM_BINDKEY_FILE | cut -c1-10)
+    print -r -- \"\$out|\${ZVM_BINDKEY_FILE:t:r}|\$(( ZVM_BINDKEY_FD > 0 ))|\$mode\"
   " 2>&1)
 }
 
@@ -54,7 +54,7 @@ test_errors_hidden() {
     source ${(q)ZT_PLUGIN}
     zvm_bindkey_output -M nosuchmap x
     print -r -- \"[\$REPLY]\"
-    (( _zvm_null_fd )) && command sh -c \": >&\$_zvm_null_fd\" 2>/dev/null &&
+    (( ZVM_NULL_FD )) && command sh -c \": >&\$ZVM_NULL_FD\" 2>/dev/null &&
       print open in a command
   " 2>&1)
   assert_eq "$out" '[]'
