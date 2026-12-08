@@ -392,13 +392,13 @@ typeset -gA ZVM_REGISTERS
 # waiting to be done on the other lines of the block when insert mode
 # ends, where the cursor goes then, and the texts cut as blocks (a
 # register with one of them is put as a block)
-typeset -g ZVM_VISUAL_BLOCK_EOL=false _zvm_visual_block_cutting=false
-typeset -gi _zvm_visual_block_cursor=-1
-typeset -ga _zvm_visual_block_zle_highlight _zvm_visual_block_insert
-typeset -ga _zvm_visual_block_cuts
+typeset -g ZVM_VISUAL_BLOCK_EOL=false ZVM_VISUAL_BLOCK_CUTTING=false
+typeset -gi ZVM_VISUAL_BLOCK_CURSOR=-1
+typeset -ga ZVM_VISUAL_BLOCK_ZLE_HIGHLIGHT ZVM_VISUAL_BLOCK_INSERT
+typeset -ga ZVM_VISUAL_BLOCK_CUTS
 # (and where undoing the last change of a block puts the cursor: its top
 # left corner, with the text it left, to tell it is the one undone)
-typeset -ga _zvm_visual_block_undo
+typeset -ga ZVM_VISUAL_BLOCK_UNDO
 
 # The last change, for . to do again: the keys of its command (without
 # its count), its count, whether it was made in visual mode (a count on
@@ -1286,7 +1286,7 @@ function zvm_vi_replace_chars() {
     zvm_record_visual_change "${ZVM_KEYS:-$KEYS}$key"
     zvm_visual_block_change_text "r$key"
     zvm_exit_visual_mode
-    CURSOR=$_zvm_visual_block_cursor _zvm_visual_block_cursor=-1
+    CURSOR=$ZVM_VISUAL_BLOCK_CURSOR ZVM_VISUAL_BLOCK_CURSOR=-1
   else
     zvm_record_visual_change "${ZVM_KEYS:-$KEYS}$key"
     local -a reply; zvm_selection_region
@@ -1474,8 +1474,8 @@ function zvm_store_cut() {
     [[ -z $reg && $text != *$nl* ]] && ZVM_REGISTERS[-]=$text
   fi
   # (text cut otherwise is no block any more)
-  if (( $#_zvm_visual_block_cuts )) && ! $_zvm_visual_block_cutting; then
-    _zvm_visual_block_cuts=("${(@)_zvm_visual_block_cuts:#${(b)CUTBUFFER}}")
+  if (( $#ZVM_VISUAL_BLOCK_CUTS )) && ! $ZVM_VISUAL_BLOCK_CUTTING; then
+    ZVM_VISUAL_BLOCK_CUTS=("${(@)ZVM_VISUAL_BLOCK_CUTS:#${(b)CUTBUFFER}}")
   fi
   if [[ $reg == [+*] ]]; then
     zvm_clipboard_copy_buffer force
@@ -1823,7 +1823,7 @@ function zvm_vi_change_case() {
   if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
     zvm_visual_block_change_text $how
     zvm_exit_visual_mode ${2:-true}
-    CURSOR=$_zvm_visual_block_cursor _zvm_visual_block_cursor=-1
+    CURSOR=$ZVM_VISUAL_BLOCK_CURSOR ZVM_VISUAL_BLOCK_CURSOR=-1
     return
   fi
   local -a reply; zvm_selection_region
@@ -5369,7 +5369,7 @@ function zvm_highlight() {
           if $ZVM_VI_HIGHLIGHT_ENABLED; then
             zvm_highlight_style
           else
-            REPLY=${${_zvm_visual_block_zle_highlight[(r)region:*]}#region:}
+            REPLY=${${ZVM_VISUAL_BLOCK_ZLE_HIGHLIGHT[(r)region:*]}#region:}
             REPLY=${REPLY:-standout}
           fi
           for ((i=3; i<$#block; i+=2)); do
@@ -5615,10 +5615,10 @@ function zvm_visual_block_cut() {
     len=$(( len - ${#parts[1]} ))
   fi
   CURSOR=$(( block[3] + (left < len ? left : (len ? len - 1 : 0)) ))
-  [[ $1 == delete ]] && _zvm_visual_block_undo=($(( block[3] + left )) "$BUFFER")
-  _zvm_visual_block_cutting=true
+  [[ $1 == delete ]] && ZVM_VISUAL_BLOCK_UNDO=($(( block[3] + left )) "$BUFFER")
+  ZVM_VISUAL_BLOCK_CUTTING=true
   zvm_store_cut $1
-  _zvm_visual_block_cutting=false
+  ZVM_VISUAL_BLOCK_CUTTING=false
   zvm_visual_block_keep_cut
 }
 
@@ -5628,15 +5628,15 @@ function zvm_visual_block_keep_cut() {
   [[ -n $CUTBUFFER && $ZVM_REGISTER_USED != _ ]] || return 0
   local t=
   local -a keep=("$CUTBUFFER") texts=("${(@v)ZVM_REGISTERS}")
-  for t in "${_zvm_visual_block_cuts[@]}"; do
+  for t in "${ZVM_VISUAL_BLOCK_CUTS[@]}"; do
     [[ $t != "$CUTBUFFER" ]] && (( ${texts[(Ie)$t]} )) && keep+=("$t")
   done
-  _zvm_visual_block_cuts=("${keep[@]}")
+  ZVM_VISUAL_BLOCK_CUTS=("${keep[@]}")
 }
 
 # Whether the text (of a register) was cut as a block
 function zvm_visual_block_text() {
-  (( $#_zvm_visual_block_cuts && ${_zvm_visual_block_cuts[(Ie)$1]} ))
+  (( $#ZVM_VISUAL_BLOCK_CUTS && ${ZVM_VISUAL_BLOCK_CUTS[(Ie)$1]} ))
 }
 
 # Put a block (text cut in visual block mode): its lines on the lines
@@ -5703,7 +5703,7 @@ function zvm_visual_block_replace() {
   zvm_visual_block_cut delete
   CURSOR=$(( top + left ))
   zvm_visual_block_put before "$text"
-  _zvm_visual_block_undo=($(( top + left )) "$BUFFER")
+  ZVM_VISUAL_BLOCK_UNDO=($(( top + left )) "$BUFFER")
 }
 
 # Change the text of the visual block: to upper case (upper), lower case
@@ -5724,8 +5724,8 @@ function zvm_visual_block_change_text() {
     fi
     BUFFER=${BUFFER:0:${reply[1]}}$part${BUFFER:${reply[2]}}
   done
-  _zvm_visual_block_cursor=$(( block[3] + left ))
-  _zvm_visual_block_undo=($_zvm_visual_block_cursor "$BUFFER")
+  ZVM_VISUAL_BLOCK_CURSOR=$(( block[3] + left ))
+  ZVM_VISUAL_BLOCK_UNDO=($ZVM_VISUAL_BLOCK_CURSOR "$BUFFER")
 }
 
 # Insert (I), append (A) or change (c) on every line of the visual block:
@@ -5762,25 +5762,25 @@ function zvm_visual_block_insert() {
   # (the cursor goes to the top left corner after I and A)
   local target=-1
   [[ $kind == [IA] ]] && target=$(( top + left ))
-  _zvm_visual_block_insert=($kind $target "$RBUFFER" $cols)
-  _zvm_visual_block_undo=($(( top + left )) '')
+  ZVM_VISUAL_BLOCK_INSERT=($kind $target "$RBUFFER" $cols)
+  ZVM_VISUAL_BLOCK_UNDO=($(( top + left )) '')
 }
 
 # Insert mode ends after I, A or c in visual block mode: the text typed
 # on the first line of the block goes on its other lines too, unless it
 # went over lines, or the cursor left where it was typed
 function zvm_visual_block_insert_finish() {
-  (( $#_zvm_visual_block_insert )) || return 1
-  local -a ins=("${_zvm_visual_block_insert[@]}")
-  _zvm_visual_block_insert=()
+  (( $#ZVM_VISUAL_BLOCK_INSERT )) || return 1
+  local -a ins=("${ZVM_VISUAL_BLOCK_INSERT[@]}")
+  ZVM_VISUAL_BLOCK_INSERT=()
   local start=$ZVM_INSERT_START nl=$'\n'
   [[ $LBUFFER == ${(b)start}* && $RBUFFER == "${ins[3]}" ]] || return 1
   local text=${LBUFFER:$#start}
   if [[ -z $text ]]; then
-    [[ ${ins[1]} == I ]] && _zvm_visual_block_undo=()
+    [[ ${ins[1]} == I ]] && ZVM_VISUAL_BLOCK_UNDO=()
     return 1
   fi
-  _zvm_visual_block_cursor=${ins[2]}
+  ZVM_VISUAL_BLOCK_CURSOR=${ins[2]}
   [[ $text != *$nl* && $RBUFFER == *$nl* ]] || return 0
   local first=${RBUFFER%%$nl*}
   local -a cols=("${(@)ins[4,-1]}") lines=("${(@ps:\n:)${RBUFFER#*$nl}}")
@@ -5831,7 +5831,7 @@ function zvm_exit_insert_mode() {
   # The same for the insert on the other lines of a visual block.
   if (( count > 1 )) && $ZVM_CHANGE_INSERT &&
     [[ $ZVM_CHANGE_KEYS == ([aioAIO]|gI) ]] ||
-    (( $#_zvm_visual_block_insert )); then
+    (( $#ZVM_VISUAL_BLOCK_INSERT )); then
     ZVM_INSERT_COPIES=$(( count - 1 ))
     local keys=${(g:ce:)ZVM_INSERT_COPIES_KEY}${(g:ce:)ZVM_REPLAY_EXIT_KEY}
     if (( ${+zvm_insert_keys} )); then
@@ -5845,11 +5845,11 @@ function zvm_exit_insert_mode() {
   zvm_insert_finish $count
   zvm_select_vi_mode $ZVM_MODE_NORMAL ${1:-true}
   # (after I or A in visual block mode, to the block's top left corner)
-  if (( _zvm_visual_block_cursor >= 0 )); then
-    CURSOR=$_zvm_visual_block_cursor _zvm_visual_block_cursor=-1
+  if (( ZVM_VISUAL_BLOCK_CURSOR >= 0 )); then
+    CURSOR=$ZVM_VISUAL_BLOCK_CURSOR ZVM_VISUAL_BLOCK_CURSOR=-1
   fi
-  if (( $#_zvm_visual_block_undo )) && [[ -z ${_zvm_visual_block_undo[2]} ]]; then
-    _zvm_visual_block_undo[2]=$BUFFER
+  if (( $#ZVM_VISUAL_BLOCK_UNDO )) && [[ -z ${ZVM_VISUAL_BLOCK_UNDO[2]} ]]; then
+    ZVM_VISUAL_BLOCK_UNDO[2]=$BUFFER
   fi
 }
 
@@ -5946,7 +5946,7 @@ function zvm_select_vi_mode() {
   # Leaving visual block mode: zle draws its region again
   if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
     typeset -ga zle_highlight
-    zle_highlight=("${_zvm_visual_block_zle_highlight[@]}")
+    zle_highlight=("${ZVM_VISUAL_BLOCK_ZLE_HIGHLIGHT[@]}")
     zvm_highlight clear noredraw
     ZVM_VISUAL_BLOCK_EOL=false
   fi
@@ -5985,7 +5985,7 @@ function zvm_select_vi_mode() {
       # region hidden: we draw the block
       ZVM_MODE=$ZVM_MODE_VISUAL_BLOCK
       typeset -ga zle_highlight
-      _zvm_visual_block_zle_highlight=("${zle_highlight[@]}")
+      ZVM_VISUAL_BLOCK_ZLE_HIGHLIGHT=("${zle_highlight[@]}")
       zle_highlight=("${(@)zle_highlight:#region:*}" region:none)
       zvm_update_cursor
       zle visual-mode
@@ -6110,10 +6110,10 @@ function zvm_vi_undo_redo() {
   zle $1 || return
   [[ $BUFFER == $old ]] && return
   # Undoing a change of a visual block: to its top left corner, as Vim
-  if [[ $1 == undo && -n ${_zvm_visual_block_undo[2]} &&
-    $old == "${_zvm_visual_block_undo[2]}" ]]; then
-    CURSOR=${_zvm_visual_block_undo[1]}
-    _zvm_visual_block_undo=()
+  if [[ $1 == undo && -n ${ZVM_VISUAL_BLOCK_UNDO[2]} &&
+    $old == "${ZVM_VISUAL_BLOCK_UNDO[2]}" ]]; then
+    CURSOR=${ZVM_VISUAL_BLOCK_UNDO[1]}
+    ZVM_VISUAL_BLOCK_UNDO=()
     return 0
   fi
   # Where the text first differs
@@ -6471,7 +6471,7 @@ function zvm_keep_pre_redraw_hook_last() {
 function zvm_zle-line-init() {
   zvm_keep_pre_redraw_hook_last
   ZVM_CHANGE_INSERT=false
-  _zvm_visual_block_insert=() _zvm_visual_block_cursor=-1
+  ZVM_VISUAL_BLOCK_INSERT=() ZVM_VISUAL_BLOCK_CURSOR=-1
 
   # Save last mode
   local mode=${ZVM_MODE:-$ZVM_MODE_INSERT}
