@@ -274,6 +274,10 @@ typeset -gr ZVM_DESCRIPTION='💻 A better and friendly vi(vim) mode plugin for 
 typeset -gr ZVM_REPOSITORY='https://github.com/jeffreytse/zsh-vi-mode'
 typeset -gr ZVM_VERSION='0.12.0'
 
+# The file this plugin is loaded from (for zvm_version and
+# zvm_system_report)
+typeset -gr _zvm_source_file=${${(%):-%x}:A}
+
 # Plugin initial status
 ZVM_INIT_DONE=false
 
@@ -521,7 +525,12 @@ zvm_switch_keyword_history=()
 
 # Display version information
 function zvm_version() {
-  local git_info=$(git show -s --format="(%h, %ci)" 2>/dev/null)
+  # The commit of this plugin's own checkout (e.g. a plugin manager's
+  # clone), not of the repository the shell happens to be in
+  local git_info= dir=${_zvm_source_file:h}
+  if [[ -e $dir/.git ]] && zvm_exist_command git; then
+    git_info=$(git -C $dir show -s --format="(%h, %ci)" 2>/dev/null)
+  fi
   echo -e "$ZVM_NAME $ZVM_VERSION $git_info"
   echo -e "\e[4m$ZVM_REPOSITORY\e[0m"
   echo -e "$ZVM_DESCRIPTION"
@@ -6422,66 +6431,243 @@ function zvm_exec_commands() {
   done
 }
 
-# Generate system report
+# Generate a system report for an issue: the general information and the
+# configuration the issue template asks for, ready to paste
 function zvm_system_report() {
-  # OS
-  local os_info=
-  case "$(uname -s)" in
-    Darwin)
-      local product="$(sw_vers -productName)"
-      local version="$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
-      os_info="${product} ${version}"
+  setopt localoptions extendedglob
+  local REPLY= v= n=
+  local -a items
+
+  # (paths under the home directory written with ~)
+  local home=${HOME%/}
+
+  #################
+  # Terminal
+  #################
+  local term=
+  if [[ -n $TMUX ]]; then
+    # The terminal tmux runs in, as tmux knows it (newer tmux asks the
+    # terminal its name and version)
+    local outer=$(tmux display-message -p '#{client_termtype}' 2>/dev/null)
+    [[ -n $outer ]] ||
+      outer=$(tmux display-message -p '#{client_termname}' 2>/dev/null)
+    term="$(tmux -V 2>/dev/null) ($TERM), in ${outer:-an unknown terminal}"
+  elif [[ -n $STY ]]; then
+    term="GNU screen ($TERM)"
+  else
+    if [[ -n $TERM_PROGRAM ]]; then
+      term="$TERM_PROGRAM${TERM_PROGRAM_VERSION:+ $TERM_PROGRAM_VERSION}"
+    elif [[ -n $KITTY_WINDOW_ID || $TERM == xterm-kitty ]]; then
+      term=kitty
+    elif [[ -n $ALACRITTY_WINDOW_ID || -n $ALACRITTY_SOCKET ]]; then
+      term=Alacritty
+    elif [[ -n $WEZTERM_EXECUTABLE ]]; then
+      term=WezTerm
+    elif [[ -n $GHOSTTY_RESOURCES_DIR ]]; then
+      term=Ghostty
+    elif [[ -n $KONSOLE_VERSION ]]; then
+      term="Konsole $KONSOLE_VERSION"
+    elif [[ -n $WT_SESSION ]]; then
+      term="Windows Terminal"
+    elif [[ -n $LC_TERMINAL ]]; then
+      term="$LC_TERMINAL${LC_TERMINAL_VERSION:+ $LC_TERMINAL_VERSION}"
+    elif [[ -n $VTE_VERSION ]]; then
+      term="a VTE terminal (VTE $VTE_VERSION, e.g. GNOME Terminal)"
+    else
+      term=unknown
+    fi
+    term+=" ($TERM)"
+  fi
+  [[ $ZVM_TERM != $TERM ]] && term+=", ZVM_TERM=$ZVM_TERM"
+  [[ -n $SSH_CONNECTION || -n $SSH_TTY ]] && term+=", over SSH"
+
+  #################
+  # Operating system
+  #################
+  local os=
+  case $OSTYPE in
+    darwin*)
+      os="$(sw_vers -productName 2>/dev/null) $(sw_vers -productVersion 2>/dev/null)"
+      os+=" ($(sw_vers -buildVersion 2>/dev/null))"
       ;;
-    *) os_info="$(uname -s) ($(uname -r) $(uname -v) $(uname -m) $(uname -o))";;
+    linux*)
+      local line
+      if [[ -r /etc/os-release ]]; then
+        for line in ${(f)"$(</etc/os-release)"}; do
+          [[ $line == PRETTY_NAME=* ]] && os=${(Q)line#PRETTY_NAME=}
+        done
+      fi
+      os="${os:-Linux}, kernel $(uname -r 2>/dev/null)"
+      if [[ -n $WSL_DISTRO_NAME ]] ||
+        [[ -r /proc/version && $(</proc/version) == *[Mm]icrosoft* ]]; then
+        os+=", WSL"
+      fi
+      [[ $PREFIX == *com.termux* ]] && os+=", Termux"
+      ;;
+    *) os="$(uname -sr 2>/dev/null)";;
   esac
+  os+=", $(uname -m 2>/dev/null)"
 
-  # Terminal Program
-  local term_info="${TERM_PROGRAM:-unknown} ${TERM_PROGRAM_VERSION:-unknown}"
-  term_info="${term_info} (${TERM})"
+  #################
+  # Frameworks and plugin managers, prompts
+  #################
+  items=()
+  if (( $+functions[omz] )); then
+    v=$(omz version 2>/dev/null)
+    items+=("oh-my-zsh${v:+ $v}")
+  fi
+  (( $+functions[pmodload] )) && items+=(prezto)
+  (( $+functions[zimfw] )) && items+=(zim)
+  if (( $+functions[antidote] )); then
+    v=$(antidote --version 2>/dev/null)
+    items+=("${v:-antidote}")
+  fi
+  if (( $+functions[antigen] )); then
+    v=${(f)"$(antigen version 2>/dev/null)"}
+    items+=("${v[1]:-antigen}")
+  fi
+  (( $+functions[zplug] )) && items+=("zplug${ZPLUG_VERSION:+ $ZPLUG_VERSION}")
+  if (( $+functions[zinit] )); then
+    # (without its colours)
+    v=${${(f)"$(zinit version 2>/dev/null)"}[1]}
+    items+=("${${v//$'\e'\[[0-9;]#m/}:-zinit}")
+  fi
+  (( $+functions[zgenom] )) && items+=(zgenom)
+  (( $+functions[zgen] && ! $+functions[zgenom] )) && items+=(zgen)
+  local frameworks=${(j:, :)items}
 
-  # ZSH Frameworks
-  local zsh_frameworks=()
+  items=()
+  # (functions and widgets these define: their exported variables also
+  # reach shells that don't run them)
+  if (( $+functions[starship_precmd] )); then
+    v=${${(f)"$(starship --version 2>/dev/null)"}[1]}
+    items+=("${v:-starship}")
+  fi
+  (( $+functions[p10k] )) && items+=(powerlevel10k)
+  (( $+functions[prompt_pure_setup] )) && items+=(pure)
+  [[ -n $SPACESHIP_VERSION ]] && items+=("spaceship $SPACESHIP_VERSION")
+  local prompts=${(j:, :)items}
 
-  if zvm_exist_command "omz"; then
-    zsh_frameworks+=("oh-my-zsh $(omz version)")
+  #################
+  # Zsh
+  #################
+  # The running zsh (not $SHELL, which may be another one or shell)
+  local zsh_bin=
+  if [[ -e /proc/$$/exe ]]; then
+    zsh_bin=${${:-/proc/$$/exe}:A}
+  else
+    zsh_bin=$(ps -o comm= -p $$ 2>/dev/null)
+    zsh_bin=${zsh_bin#-}
+    [[ $zsh_bin == /* ]] || zsh_bin=${commands[${zsh_bin:-zsh}]:-$zsh_bin}
+  fi
+  local zsh_info="$ZSH_VERSION"
+  [[ -n $zsh_bin ]] && zsh_info+=" (${zsh_bin/#$home/~})"
+  [[ -n $SHELL && ${SHELL:A} != ${zsh_bin:A} ]] && zsh_info+=", SHELL=$SHELL"
+
+  #################
+  # zsh-vi-mode
+  #################
+  local zvm_info=${${(f)"$(zvm_version)"}[1]}
+  local engine="$ZVM_READKEY_ENGINE (KEYTIMEOUT=$KEYTIMEOUT"
+  engine+=", ZVM_KEYTIMEOUT=$ZVM_KEYTIMEOUT"
+  [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX ]] &&
+    engine+=", ZVM_ESCAPE_KEYTIMEOUT=$ZVM_ESCAPE_KEYTIMEOUT"
+  engine+=")"
+  $ZVM_INIT_DONE || engine+=", not initialized yet"
+
+  # Settings changed from their defaults: the options of this plugin (its
+  # documented and defaulted ZVM_* parameters), against their values in a
+  # new zsh that loads it without any configuration
+  local -a names lines
+  lines=(${(f)"$(<$_zvm_source_file)"})
+  names=(${${(M)lines:#\# ZVM_[A-Z0-9_]##}#\# }
+    ${${${(M)lines:#: \$\{ZVM_[A-Z0-9_]##:=*}#: \$\{}%%:=*})
+  names=(${(u)names})
+  local -A defaults
+  local def
+  for def in ${(f)"$(env -i HOME=$HOME PATH=$PATH TERM=$TERM \
+    ${TMPDIR:+TMPDIR=$TMPDIR} ${EDITOR:+EDITOR=$EDITOR} \
+    ${zsh_bin:-zsh} -f -c 'source $1; shift
+      for n; do print -r -- "$n=${(P)n}"; done' zvm \
+    $_zvm_source_file $names 2>/dev/null)"}; do
+    defaults[${def%%=*}]=${def#*=}
+  done
+  items=()
+  for n in $names; do
+    (( $+parameters[$n] )) || continue
+    [[ ${(P)n} == ${defaults[$n]-} ]] && continue
+    items+=("$n=${(q-)${(P)n}}")
+  done
+  local settings=${(j:, :)items:-none}
+
+  # Configuration functions and hooks
+  items=()
+  (( $+functions[$ZVM_CONFIG_FUNC] )) && items+=($ZVM_CONFIG_FUNC)
+  for v in init select_vi_mode lazy_keybindings; do
+    for n in zvm_{before,after}_${v}_commands; do
+      (( ${#${(P)n}} )) && items+=("$n (${#${(P)n}})")
+    done
+  done
+  local hooks=${(j:, :)items:-none}
+
+  # The keymap zle starts with (viins unless something rebound it)
+  zvm_bindkey_output -lL main
+  local keymap=${${(z)REPLY}[3]:-unknown}
+
+  # Other plugins changing keys, highlighting or the line
+  items=()
+  (( $+functions[_zsh_autosuggest_start] )) && items+=(zsh-autosuggestions)
+  if [[ -n $ZSH_HIGHLIGHT_VERSION ]]; then
+    items+=("zsh-syntax-highlighting $ZSH_HIGHLIGHT_VERSION")
+  elif (( $+FAST_HIGHLIGHT )); then
+    items+=(fast-syntax-highlighting)
+  fi
+  (( $+widgets[history-substring-search-up] )) &&
+    items+=(zsh-history-substring-search)
+  (( ${#${(k)widgets[(I).autocomplete*]}} )) && items+=(zsh-autocomplete)
+  if (( $+widgets[fzf-history-widget] || $+widgets[fzf-file-widget] )); then
+    v=${${(z)"$(fzf --version 2>/dev/null)"}[1]}
+    items+=("fzf${v:+ $v}")
+  fi
+  (( $+widgets[atuin-search] )) && items+=(atuin)
+  (( $+functions[abbr] )) && items+=(zsh-abbr)
+  local plugins=${(j:, :)items:-none detected}
+
+  # The clipboard used (when on)
+  local clipboard=off
+  if $ZVM_SYSTEM_CLIPBOARD_ENABLED; then
+    if $ZVM_CLIPBOARD_USE_OSC52; then
+      clipboard="on, OSC 52"
+    else
+      zvm_clipboard_detect
+      clipboard="on, copy: ${ZVM_CLIPBOARD_COPY_CMD:-none}"
+      clipboard+=", paste: ${ZVM_CLIPBOARD_PASTE_CMD:-none}"
+    fi
   fi
 
-  if zvm_exist_command "starship"; then
-    zsh_frameworks+=("$(starship --version | head -n 1)")
-  fi
-
-  if zvm_exist_command "antigen"; then
-    zsh_frameworks+=("$(antigen version | head -n 1)")
-  fi
-
-  if zvm_exist_command "zplug"; then
-    zsh_frameworks+=("zplug $(zplug --version | head -n 1)")
-  fi
-
-  if zvm_exist_command "zinit"; then
-    # As `zinit version` information includes term style, in order
-    # to acquire the pure text, we need to elimindate all the escape
-    # sequences.
-    local version=$(zinit version \
-      | head -n 1 \
-      | sed -E $'s/(\033\[[a-zA-Z0-9;]+ ?m)//g')
-    zsh_frameworks+=("${version}")
-  fi
-
-  # Shell
-  local shell=$SHELL
-  if [[ -z $shell ]]; then
-    shell=zsh
-  fi
+  local locale=
+  for n in LANG LC_ALL LC_CTYPE; do
+    [[ -n ${(P)n} ]] && locale+="${locale:+, }$n=${(P)n}"
+  done
 
   #################
   # System Report
   #################
-  print - "- Terminal program: ${term_info}"
-  print - "- Operating system: ${os_info}"
-  print - "- ZSH framework: ${(j:, :)zsh_frameworks}"
-  print - "- ZSH version: $($shell --version)"
-  print - "- ZVM version: $(zvm_version | head -n 1)"
+  print -r - "- Terminal program: $term"
+  print -r - "- Operating system: $os"
+  print -r - "- ZSH framework: ${frameworks:-none detected}"
+  print -r - "- ZSH version: $zsh_info"
+  print -r - "- ZVM version: $zvm_info"
+  print -r - ""
+  print -r - "- Readkey engine: $engine"
+  print -r - "- Settings changed: $settings"
+  print -r - "- Config and hooks: $hooks"
+  print -r - "- Prompt: ${prompts:-default}"
+  print -r - "- Other plugins: $plugins"
+  print -r - "- Main keymap: $keymap"
+  print -r - "- System clipboard: $clipboard"
+  print -r - "- Locale: ${locale:-not set}"
+  print -r - "- Loaded from: ${_zvm_source_file/#$home/~}"
 }
 
 # Every function is defined: expand aliases again (see the top)
