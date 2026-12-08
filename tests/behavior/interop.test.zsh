@@ -297,6 +297,9 @@ test_no_global_parameters_created() {
   zs_keys 'cs)]dawyiwviwUgg~~J.fht2;,<C-x>'
   zs_reset 'a b c' 0 i
   zs_keys '<Esc>rx2x$pRzz<Esc>Vdu'
+  # (text objects, surrounds, %, line motions and visual-line commands)
+  zs_reset $'f(a [b] "c" <i>d</i>)\nx  y' 4 n
+  zs_keys '%%di[u2di(uva"yvitd<Esc>uviwS"uG_Vkyggd2ju'
   zs_run 'true'
   local warnings=
   [[ -f $ZS_DIR/warnings ]] &&

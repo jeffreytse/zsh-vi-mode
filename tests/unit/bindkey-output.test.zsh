@@ -46,3 +46,16 @@ test_subshell_without_a_file() {
   # (- for none)
   assert_eq "$REPLY" '"Q" zvm_t:|-|0|'
 }
+
+test_errors_hidden() {
+  # (through /dev/null kept open, which commands don't get)
+  local out=$(zsh -f -c "
+    ZVM_INIT_MODE= ZVM_TMPDIR=$TMP
+    source ${(q)ZT_PLUGIN}
+    zvm_bindkey_output -M nosuchmap x
+    print -r -- \"[\$REPLY]\"
+    (( _zvm_null_fd )) && command sh -c \": >&\$_zvm_null_fd\" 2>/dev/null &&
+      print open in a command
+  " 2>&1)
+  assert_eq "$out" '[]'
+}

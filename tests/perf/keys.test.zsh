@@ -55,3 +55,14 @@ test_insert_mode_typing_prefix_keys() {
   zs_stop
   setup_file
 }
+
+test_text_object() {
+  # yi(: finding the pair and yanking it, without a subshell (each takes
+  # about 1ms, and a text object took several, about 5ms a key)
+  # (from the opening bracket, where zt_key_time puts the cursor)
+  local ZT_LINE='(abc) y' ZT_MODE=n
+  # (50 times: the count is of keys)
+  zt_key_time 150 'yi('
+  zt_perf_check "yi( (a text object), per key" $REPLY 4
+  assert_eq "$zs_buffer" "$ZT_LINE" "the line is kept"
+}
