@@ -56,8 +56,17 @@ test_nothing_changed() {
   assert_eq "$line" none
   line 'Config and hooks'
   assert_eq "$line" none
+}
+
+test_main_keymap() {
+  local line
+  # (once initialized: before, zsh's own choice, from $EDITOR and $VISUAL)
+  report 'unset EDITOR VISUAL; ZVM_INIT_MODE=sourcing'
   line 'Main keymap'
   assert_eq "$line" viins
+  report 'unset EDITOR VISUAL'
+  line 'Main keymap'
+  assert_eq "$line" emacs
 }
 
 test_settings_and_hooks() {
