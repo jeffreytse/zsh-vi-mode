@@ -612,20 +612,33 @@ function zvm_current_keys() {
 # substitution forks, too slow for keys typed (or pasted) fast, so the
 # output goes through a file of this shell's own, made once. It's kept
 # open (close-on-exec, so commands don't get it) and read back with
-# zsh/system, as writing it then reading it with $(<file) takes about 1ms
+# zsh/system, as writing it then reading it with $(<file) takes about 1ms.
+# It's made by zsh/system too (a new file only it can read), as mktemp
+# would fork as well; mktemp is left for when zsh/system can't
 typeset -g _zvm_bindkey_file=
 typeset -gi _zvm_bindkey_fd=0
 function zvm_bindkey_output() {
   if [[ -z $_zvm_bindkey_file ]]; then
-    if _zvm_bindkey_file=$(mktemp "${ZVM_TMPDIR%/}/zvm-bindkey.XXXXXX" 2>/dev/null); then
+    _zvm_bindkey_file=-
+    local file= i=
+    if zmodload -F zsh/system b:sysopen b:sysread b:sysseek f:systell 2>/dev/null; then
+      for i in {1..10}; do
+        file=${ZVM_TMPDIR%/}/zvm-bindkey.$$.$RANDOM
+        if sysopen -rw -o cloexec,creat,excl -m 600 -u _zvm_bindkey_fd \
+          $file 2>/dev/null; then
+          _zvm_bindkey_file=$file
+          break
+        fi
+      done
+    fi
+    if [[ $_zvm_bindkey_file == - ]] &&
+      file=$(mktemp "${ZVM_TMPDIR%/}/zvm-bindkey.XXXXXX" 2>/dev/null); then
+      _zvm_bindkey_file=$file
+      _zvm_bindkey_fd=0
+    fi
+    if [[ $_zvm_bindkey_file != - ]]; then
       typeset -ga zshexit_functions
       zshexit_functions+=(zvm_remove_bindkey_file)
-      if ! zmodload -F zsh/system b:sysopen b:sysread b:sysseek f:systell 2>/dev/null ||
-        ! sysopen -rw -o cloexec -u _zvm_bindkey_fd $_zvm_bindkey_file 2>/dev/null; then
-        _zvm_bindkey_fd=0
-      fi
-    else
-      _zvm_bindkey_file=-
     fi
   fi
   if (( _zvm_bindkey_fd )); then
@@ -879,33 +892,34 @@ function zvm_bindkey() {
     # handler, so keep its own widget (e.g. s alone) for the handler to
     # call when no longer binding is typed
     #
-    # What the key is bound to now. Asking bindkey takes a subshell, too
-    # slow for the hundreds of bindings zvm makes, so the keys zvm bound
-    # to the handler are tracked (ZVM_NEX_HANDLER_KEYS): a key zvm never
-    # bound to it isn't. While zvm makes a batch of its own bindings
+    # What the key is bound to now. Asking bindkey for each of the
+    # hundreds of bindings zvm makes adds up, so the keys zvm bound to the
+    # handler are tracked (ZVM_NEX_HANDLER_KEYS): a key zvm never bound to
+    # it isn't. While zvm makes a batch of its own bindings
     # (_zvm_own_handler_keys set), nothing else binds keys, so what zvm
     # bound in the batch is still bound; otherwise (e.g. a user's call,
-    # maybe after a bindkey of their own) ask.
+    # maybe after a bindkey of their own) ask, without a subshell.
     #
     # The key is recorded as the character typed (^X as the control
     # character, \\ as a backslash), the way the handler looks it up
-    local id=$keymap:${(g:ce:)key} current= own=
+    local id=$keymap:${(g:ce:)key} current= own= REPLY=
     (( ${+_zvm_own_handler_keys} )) && own=${_zvm_own_handler_keys[$id]}
     if [[ -n ${ZVM_NEX_HANDLER_KEYS[$id]} && -n $own ]]; then
       current=zvm_readkeys_handler
     elif [[ -n ${ZVM_NEX_HANDLER_KEYS[$id]} || $keys != "$key" ]]; then
-      current=${${(z)$(bindkey -M $keymap "${key}")}[-1]}
+      zvm_bindkey_output -M $keymap -- "${key}"
+      current=${${(z)REPLY}[-1]}
     fi
     if [[ $keys == "$key" && $widget == zvm_readkeys_handler ]]; then
       # Emptied rather than unset: zsh < 5.9 can't unset a key like ^[
       ZVM_NEX_KEY_WIDGETS[$id]=
     elif [[ $keys == "$key" ]]; then
       ZVM_NEX_KEY_WIDGETS[$id]=$widget
-      # Keep the handler while longer bindings start with the key (no
-      # $(...) inside a [[ ]] that spans lines: zsh 5.3 parses it slowly)
+      # Keep the handler while longer bindings start with the key
       if [[ $current == zvm_readkeys_handler ]]; then
         [[ $own == prefix ]] && return
-        [[ -n $(bindkey -M $keymap -p "${key}" 2>/dev/null | sed -n 2p) ]] && return
+        zvm_bindkey_output -M $keymap -p -- "${key}"
+        [[ $REPLY == *$'\n'?* ]] && return
       fi
     else
       # Only widgets defined with zle -N (not zle's builtin defaults, which
