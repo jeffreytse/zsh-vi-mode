@@ -162,6 +162,9 @@
 # ZVM_VISUAL_LINE_MODE_CURSOR:
 # the prompt cursor in visual line mode
 #
+# ZVM_VISUAL_BLOCK_MODE_CURSOR:
+# the prompt cursor in visual block mode
+#
 # ZVM_OPPEND_MODE_CURSOR:
 # the prompt cursor in operator pending mode
 #
@@ -346,6 +349,7 @@ ZVM_MODE_NORMAL='n'
 ZVM_MODE_INSERT='i'
 ZVM_MODE_VISUAL='v'
 ZVM_MODE_VISUAL_LINE='vl'
+ZVM_MODE_VISUAL_BLOCK='vb'
 ZVM_MODE_REPLACE='r'
 
 # Default cursor styles
@@ -382,6 +386,19 @@ ZVM_INSERT_COUNT=1
 typeset -g ZVM_REGISTER= ZVM_REGISTER_USED= ZVM_REGISTER_SAVED=
 typeset -gi ZVM_REGISTER_AGE=0
 typeset -gA ZVM_REGISTERS
+
+# Visual block mode: whether the block goes to the end of every line
+# (after $), the zle_highlight it replaced (zle draws no block), an insert
+# waiting to be done on the other lines of the block when insert mode
+# ends, where the cursor goes then, and the texts cut as blocks (a
+# register with one of them is put as a block)
+typeset -g ZVM_VISUAL_BLOCK_EOL=false _zvm_visual_block_cutting=false
+typeset -gi _zvm_visual_block_cursor=-1
+typeset -ga _zvm_visual_block_zle_highlight _zvm_visual_block_insert
+typeset -ga _zvm_visual_block_cuts
+# (and where undoing the last change of a block puts the cursor: its top
+# left corner, with the text it left, to tell it is the one undone)
+typeset -ga _zvm_visual_block_undo
 
 # The last change, for . to do again: the keys of its command (without
 # its count), its count, whether it was made in visual mode (a count on
@@ -446,6 +463,7 @@ fi
 : ${ZVM_NORMAL_MODE_CURSOR:=$ZVM_CURSOR_BLOCK}
 : ${ZVM_VISUAL_MODE_CURSOR:=$ZVM_CURSOR_BLOCK}
 : ${ZVM_VISUAL_LINE_MODE_CURSOR:=$ZVM_CURSOR_BLOCK}
+: ${ZVM_VISUAL_BLOCK_MODE_CURSOR:=$ZVM_CURSOR_BLOCK}
 
 # Operator pending mode cursor style (default is underscore)
 : ${ZVM_OPPEND_MODE_CURSOR:=$ZVM_CURSOR_UNDERLINE}
@@ -1216,7 +1234,7 @@ function zvm_vi_replace() {
 
     zvm_select_vi_mode $ZVM_MODE_NORMAL
     zvm_record_change '' "R${(j::)cmds}"$'\e'
-  elif [[ $ZVM_MODE == $ZVM_MODE_VISUAL ]]; then
+  elif [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_BLOCK) ]]; then
     zvm_enter_visual_mode V
     zvm_vi_change
   elif [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]]; then
@@ -1264,6 +1282,11 @@ function zvm_vi_replace_chars() {
       BUFFER[$CURSOR+1+i]=$key
     done
     CURSOR=$((CURSOR+count-1))
+  elif [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_record_visual_change "${ZVM_KEYS:-$KEYS}$key"
+    zvm_visual_block_change_text "r$key"
+    zvm_exit_visual_mode
+    CURSOR=$_zvm_visual_block_cursor _zvm_visual_block_cursor=-1
   else
     zvm_record_visual_change "${ZVM_KEYS:-$KEYS}$key"
     local -a reply; zvm_selection_region
@@ -1366,7 +1389,15 @@ function zvm_vi_builtin_with_copy() {
 
 function zvm_vi_delete_char() { zvm_vi_builtin_with_copy vi-delete-char }
 function zvm_vi_backward_delete_char() { zvm_vi_builtin_with_copy vi-backward-delete-char }
-function zvm_vi_kill_eol() { zvm_vi_builtin_with_copy vi-kill-eol }
+function zvm_vi_kill_eol() {
+  # (in visual block mode, the block to the end of every line)
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_to_eol
+    zvm_vi_delete
+    return
+  fi
+  zvm_vi_builtin_with_copy vi-kill-eol
+}
 
 # Name the register for the next command (", then its name): a-z, A-Z
 # to append to a-z, 0 (the last yank), 1-9 (the last deletes), - (the
@@ -1442,6 +1473,10 @@ function zvm_store_cut() {
     fi
     [[ -z $reg && $text != *$nl* ]] && ZVM_REGISTERS[-]=$text
   fi
+  # (text cut otherwise is no block any more)
+  if (( $#_zvm_visual_block_cuts )) && ! $_zvm_visual_block_cutting; then
+    _zvm_visual_block_cuts=("${(@)_zvm_visual_block_cuts:#${(b)CUTBUFFER}}")
+  fi
   if [[ $reg == [+*] ]]; then
     zvm_clipboard_copy_buffer force
   else
@@ -1497,7 +1532,18 @@ function zvm_record_visual_change() {
   local nl=$'\n' sel
   local nls=${BUFFER:$from:$((to-from))}
   nls=${nls//[^$nl]/}
-  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]]; then
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    # (as wide, and as many lines, or to the end of every line)
+    local -a reply; zvm_visual_block_region
+    sel=$'\x16'
+    if (( reply[2] < 0 )); then
+      (( $#nls )) && sel+=$#nls'j'
+      sel+='$'
+    else
+      (( reply[2] > reply[1] )) && sel+=$(( reply[2] - reply[1] ))'l'
+      (( $#nls )) && sel+=$#nls'j'
+    fi
+  elif [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]]; then
     sel=V
     (( $#nls )) && sel+=$#nls'j'
   elif (( ! $#nls )); then
@@ -1573,6 +1619,7 @@ function zvm_insert_copies() {
   local -i n=$ZVM_INSERT_COPIES
   ZVM_INSERT_COPIES=0
   [[ $ZVM_MODE == $ZVM_MODE_INSERT ]] || return 0
+  zvm_visual_block_insert_finish
   zvm_insert_finish $(( n + 1 ))
   return 0
 }
@@ -1604,7 +1651,7 @@ function zvm_vi_shift_right() { zvm_vi_shift '>' }
 function zvm_vi_shift_left() { zvm_vi_shift '<' }
 function zvm_vi_shift() {
   local op=$1
-  if [[ $ZVM_MODE != ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) ]]; then
+  if [[ $ZVM_MODE != ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) ]]; then
     zvm_operator $op
     return
   fi
@@ -1772,15 +1819,29 @@ function zvm_yank() {
 # Change the case of the visual selection (whole lines in visual-line
 # mode), the cursor moves to the beginning of the selection like Vim
 function zvm_vi_change_case() {
-  setopt local_options case_match
-  local MATCH MBEGIN MEND match mbegin mend
-  local how=$1
+  local how=$1 REPLY=
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_change_text $how
+    zvm_exit_visual_mode ${2:-true}
+    CURSOR=$_zvm_visual_block_cursor _zvm_visual_block_cursor=-1
+    return
+  fi
   local -a reply; zvm_selection_region
   local ret=("${reply[@]}")
   local bpos=${ret[1]} epos=${ret[2]}
-  local content=${BUFFER:$bpos:$((epos-bpos))}
-  local i=
-  case $how in
+  zvm_change_case_text $how "${BUFFER:$bpos:$((epos-bpos))}"
+  BUFFER="${BUFFER:0:$bpos}${REPLY}${BUFFER:$epos}"
+  zvm_exit_visual_mode ${2:-true}
+  CURSOR=$bpos
+}
+
+# The text in upper case (upper), lower case (lower) or the other case
+# (toggle), in REPLY: zvm_change_case_text <how> <text>
+function zvm_change_case_text() {
+  setopt local_options case_match
+  local MATCH MBEGIN MEND match mbegin mend
+  local content=$2 i=
+  case $1 in
     upper) content=${(U)content};;
     lower) content=${(L)content};;
     *)
@@ -1793,9 +1854,7 @@ function zvm_vi_change_case() {
       done
       ;;
   esac
-  BUFFER="${BUFFER:0:$bpos}${content}${BUFFER:$epos}"
-  zvm_exit_visual_mode ${2:-true}
-  CURSOR=$bpos
+  REPLY=$content
 }
 
 # Upcase the visual selection
@@ -1818,7 +1877,11 @@ function zvm_vi_opp_case() {
 
 # Yank characters of the visual selection
 function zvm_vi_yank() {
-  zvm_yank
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_cut yank
+  else
+    zvm_yank
+  fi
   zvm_exit_visual_mode ${1:-true}
 }
 
@@ -1829,6 +1892,13 @@ function zvm_vi_put_after() {
   zvm_register_content
   local content=$REPLY
   local offset=1
+
+  if zvm_visual_block_text "$content"; then
+    zvm_visual_block_put after "$content" $count
+    zvm_highlight clear
+    zvm_record_widget_repeat zvm_vi_put_after
+    return
+  fi
 
   if [[ ${content: -1} == $'\n' ]]; then
     local pos=${CURSOR}
@@ -1899,6 +1969,13 @@ function zvm_vi_put_before() {
 
   # Nothing to put
   [[ -z $content ]] && return
+
+  if zvm_visual_block_text "$content"; then
+    zvm_visual_block_put before "$content" $count
+    zvm_highlight clear
+    zvm_record_widget_repeat zvm_vi_put_before
+    return
+  fi
 
   if [[ ${content: -1} == $'\n' ]]; then
     local pos=$CURSOR
@@ -1983,19 +2060,31 @@ function zvm_vi_replace_selection() {
   local REPLY
   zvm_register_content
   zvm_record_visual_change
-  zvm_replace_selection "$REPLY"
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_replace "$REPLY"
+  else
+    zvm_replace_selection "$REPLY"
+  fi
   zvm_exit_visual_mode ${1:-true}
 }
 
 # Delete characters of the visual selection
 function zvm_vi_delete() {
   zvm_record_visual_change
-  zvm_replace_selection
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_cut delete
+  else
+    zvm_replace_selection
+  fi
   zvm_exit_visual_mode ${1:-true}
 }
 
 # Yank characters of the visual selection
 function zvm_vi_change() {
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_insert c
+    return
+  fi
   [[ $ZVM_MODE != $ZVM_MODE_NORMAL ]] && zvm_record_visual_change '' true
   local -a reply; zvm_selection_region
   local ret=("${reply[@]}")
@@ -2018,6 +2107,12 @@ function zvm_vi_change() {
 
 # Change characters from cursor to the end of current line
 function zvm_vi_change_eol() {
+  # (in visual block mode, the block to the end of every line)
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_to_eol
+    zvm_vi_change
+    return
+  fi
   local bpos=$CURSOR epos=$CURSOR
 
   # Find the end of current line
@@ -2045,8 +2140,16 @@ function zvm_default_handler() {
   local keys=$REPLY
   local extra_keys=$1
 
-  # Exit vi mode if keys is the escape keys
+  # Exit vi mode if keys is the escape keys (visual block mode's keys
+  # have no prefix of the mode)
   zvm_escape_keys "$keys"
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK &&
+    $REPLY == ('^['|$ZVM_VI_VISUAL_ESCAPE_BINDKEY) ]]; then
+    zvm_exit_visual_mode false
+    zvm_reset_prompt
+    ZVM_KEYS=${extra_keys}
+    return
+  fi
   case $REPLY in
     '^['|$ZVM_VI_INSERT_ESCAPE_BINDKEY)
       local zvm_insert_keys=
@@ -2146,7 +2249,7 @@ function zvm_readkeys_handler() {
     case "$ZVM_MODE" in
       $ZVM_MODE_INSERT) keymap=viins;;
       $ZVM_MODE_NORMAL) keymap=vicmd;;
-      $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) keymap=visual;;
+      $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) keymap=visual;;
     esac
   fi
 
@@ -3467,7 +3570,7 @@ function zvm_vi_edit_command_line() {
 
   # Exit the visual mode
   case $ZVM_MODE in
-    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
+    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK)
       zvm_exit_visual_mode
       ;;
   esac
@@ -3825,7 +3928,7 @@ function zvm_vi_man() {
   local -a reply
   local REPLY page= sect=${NUMERIC:-} opt=
   local -i offset=0
-  if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) ]]; then
+  if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) ]]; then
     zvm_selection_bounds
     local -a sel=("${reply[@]}")
     page=${BUFFER:${sel[1]}:$(( sel[2] - sel[1] ))}
@@ -5234,7 +5337,7 @@ function zvm_clear_put_highlight() {
 function zvm_highlight() {
   local opt=${1:-mode}
   local region=()
-  local redraw=false
+  local redraw=false update=false
 
   # Handle region by the option
   case "$opt" in
@@ -5254,6 +5357,27 @@ function zvm_highlight() {
           zvm_highlight_style
           region=("$bpos $epos $REPLY${ZVM_REGION_HIGHLIGHT_MEMO:+ $ZVM_REGION_HIGHLIGHT_MEMO}")
           zvm_sync_zle_highlight_region
+          ;;
+        $ZVM_MODE_VISUAL_BLOCK)
+          # The part of each line in the block (zle draws no block: its
+          # region is hidden then). Highlighting off: in zle's region
+          # style.
+          local -a reply; zvm_visual_block_region
+          local -a block=("${reply[@]}")
+          local -i i
+          local REPLY=
+          if $ZVM_VI_HIGHLIGHT_ENABLED; then
+            zvm_highlight_style
+          else
+            REPLY=${${_zvm_visual_block_zle_highlight[(r)region:*]}#region:}
+            REPLY=${REPLY:-standout}
+          fi
+          for ((i=3; i<$#block; i+=2)); do
+            zvm_visual_block_part ${block[1]} ${block[2]} ${block[i]} ${block[i+1]}
+            (( reply[2] > reply[1] )) &&
+              region+=("${reply[1]} ${reply[2]} $REPLY${ZVM_REGION_HIGHLIGHT_MEMO:+ $ZVM_REGION_HIGHLIGHT_MEMO}")
+          done
+          update=true
           ;;
       esac
       # Called from the zle-line-pre-redraw hook, the line is about
@@ -5282,7 +5406,7 @@ function zvm_highlight() {
   esac
 
   # Update region highlight
-  if (( $#region > 0 )) || [[ "$opt" == 'clear' ]]; then
+  if (( $#region > 0 )) || [[ "$opt" == 'clear' ]] || $update; then
 
     # Remove old region highlight
     local rawhighlight=()
@@ -5335,18 +5459,19 @@ function zvm_enter_visual_mode() {
 
   # Exit the visual mode
   case $last_mode in
-    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
+    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK)
       last_region=($MARK $CURSOR)
       zvm_exit_visual_mode
       ;;
   esac
 
-
+  # (by the key typed last: in visual mode, after the key of the mode)
   local REPLY=$1
   [[ -n $REPLY ]] || zvm_current_keys
-  case "$REPLY" in
+  case "${REPLY[-1]}" in
     v) mode=$ZVM_MODE_VISUAL;;
     V) mode=$ZVM_MODE_VISUAL_LINE;;
+    $'\x16') mode=$ZVM_MODE_VISUAL_BLOCK;;
     *) mode=$last_mode;;
   esac
 
@@ -5371,9 +5496,307 @@ function zvm_exit_visual_mode() {
   case "$ZVM_MODE" in
     $ZVM_MODE_VISUAL) zle visual-mode;;
     $ZVM_MODE_VISUAL_LINE) zle visual-line-mode;;
+    $ZVM_MODE_VISUAL_BLOCK) zle visual-mode;;
   esac
   zvm_highlight clear
   zvm_select_vi_mode $ZVM_MODE_NORMAL ${1:-true}
+}
+
+# The block of the visual block selection in reply: its left and right
+# columns (the right one is -1 when the block goes to the end of every
+# line, after $), then the start and the length of each of its lines
+function zvm_visual_block_region() {
+  local nl=$'\n' head=
+  local -i mcol ccol mline cline pos last next eol=0
+  zvm_visual_block_check_eol && eol=1
+  head=${BUFFER:0:$MARK}; head=${head##*$nl}; mcol=$#head
+  head=${BUFFER:0:$CURSOR}; head=${head##*$nl}; ccol=$#head
+  mline=$(( MARK - mcol )) cline=$(( CURSOR - ccol ))
+  reply=($(( mcol < ccol ? mcol : ccol )) $(( mcol < ccol ? ccol : mcol )))
+  (( eol )) && reply[2]=-1
+  pos=$(( mline < cline ? mline : cline ))
+  last=$(( mline < cline ? cline : mline ))
+  while true; do
+    next=${BUFFER[(ib:pos+1:)$nl]}
+    reply+=($pos $(( next - 1 - pos )))
+    (( pos >= last || next > $#BUFFER )) && break
+    pos=$next
+  done
+}
+
+# The part of a line of the visual block in reply (its beginning and
+# end): zvm_visual_block_part <left> <right> <line start> <line length>
+function zvm_visual_block_part() {
+  local -i left=$1 right=$2 start=$3 len=$4
+  reply=($(( start + (left < len ? left : len) ))
+    $(( start + (right < 0 || right >= len ? len : right + 1) )))
+}
+
+# After $, the block goes to the end of every line, while the cursor
+# stays on the last character of its line, or moves up or down (to the
+# end of the line it moves to, with "move", on every redraw). Vim puts
+# the cursor past the end of the line, zle keeps it on the last
+# character, so h from there goes one column less far.
+function zvm_visual_block_check_eol() {
+  $ZVM_VISUAL_BLOCK_EOL || return 1
+  local nl=$'\n' head=${BUFFER:0:$CURSOR}
+  local -i start=$(( CURSOR - ${#${head##*$nl}} ))
+  local -i last=$(( ${BUFFER[(ib:CURSOR+1:)$nl]} - 2 ))
+  (( last < start )) && last=$start
+  (( CURSOR >= last )) && return 0
+  case $LASTWIDGET in
+    *up-line*|*down-line*|*-history|vi-goto-line|zvm_vi_goto_*_line|\
+    zvm_vi_screen_line_*)
+      [[ $1 == move ]] && CURSOR=$last
+      return 0
+      ;;
+    vi-backward-char|backward-char) (( CURSOR++ ));;
+  esac
+  ZVM_VISUAL_BLOCK_EOL=false
+  return 1
+}
+
+# $ (bound in visual mode): in visual block mode, the block goes to the
+# end of every line then
+function zvm_vi_end_of_line() {
+  zle vi-end-of-line || return
+  [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]] && zvm_visual_block_to_eol
+  return 0
+}
+
+# The visual block goes to the end of every line ($, D and C), the
+# cursor to the end of its line
+function zvm_visual_block_to_eol() {
+  local nl=$'\n'
+  local -i last=$(( ${BUFFER[(ib:CURSOR+1:)$nl]} - 2 ))
+  (( last > CURSOR )) && CURSOR=$last
+  ZVM_VISUAL_BLOCK_EOL=true
+}
+
+# O in visual mode: in visual block mode, the cursor goes to the other
+# corner of the block on its line, else (as o) to the other end
+function zvm_visual_exchange_corners() {
+  if [[ $ZVM_MODE != $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_exchange_point_and_mark
+    return
+  fi
+  local nl=$'\n' head=
+  local -i mcol ccol mline cline mlen clen
+  head=${BUFFER:0:$MARK}; head=${head##*$nl}; mcol=$#head
+  head=${BUFFER:0:$CURSOR}; head=${head##*$nl}; ccol=$#head
+  mline=$(( MARK - mcol )) cline=$(( CURSOR - ccol ))
+  mlen=$(( ${BUFFER[(ib:mline+1:)$nl]} - 1 - mline ))
+  clen=$(( ${BUFFER[(ib:cline+1:)$nl]} - 1 - cline ))
+  (( mcol >= clen )) && mcol=$(( clen ? clen - 1 : 0 ))
+  (( ccol >= mlen )) && ccol=$(( mlen ? mlen - 1 : 0 ))
+  CURSOR=$(( cline + mcol )) MARK=$(( mline + ccol ))
+  ZVM_VISUAL_BLOCK_EOL=false
+  zvm_highlight
+}
+
+# Yank or delete the visual block, its lines as a block for p and P to
+# put; the cursor goes to its top left corner
+#   zvm_visual_block_cut <yank or delete>
+function zvm_visual_block_cut() {
+  local -a reply; zvm_visual_block_region
+  local -a block=("${reply[@]}") parts=()
+  local -i left=block[1] right=block[2] i len
+  for ((i=3; i<$#block; i+=2)); do
+    zvm_visual_block_part $left $right ${block[i]} ${block[i+1]}
+    parts+=("${BUFFER:${reply[1]}:$(( reply[2] - reply[1] ))}")
+  done
+  CUTBUFFER=${(pj:\n:)parts}
+  len=${block[4]}
+  if [[ $1 == delete ]]; then
+    for ((i=$#block-1; i>=3; i-=2)); do
+      zvm_visual_block_part $left $right ${block[i]} ${block[i+1]}
+      BUFFER=${BUFFER:0:${reply[1]}}${BUFFER:${reply[2]}}
+    done
+    len=$(( len - ${#parts[1]} ))
+  fi
+  CURSOR=$(( block[3] + (left < len ? left : (len ? len - 1 : 0)) ))
+  [[ $1 == delete ]] && _zvm_visual_block_undo=($(( block[3] + left )) "$BUFFER")
+  _zvm_visual_block_cutting=true
+  zvm_store_cut $1
+  _zvm_visual_block_cutting=false
+  zvm_visual_block_keep_cut
+}
+
+# Remember the text just cut as a block (a register with it is put as
+# a block), forgetting the ones no register has any more
+function zvm_visual_block_keep_cut() {
+  [[ -n $CUTBUFFER && $ZVM_REGISTER_USED != _ ]] || return 0
+  local t=
+  local -a keep=("$CUTBUFFER") texts=("${(@v)ZVM_REGISTERS}")
+  for t in "${_zvm_visual_block_cuts[@]}"; do
+    [[ $t != "$CUTBUFFER" ]] && (( ${texts[(Ie)$t]} )) && keep+=("$t")
+  done
+  _zvm_visual_block_cuts=("${keep[@]}")
+}
+
+# Whether the text (of a register) was cut as a block
+function zvm_visual_block_text() {
+  (( $#_zvm_visual_block_cuts && ${_zvm_visual_block_cuts[(Ie)$1]} ))
+}
+
+# Put a block (text cut in visual block mode): its lines on the lines
+# from the cursor's down, at the column after the cursor (after) or of
+# it (before), count times side by side, padding short lines with
+# spaces and adding lines after the last one as needed
+#   zvm_visual_block_put <after or before> <text> [<count>]
+function zvm_visual_block_put() {
+  local nl=$'\n' head=${BUFFER:0:$CURSOR} line= piece=
+  local -a lines=("${(@ps:\n:)2}")
+  local -i count=${3:-1} width=0 i j col pos top next len
+  for ((i=1; i<=$#lines; i++)); do
+    (( ${#lines[i]} > width )) && width=${#lines[i]}
+  done
+  col=${#${head##*$nl}}
+  pos=$(( CURSOR - col )) top=$pos
+  if [[ $1 == after && -n ${BUFFER:$CURSOR:1} &&
+    ${BUFFER:$CURSOR:1} != $nl ]]; then
+    (( col++ ))
+  fi
+  for ((i=1; i<=$#lines; i++)); do
+    if (( pos > $#BUFFER )); then
+      BUFFER+=$nl
+      pos=$#BUFFER
+    fi
+    next=${BUFFER[(ib:pos+1:)$nl]}
+    len=$(( next - 1 - pos ))
+    line=${BUFFER:$pos:$len}
+    (( len < col )) && line+=${(l:$(( col - len )):)}
+    # (each copy as wide as the block, but the last one when nothing
+    # comes after it)
+    piece=
+    for ((j=1; j<=count; j++)); do
+      if (( j < count )) || [[ -n ${line:$col} ]]; then
+        piece+=${(r:$width:)lines[i]}
+      else
+        piece+=${lines[i]}
+      fi
+    done
+    line=${line:0:$col}$piece${line:$col}
+    BUFFER=${BUFFER:0:$pos}$line${BUFFER:$(( pos + len ))}
+    pos=$(( pos + $#line + 1 ))
+  done
+  CURSOR=$(( top + col ))
+}
+
+# Put over the visual block (p or P): the block is deleted, and the text
+# put in its place, as a block (on each of its lines when it is one
+# line of characters)
+function zvm_visual_block_replace() {
+  local text=$1 nl=$'\n'
+  local -a reply; zvm_visual_block_region
+  local -i top=${reply[3]} left=${reply[1]} n=$(( ($#reply - 2) / 2 ))
+  if ! zvm_visual_block_text "$text"; then
+    if [[ $text == *$nl ]]; then
+      text=${text%$nl}
+    elif [[ $text != *$nl* ]]; then
+      local -a copies=()
+      local -i i
+      for ((i=0; i<n; i++)); do copies+=("$text"); done
+      text=${(pj:\n:)copies}
+    fi
+  fi
+  zvm_visual_block_cut delete
+  CURSOR=$(( top + left ))
+  zvm_visual_block_put before "$text"
+  _zvm_visual_block_undo=($(( top + left )) "$BUFFER")
+}
+
+# Change the text of the visual block: to upper case (upper), lower case
+# (lower), the other case (toggle), or one character (r<character>)
+function zvm_visual_block_change_text() {
+  local -a reply; zvm_visual_block_region
+  local -a block=("${reply[@]}")
+  local -i left=block[1] right=block[2] i
+  local part= REPLY=
+  for ((i=$#block-1; i>=3; i-=2)); do
+    zvm_visual_block_part $left $right ${block[i]} ${block[i+1]}
+    part=${BUFFER:${reply[1]}:$(( reply[2] - reply[1] ))}
+    if [[ $1 == r?* ]]; then
+      part=${part//?/${1:1}}
+    else
+      zvm_change_case_text $1 "$part"
+      part=$REPLY
+    fi
+    BUFFER=${BUFFER:0:${reply[1]}}$part${BUFFER:${reply[2]}}
+  done
+  _zvm_visual_block_cursor=$(( block[3] + left ))
+  _zvm_visual_block_undo=($_zvm_visual_block_cursor "$BUFFER")
+}
+
+# Insert (I), append (A) or change (c) on every line of the visual block:
+# the text typed on its first line, then on the others too when insert
+# mode ends (see zvm_visual_block_insert_finish)
+#   zvm_visual_block_insert <I, A or c>
+function zvm_visual_block_insert() {
+  local kind=$1
+  local -a reply; zvm_visual_block_region
+  local -a block=("${reply[@]}") cols=()
+  local -i left=block[1] right=block[2] top=block[3] len i col
+  zvm_record_visual_change '' true
+  # Where it goes on the other lines: at the left column of the lines
+  # reaching it (I and c), after the right column, short lines padded
+  # with spaces (A), or at the end of every line (A after $)
+  for ((i=5; i<$#block; i+=2)); do
+    case $kind in
+      A) (( right < 0 )) && col=-2 || col=$(( right + 1 ));;
+      *) (( block[i+1] >= left )) && col=$left || col=-1;;
+    esac
+    cols+=($col)
+  done
+  [[ $kind == c ]] && zvm_visual_block_cut delete
+  zvm_exit_visual_mode false
+  len=${block[4]} col=$left
+  if [[ $kind == A ]]; then
+    (( right < 0 )) && col=$len || col=$(( right + 1 ))
+    if (( len < col )); then
+      BUFFER=${BUFFER:0:$(( top + len ))}${(l:$(( col - len )):)}${BUFFER:$(( top + len ))}
+    fi
+  fi
+  CURSOR=$(( top + col ))
+  zvm_select_vi_mode $ZVM_MODE_INSERT
+  # (the cursor goes to the top left corner after I and A)
+  local target=-1
+  [[ $kind == [IA] ]] && target=$(( top + left ))
+  _zvm_visual_block_insert=($kind $target "$RBUFFER" $cols)
+  _zvm_visual_block_undo=($(( top + left )) '')
+}
+
+# Insert mode ends after I, A or c in visual block mode: the text typed
+# on the first line of the block goes on its other lines too, unless it
+# went over lines, or the cursor left where it was typed
+function zvm_visual_block_insert_finish() {
+  (( $#_zvm_visual_block_insert )) || return 1
+  local -a ins=("${_zvm_visual_block_insert[@]}")
+  _zvm_visual_block_insert=()
+  local start=$ZVM_INSERT_START nl=$'\n'
+  [[ $LBUFFER == ${(b)start}* && $RBUFFER == "${ins[3]}" ]] || return 1
+  local text=${LBUFFER:$#start}
+  if [[ -z $text ]]; then
+    [[ ${ins[1]} == I ]] && _zvm_visual_block_undo=()
+    return 1
+  fi
+  _zvm_visual_block_cursor=${ins[2]}
+  [[ $text != *$nl* && $RBUFFER == *$nl* ]] || return 0
+  local first=${RBUFFER%%$nl*}
+  local -a cols=("${(@)ins[4,-1]}") lines=("${(@ps:\n:)${RBUFFER#*$nl}}")
+  local -i i col len
+  for ((i=1; i<=$#cols && i<=$#lines; i++)); do
+    col=${cols[i]}
+    (( col == -1 )) && continue
+    if (( col == -2 )); then
+      lines[i]+=$text
+      continue
+    fi
+    len=${#lines[i]}
+    (( len < col )) && lines[i]+=${(l:$(( col - len )):)}
+    lines[i]=${lines[i]:0:$col}$text${lines[i]:$col}
+  done
+  RBUFFER=$first$nl${(pj:\n:)lines}
 }
 
 # Enter the vi insert mode
@@ -5405,8 +5828,10 @@ function zvm_exit_insert_mode() {
   # insert: one u undoes all of it. A caller that types keys again
   # itself after this (with zle -U, which would put them first) gets
   # these in its local zvm_insert_keys instead, to type them first.
+  # The same for the insert on the other lines of a visual block.
   if (( count > 1 )) && $ZVM_CHANGE_INSERT &&
-    [[ $ZVM_CHANGE_KEYS == ([aioAIO]|gI) ]]; then
+    [[ $ZVM_CHANGE_KEYS == ([aioAIO]|gI) ]] ||
+    (( $#_zvm_visual_block_insert )); then
     ZVM_INSERT_COPIES=$(( count - 1 ))
     local keys=${(g:ce:)ZVM_INSERT_COPIES_KEY}${(g:ce:)ZVM_REPLAY_EXIT_KEY}
     if (( ${+zvm_insert_keys} )); then
@@ -5419,6 +5844,13 @@ function zvm_exit_insert_mode() {
   ZVM_INSERT_MODE=
   zvm_insert_finish $count
   zvm_select_vi_mode $ZVM_MODE_NORMAL ${1:-true}
+  # (after I or A in visual block mode, to the block's top left corner)
+  if (( _zvm_visual_block_cursor >= 0 )); then
+    CURSOR=$_zvm_visual_block_cursor _zvm_visual_block_cursor=-1
+  fi
+  if (( $#_zvm_visual_block_undo )) && [[ -z ${_zvm_visual_block_undo[2]} ]]; then
+    _zvm_visual_block_undo[2]=$BUFFER
+  fi
 }
 
 # Enter the vi operator pending mode
@@ -5435,6 +5867,10 @@ function zvm_exit_oppend_mode() {
 
 # Insert at the beginning of the line
 function zvm_insert_bol() {
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_insert I
+    return
+  fi
   ZVM_INSERT_MODE='I'
   ZVM_INSERT_COUNT=${NUMERIC:-1}
   zle vi-first-non-blank
@@ -5459,6 +5895,10 @@ function zvm_insert_bol_column0() {
 # its suggestion, leaving the cursor before its last character, as in
 # normal mode (#356). A appends to the line typed: the suggestion stays.
 function zvm_append_eol() {
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_insert A
+    return
+  fi
   ZVM_INSERT_MODE='A'
   ZVM_INSERT_COUNT=${NUMERIC:-1}
   zle .vi-end-of-line -n 1
@@ -5503,6 +5943,14 @@ function zvm_select_vi_mode() {
     zvm_exit_oppend_mode false
   fi
 
+  # Leaving visual block mode: zle draws its region again
+  if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
+    typeset -ga zle_highlight
+    zle_highlight=("${_zvm_visual_block_zle_highlight[@]}")
+    zvm_highlight clear noredraw
+    ZVM_VISUAL_BLOCK_EOL=false
+  fi
+
   # Leaving replace mode: back to the command keymap, inserting (before
   # vi-cmd-mode, which moves the cursor when it leaves an insert keymap)
   if [[ $ZVM_MODE == $ZVM_MODE_REPLACE ]]; then
@@ -5531,6 +5979,16 @@ function zvm_select_vi_mode() {
       ZVM_MODE=$ZVM_MODE_VISUAL_LINE
       zvm_update_cursor
       zle visual-line-mode
+      ;;
+    $ZVM_MODE_VISUAL_BLOCK)
+      # zle's visual mode (for its visual keymap and motions), with its
+      # region hidden: we draw the block
+      ZVM_MODE=$ZVM_MODE_VISUAL_BLOCK
+      typeset -ga zle_highlight
+      _zvm_visual_block_zle_highlight=("${zle_highlight[@]}")
+      zle_highlight=("${(@)zle_highlight:#region:*}" region:none)
+      zvm_update_cursor
+      zle visual-mode
       ;;
     $ZVM_MODE_REPLACE)
       ZVM_MODE=$ZVM_MODE_REPLACE
@@ -5651,6 +6109,13 @@ function zvm_vi_undo_redo() {
   local -i cursor=$CURSOR
   zle $1 || return
   [[ $BUFFER == $old ]] && return
+  # Undoing a change of a visual block: to its top left corner, as Vim
+  if [[ $1 == undo && -n ${_zvm_visual_block_undo[2]} &&
+    $old == "${_zvm_visual_block_undo[2]}" ]]; then
+    CURSOR=${_zvm_visual_block_undo[1]}
+    _zvm_visual_block_undo=()
+    return 0
+  fi
   # Where the text first differs
   local -i i=0 n=$(( $#old < $#BUFFER ? $#old : $#BUFFER ))
   while (( i < n )) && [[ ${old[i+1]} == ${BUFFER[i+1]} ]]; do
@@ -5724,6 +6189,7 @@ function zvm_cursor_sequence() {
       $ZVM_MODE_NORMAL) old_style=$ZVM_NORMAL_MODE_CURSOR;;
       $ZVM_MODE_VISUAL) old_style=$ZVM_VISUAL_MODE_CURSOR;;
       $ZVM_MODE_VISUAL_LINE) old_style=$ZVM_VISUAL_LINE_MODE_CURSOR;;
+      $ZVM_MODE_VISUAL_BLOCK) old_style=$ZVM_VISUAL_BLOCK_MODE_CURSOR;;
     esac
 
     # Match the literal `\e]<n>;...\a` (OSC) text of a cursor color.
@@ -5773,6 +6239,9 @@ function zvm_update_cursor() {
     $ZVM_MODE_VISUAL_LINE)
       zvm_cursor_sequence $ZVM_VISUAL_LINE_MODE_CURSOR
       ;;
+    $ZVM_MODE_VISUAL_BLOCK)
+      zvm_cursor_sequence $ZVM_VISUAL_BLOCK_MODE_CURSOR
+      ;;
   esac
 
   if [[ $REPLY ]]; then
@@ -5785,6 +6254,10 @@ function zvm_update_highlight() {
   zvm_clear_put_highlight
   case "$ZVM_MODE" in
     $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE)
+      zvm_highlight mode noredraw
+      ;;
+    $ZVM_MODE_VISUAL_BLOCK)
+      zvm_visual_block_check_eol move
       zvm_highlight mode noredraw
       ;;
   esac
@@ -5998,6 +6471,7 @@ function zvm_keep_pre_redraw_hook_last() {
 function zvm_zle-line-init() {
   zvm_keep_pre_redraw_hook_last
   ZVM_CHANGE_INSERT=false
+  _zvm_visual_block_insert=() _zvm_visual_block_cursor=-1
 
   # Save last mode
   local mode=${ZVM_MODE:-$ZVM_MODE_INSERT}
@@ -6100,6 +6574,8 @@ function zvm_init() {
   zvm_define_widget zvm_enter_oppend_mode
   zvm_define_widget zvm_exit_oppend_mode
   zvm_define_widget zvm_exchange_point_and_mark
+  zvm_define_widget zvm_visual_exchange_corners
+  zvm_define_widget zvm_vi_end_of_line
   zvm_define_widget zvm_open_line_below
   zvm_define_widget zvm_open_line_above
   zvm_define_widget zvm_insert_bol
@@ -6223,7 +6699,11 @@ function zvm_init() {
   # Other key bindings
   zvm_bindkey vicmd  'v' zvm_enter_visual_mode
   zvm_bindkey vicmd  'V' zvm_enter_visual_mode
+  zvm_bindkey vicmd  '^V' zvm_enter_visual_mode
+  zvm_bindkey visual '^V' zvm_enter_visual_mode
   zvm_bindkey visual 'o' zvm_exchange_point_and_mark
+  zvm_bindkey visual 'O' zvm_visual_exchange_corners
+  zvm_bindkey visual '$' zvm_vi_end_of_line
   zvm_bindkey vicmd  'o' zvm_open_line_below
   zvm_bindkey vicmd  'O' zvm_open_line_above
   zvm_bindkey vicmd  'r' zvm_vi_replace_chars

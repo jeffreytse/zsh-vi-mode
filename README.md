@@ -109,6 +109,7 @@ smile suddenly appeared on your face like regaining a good life.
 - 🔎 Searching history.
 - ❇️  Undo, Redo, Cut, Copy, Paste, and Delete.
 - 🗂️ Registers (`"a`–`"z`, `"A`–`"Z` to append, `"0`, `"1`–`"9`, `"-`, `"_`, `"+` and `"*`).
+- 🧱 Visual block mode (`ctrl-v`): insert, append or change on many lines at once.
 - 🪐 Better surrounds functionality (Add, Replace, Delete, Move Around, and Highlight).
 - 🧽 Switch keywords (Increase/Decrease Number, Boolean, Weekday, Month, etc.).
 - ⚙️  Open under cursor URL or file path with charming `gx`.
@@ -382,6 +383,35 @@ Insertion
 - `A`   : Append text at the end of the line
 - `o`   : Insert new command line below the current one
 - `O`   : Insert new command line above the current one
+
+Visual block
+------------
+
+`ctrl-v` in `Normal mode` selects a block: the same columns on several
+lines, as in Vim. Move with any motion; `$` takes every line to its end.
+`V` switches to `Visual line mode` and back (`ctrl-v` again, or `ESC`,
+leaves it).
+
+- `I{text}<ESC>` : Insert the text before the block, on every line of it
+  (lines too short to reach the block are left alone)
+- `A{text}<ESC>` : Append the text after the block, on every line (short
+  lines are padded with spaces; after `$`, at the end of each line)
+- `c{text}<ESC>` : Change the block to the text, on every line (also `s`)
+- `C{text}<ESC>` : Change from the block to the end of every line
+- `d` / `x` : Delete the block
+- `D`   : Delete from the block to the end of every line
+- `y`   : Yank the block; `p` and `P` put it back as a block
+- `p` / `P` : Put over the block
+- `r{char}` : Replace every character of the block
+- `~` / `u` / `U` : Switch case / lowercase / uppercase the block
+- `o` / `O` : To the other corner of the block / on the same line
+- `.`   : Repeat the change on a block as large, from the cursor
+
+For example, to comment out lines: `ctrl-v`, `j` (as many lines as
+needed), `I# <ESC>`.
+
+The text typed is copied to the other lines when you leave
+`Insert mode`, as in Vim, unless it went onto more than one line.
 
 Surround
 --------
@@ -979,6 +1009,7 @@ ZVM_MODE_NORMAL
 ZVM_MODE_INSERT
 ZVM_MODE_VISUAL
 ZVM_MODE_VISUAL_LINE
+ZVM_MODE_VISUAL_BLOCK
 ZVM_MODE_REPLACE
 ```
 
@@ -999,6 +1030,9 @@ function zvm_after_select_vi_mode() {
       # Something you want to do...
     ;;
     $ZVM_MODE_VISUAL_LINE)
+      # Something you want to do...
+    ;;
+    $ZVM_MODE_VISUAL_BLOCK)
       # Something you want to do...
     ;;
     $ZVM_MODE_REPLACE)
@@ -1022,7 +1056,8 @@ function zvm_starship_mode() {
   unset STARSHIP_VI_NORMAL STARSHIP_VI_VISUAL STARSHIP_VI_REPLACE
   case $ZVM_MODE in
     $ZVM_MODE_NORMAL) export STARSHIP_VI_NORMAL=1;;
-    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) export STARSHIP_VI_VISUAL=1;;
+    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK)
+      export STARSHIP_VI_VISUAL=1;;
     $ZVM_MODE_REPLACE) export STARSHIP_VI_REPLACE=1;;
   esac
 }
@@ -1077,6 +1112,9 @@ ZVM_VISUAL_MODE_CURSOR
 
 # The prompt cursor in visual line mode
 ZVM_VISUAL_LINE_MODE_CURSOR
+
+# The prompt cursor in visual block mode
+ZVM_VISUAL_BLOCK_MODE_CURSOR
 
 # The prompt cursor in operator pending mode
 ZVM_OPPEND_MODE_CURSOR
