@@ -113,6 +113,97 @@ assert_selection_on_top() {
     zt_fail "zvm's selection entry is missing"$'\n'"      $state"
 }
 
+# oh-my-zsh's sudo plugin binds Esc Esc in every keymap (#46, #334): the
+# same bindings, with a widget of the same kind
+SUDO_PLUGIN=(
+  'sudo-command-line() { [[ $BUFFER == sudo\ * ]] && BUFFER=${BUFFER#sudo } || BUFFER="sudo $BUFFER" }'
+  'zle -N sudo-command-line'
+  "bindkey -M emacs '\\e\\e' sudo-command-line"
+  "bindkey -M vicmd '\\e\\e' sudo-command-line"
+  "bindkey -M viins '\\e\\e' sudo-command-line"
+)
+
+# These sessions keep the default ZVM_KEYTIMEOUT (0.4), which a second
+# Esc must come within, rather than the tests' short one: a busy machine
+# can take longer than that to read it
+ESC_TIMEOUT='ZVM_KEYTIMEOUT=0.4'
+
+# Esc, then another one after <seconds> (as typed: NEX doesn't wait after
+# a lone Esc, ZVM_ESCAPE_KEYTIMEOUT is 0.03), or none (no seconds), then
+# the state once both engines have handled it (the zle engine waits
+# KEYTIMEOUT after an Esc when Esc Esc is bound). With <text>, wait until
+# the line shows it instead: on a busy machine the key that reads the state
+# could otherwise be read together with the second Esc, as an Alt chord.
+double_escape() {
+  zs_mark
+  zs_send $'\e'
+  if [[ -n $1 ]]; then sleep $1; zs_send $'\e'; fi
+  if [[ -n $2 ]]; then
+    zs_wait_output "$2" 5 || return 1
+  else
+    sleep 0.8
+  fi
+  zs_dump
+}
+
+check_double_escape() {
+  # (normal mode once first: the first Esc of a session also binds the
+  # lazy keybindings, slow on a busy machine, where the keys after it
+  # would arrive together)
+  zs_reset 'ls' 2 n
+  zs_reset 'ls' 2 i
+  double_escape 0.05 sudo
+  assert_eq "$zs_buffer" 'sudo ls' "Esc Esc in insert mode"
+  assert_eq "$zs_mode" i "still in insert mode"
+  assert_eq "$zs_cursor" 2 "the cursor where it was (the widget sets BUFFER)"
+  zs_reset 'ls' 1 n
+  double_escape 0.05 sudo
+  assert_eq "$zs_buffer" 'sudo ls' "Esc Esc in normal mode"
+  assert_eq "$zs_mode" n
+  # (a single Esc still leaves insert mode)
+  zs_reset 'ls' 2 i
+  double_escape
+  assert_eq "$zs_buffer" 'ls'
+  assert_eq "$zs_mode" n
+}
+
+test_double_escape_binding_loaded_before() {
+  zs_start $ESC_TIMEOUT "${SUDO_PLUGIN[@]}" || return
+  check_double_escape
+}
+
+test_double_escape_binding_loaded_after() {
+  ZS_POST_SETUP=("${SUDO_PLUGIN[@]}")
+  zs_start $ESC_TIMEOUT || return
+  check_double_escape
+}
+
+test_double_escape_binding_after_init() {
+  zs_start $ESC_TIMEOUT 'zvm_after_init_commands+=(load_sudo)' \
+    "load_sudo() { ${(j:; :)SUDO_PLUGIN} }" || return
+  check_double_escape
+}
+
+test_double_escape_without_binding() {
+  zs_start $ESC_TIMEOUT || return
+  zs_reset 'ls' 2 n
+  zs_reset 'ls' 2 i
+  double_escape 0.05
+  assert_eq "$zs_buffer" 'ls'
+  assert_eq "$zs_mode" n "out of insert mode"
+  assert_eq "$zs_cursor" 1
+}
+
+test_escapes_far_apart_are_two() {
+  zs_start $ESC_TIMEOUT "${SUDO_PLUGIN[@]}" || return
+  zs_reset 'ls' 2 n
+  zs_reset 'ls' 2 i
+  # (longer than ZVM_KEYTIMEOUT, and the KEYTIMEOUT of the zle engine)
+  double_escape 0.7
+  assert_eq "$zs_buffer" 'ls'
+  assert_eq "$zs_mode" n
+}
+
 start_with_syntax_highlighting() {
   need_plugin $ZSH_SYNTAX_HIGHLIGHTING || return
   # Loaded after zvm's init, the way the README recommends
@@ -300,6 +391,9 @@ test_no_global_parameters_created() {
   # (text objects, surrounds, %, line motions and visual-line commands)
   zs_reset $'f(a [b] "c" <i>d</i>)\nx  y' 4 n
   zs_keys '%%di[u2di(uva"yvitd<Esc>uviwS"uG_Vkyggd2ju'
+  # (visual block mode)
+  zs_reset $'abcd\nefgh\nijkl' 1 n
+  zs_keys '<C-v>jlIX<Esc>u<C-v>2j$AY<Esc><C-v>jlyP<C-v>jlrZ<C-v>jd.'
   zs_run 'true'
   local warnings=
   [[ -f $ZS_DIR/warnings ]] &&

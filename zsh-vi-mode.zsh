@@ -400,6 +400,14 @@ typeset -ga ZVM_VISUAL_BLOCK_CUTS
 # left corner, with the text it left, to tell it is the one undone)
 typeset -ga ZVM_VISUAL_BLOCK_UNDO
 
+# The last lone Esc read (NEX): when, in which keymap and where the cursor
+# was, and the binding of Esc Esc a second one is to run
+typeset -gF ZVM_ESCAPE_TIME=0
+typeset -g ZVM_ESCAPE_KEYMAP=
+typeset -gi ZVM_ESCAPE_CURSOR=0
+typeset -ga ZVM_DOUBLE_ESCAPE
+zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
+
 # The last change, for . to do again: the keys of its command (without
 # its count), its count, whether it was made in visual mode (a count on
 # . doesn't replace one there), and the text its insert mode typed (and
@@ -763,6 +771,47 @@ function zvm_escape_sequence_complete() {
   esac
 }
 
+# A lone Esc doesn't wait for more keys (see zvm_readkeys), so a binding
+# of Esc Esc (e.g. oh-my-zsh's sudo plugin) would only run for two Escs
+# arriving at once. As zle and Vim do after waiting for it, an Esc within
+# ZVM_KEYTIMEOUT of another one (from when that one was handled) runs the
+# binding of Esc Esc in the keymap of the first one, without making any
+# Esc wait (#334): it is kept in ZVM_DOUBLE_ESCAPE for zvm_double_escape
+# to run.
+#   zvm_double_escape_binding <keymap of this Esc>
+function zvm_double_escape_binding() {
+  local -F now=${EPOCHREALTIME:-0} last=$ZVM_ESCAPE_TIME
+  local keymap=$ZVM_ESCAPE_KEYMAP widget=
+  local -i cursor=$ZVM_ESCAPE_CURSOR
+  ZVM_ESCAPE_TIME=$now ZVM_ESCAPE_KEYMAP=$1 ZVM_ESCAPE_CURSOR=$CURSOR
+  (( now > 0 && now - last <= ZVM_KEYTIMEOUT )) || return 1
+  local -a retval
+  zvm_find_bindkey_widget $keymap $'\e\e'
+  [[ ${retval[1]} == $'\e\e' ]] || return 1
+  widget=${retval[2]}
+  [[ $widget == zvm_readkeys_handler ]] &&
+    widget=${ZVM_NEX_KEY_WIDGETS[$keymap:$'\e\e']}
+  [[ -n $widget && $widget != (undefined-key|zvm_default_handler) ]] ||
+    return 1
+  # (a third Esc starts again)
+  ZVM_ESCAPE_TIME=0
+  ZVM_DOUBLE_ESCAPE=($keymap $widget $cursor)
+}
+
+# Run the binding of Esc Esc (see zvm_double_escape_binding): back in
+# insert mode, where the first Esc was, when it was typed there
+function zvm_double_escape() {
+  local keymap=${ZVM_DOUBLE_ESCAPE[1]} widget=${ZVM_DOUBLE_ESCAPE[2]}
+  local -i cursor=${ZVM_DOUBLE_ESCAPE[3]}
+  ZVM_DOUBLE_ESCAPE=()
+  [[ -n $widget ]] || return 1
+  if [[ $keymap == viins && $ZVM_MODE != $ZVM_MODE_INSERT ]]; then
+    zvm_select_vi_mode $ZVM_MODE_INSERT
+    CURSOR=$cursor
+  fi
+  zle $widget
+}
+
 # Read keys for retrieving widget
 function zvm_readkeys() {
   local keymap=$1
@@ -797,6 +846,10 @@ function zvm_readkeys() {
     # delay leaving insert mode (see #111). Only its exact binding
     # matters, so skip the prefix scan as well.
     if [[ "${keys}" == $'\e' ]]; then
+      if zvm_double_escape_binding $keymap; then
+        key=; widget=zvm_double_escape
+        break
+      fi
       zvm_find_bindkey_widget $keymap "$keys"
       key=; widget=${retval[2]}
       break
@@ -2305,6 +2358,13 @@ function zvm_readkeys_handler() {
     if [[ -n "$key" ]]; then
       zle -U -- "$key"
     fi
+  fi
+
+  # A lone Esc is handled: a second one counts from now (leaving insert
+  # mode the first time also binds the lazy keybindings, which can take
+  # a while on a busy machine; see zvm_double_escape_binding)
+  if [[ $keys == $'\e' ]] && (( ZVM_ESCAPE_TIME )); then
+    ZVM_ESCAPE_TIME=${EPOCHREALTIME:-0}
   fi
 
   ZVM_KEYS=
@@ -6576,6 +6636,7 @@ function zvm_init() {
   zvm_define_widget zvm_exchange_point_and_mark
   zvm_define_widget zvm_visual_exchange_corners
   zvm_define_widget zvm_vi_end_of_line
+  zvm_define_widget zvm_double_escape
   zvm_define_widget zvm_open_line_below
   zvm_define_widget zvm_open_line_above
   zvm_define_widget zvm_insert_bol
