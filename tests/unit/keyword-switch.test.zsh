@@ -89,3 +89,13 @@ test_arithmetic_operators_cycle() {
   expect_switch zvm_switch_operator '*' true '/ 0 1'
   expect_switch zvm_switch_operator '/' true '+ 0 1'
 }
+
+test_all_with_no_case_match() {
+  # A user's no_case_match (making =~ ignore case) mustn't change the
+  # switches, e.g. true to FALSE (#345): every test above, with it
+  setopt localoptions no_case_match
+  local t
+  for t in ${(ok)functions[(I)test_*]}; do
+    [[ $t == $0 ]] || $t
+  done
+}

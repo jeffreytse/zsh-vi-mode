@@ -1,0 +1,16 @@
+# A user's no_case_match (making =~ ignore case) mustn't change what keys
+# do: operator motions, swapping case and Ctrl-A/Ctrl-X restore case_match
+# for themselves (#345)
+@setup setopt no_case_match
+df/ 7 abcd/12345/efgh
+# (#345: the other examples, f/F/t/T forward and backward, G and gg)
+dt/ 7 abcd/12345/efgh
+dF/ 7 abcd/12345/efgh
+dT/ 7 abcd/12345/efgh
+dG 1 aa\nbb\ncc
+dgg 4 aa\nbb\ncc
+g~w 0 aBc dE
+# Swapping case and keeping a hex number's case
+vl~ 0 aBc
+<C-x> 0 0x10
+<C-a> 0 0xfe

@@ -1772,6 +1772,7 @@ function zvm_yank() {
 # Change the case of the visual selection (whole lines in visual-line
 # mode), the cursor moves to the beginning of the selection like Vim
 function zvm_vi_change_case() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend
   local how=$1
   local -a reply; zvm_selection_region
@@ -2266,6 +2267,7 @@ function zvm_find_and_move_cursor() {
 
 # Handle the navigation action
 function zvm_navigation_handler() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend
   # Return if no keys provided
   [[ -z $1 ]] && return 1
@@ -3212,6 +3214,7 @@ function zvm_range_object() {
 # motion bound by a user or a plugin; v and V (keys of visual mode) take
 # a motion or text object that changes the selection.
 function zvm_range_handler() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend REPLY
   # A count typed before the operator (the 2 in "2cw") arrives as zle's
   # $NUMERIC, not as part of the keys: it multiplies the count typed after
@@ -4712,6 +4715,7 @@ function zvm_switch_number_on_line() {
 
 # Switch number keyword
 function zvm_switch_number {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=${2:-true}
@@ -4893,6 +4897,7 @@ function zvm_switch_number {
 
 # Switch boolean keyword
 function zvm_switch_boolean() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
@@ -4932,6 +4937,7 @@ function zvm_switch_boolean() {
 
 # Switch weekday keyword
 function zvm_switch_weekday() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
@@ -4993,6 +4999,7 @@ function zvm_switch_weekday() {
 
 # Switch operator keyword
 function zvm_switch_operator() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
@@ -5030,6 +5037,7 @@ function zvm_switch_operator() {
 
 # Switch month keyword
 function zvm_switch_month() {
+  setopt local_options case_match
   local MATCH MBEGIN MEND match mbegin mend
   local word=$1
   local increase=$2
