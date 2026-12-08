@@ -614,9 +614,11 @@ function zvm_current_keys() {
 # open (close-on-exec, so commands don't get it) and read back with
 # zsh/system, as writing it then reading it with $(<file) takes about 1ms.
 # It's made by zsh/system too (a new file only it can read), as mktemp
-# would fork as well; mktemp is left for when zsh/system can't
+# would fork as well; mktemp is left for when zsh/system can't. bindkey's
+# errors go to /dev/null, kept open too, as opening it on each call takes
+# longer than bindkey itself
 typeset -g _zvm_bindkey_file=
-typeset -gi _zvm_bindkey_fd=0
+typeset -gi _zvm_bindkey_fd=0 _zvm_null_fd=0
 function zvm_bindkey_output() {
   if [[ -z $_zvm_bindkey_file ]]; then
     _zvm_bindkey_file=-
@@ -627,6 +629,8 @@ function zvm_bindkey_output() {
         if sysopen -rw -o cloexec,creat,excl -m 600 -u _zvm_bindkey_fd \
           $file 2>/dev/null; then
           _zvm_bindkey_file=$file
+          sysopen -w -o cloexec -u _zvm_null_fd /dev/null 2>/dev/null ||
+            _zvm_null_fd=0
           break
         fi
       done
@@ -643,7 +647,11 @@ function zvm_bindkey_output() {
   fi
   if (( _zvm_bindkey_fd )); then
     sysseek -u $_zvm_bindkey_fd 0
-    bindkey "$@" >&$_zvm_bindkey_fd 2>/dev/null
+    if (( _zvm_null_fd )); then
+      bindkey "$@" >&$_zvm_bindkey_fd 2>&$_zvm_null_fd
+    else
+      bindkey "$@" >&$_zvm_bindkey_fd 2>/dev/null
+    fi
     # (what is left after it from a longer output before isn't read)
     local -i n=$(( systell(_zvm_bindkey_fd) ))
     sysseek -u $_zvm_bindkey_fd 0
@@ -963,9 +971,11 @@ function zvm_mark_handler_key() {
 
 # Convert string to hexadecimal
 function zvm_string_to_hex() {
-  local str= i=
+  local str= c= i=
   for ((i=1;i<=$#1;i++)); do
-    str+=$(printf '%x' "'${1[$i]}")
+    c=${1[$i]}
+    # (the character's code in lowercase hexadecimal, as printf %x does)
+    str+=${(L)$(( [##16] #c ))}
   done
   echo "$str"
 }
@@ -1038,7 +1048,8 @@ function zvm_forward_kill_line() {
 
 # Remove all characters of the line.
 function zvm_kill_line() {
-  local ret=($(zvm_calc_selection $ZVM_MODE_VISUAL_LINE))
+  local -a reply; zvm_selection_region $ZVM_MODE_VISUAL_LINE
+  local ret=("${reply[@]}")
   local bpos=${ret[1]} epos=${ret[2]}
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}$'\n'
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
@@ -1048,7 +1059,8 @@ function zvm_kill_line() {
 
 # Remove all characters of the whole line.
 function zvm_kill_whole_line() {
-  local ret=($(zvm_calc_selection $ZVM_MODE_VISUAL_LINE))
+  local -a reply; zvm_selection_region $ZVM_MODE_VISUAL_LINE
+  local ret=("${reply[@]}")
   local bpos=$ret[1] epos=$ret[2] cpos=$ret[3]
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}$'\n'
 
@@ -1135,7 +1147,8 @@ function zvm_vi_replace() {
 
       # Escape key will break the replacing process, and enter key
       # will replace with a newline character.
-      case $(zvm_escape_non_printed_characters $key) in
+      local REPLY=; zvm_escape_keys "$key"
+      case $REPLY in
         '^['|$ZVM_VI_OPPEND_ESCAPE_BINDKEY) break;;
         '^M') key=$'\n';;
       esac
@@ -1220,7 +1233,8 @@ function zvm_vi_replace_chars() {
   zvm_exit_oppend_mode
 
   # Escape key will break the replacing process
-  case $(zvm_escape_non_printed_characters $key) in
+  local REPLY=; zvm_escape_keys "$key"
+  case $REPLY in
     $ZVM_VI_OPPEND_ESCAPE_BINDKEY)
       zvm_exit_visual_mode
       return
@@ -1243,7 +1257,8 @@ function zvm_vi_replace_chars() {
     CURSOR=$((CURSOR+count-1))
   else
     zvm_record_visual_change "${ZVM_KEYS:-$KEYS}$key"
-    local ret=($(zvm_calc_selection))
+    local -a reply; zvm_selection_region
+    local ret=("${reply[@]}")
     local bpos=${ret[1]} epos=${ret[2]}
     for ((bpos=bpos+1; bpos<=epos; bpos++)); do
       # Newline character is no need to be replaced
@@ -1280,7 +1295,7 @@ function zvm_line_number() {
   local head=${BUFFER:0:$pos}
   local all=${BUFFER//[^$'\n']/}
   head=${head//[^$'\n']/}
-  echo $(( $#head + 1 )) $(( $#all + 1 ))
+  reply=($(( $#head + 1 )) $(( $#all + 1 )))
 }
 
 # gg: go to the first line (or line N), at its first non-blank character
@@ -1298,13 +1313,15 @@ function zvm_vi_screen_line_up() {
 
 # G: go to the last line (or line N), at its first non-blank character
 function zvm_vi_goto_last_line() {
-  local ret=($(zvm_line_number))
+  local -a reply; zvm_line_number
+  local ret=("${reply[@]}")
   zvm_goto_line ${NUMERIC:-${ret[2]}}
 }
 
 # _: go to the first non-blank character of the line N-1 lines down
 function zvm_vi_first_non_blank_line() {
-  local ret=($(zvm_line_number))
+  local -a reply; zvm_line_number
+  local ret=("${reply[@]}")
   zvm_goto_line $(( ret[1] + ${NUMERIC:-1} - 1 ))
 }
 
@@ -1629,19 +1646,33 @@ function zvm_is_empty_line() {
 
 # Get the beginning and end position of selection
 function zvm_selection() {
-  local bpos= epos=
+  local -a reply
+  zvm_selection_bounds
+  echo $reply
+}
+
+# The same as zvm_selection, in reply (no subshell to read it from, a
+# fork is too slow on every key, e.g. highlighting a selection)
+function zvm_selection_bounds() {
   if (( MARK > CURSOR )) ; then
-    bpos=$CURSOR epos=$((MARK+1))
+    reply=($CURSOR $((MARK+1)))
   else
-    bpos=$MARK epos=$((CURSOR+1))
+    reply=($MARK $((CURSOR+1)))
   fi
-  echo $bpos $epos
 }
 
 # Calculate the region of selection
 function zvm_calc_selection() {
-  local ret=($(zvm_selection))
-  local bpos=${ret[1]} epos=${ret[2]} cpos=
+  local -a reply
+  zvm_selection_region "$@"
+  echo $reply
+}
+
+# The same as zvm_calc_selection, in reply: the beginning and end of the
+# selection, and where the cursor goes when it's deleted
+function zvm_selection_region() {
+  zvm_selection_bounds
+  local bpos=${reply[1]} epos=${reply[2]} cpos=
 
   # Save the current cursor position
   cpos=$bpos
@@ -1712,12 +1743,13 @@ function zvm_calc_selection() {
     cpos=$((rpos+cpos-hpos))
   fi
 
-  echo $bpos $epos $cpos
+  reply=($bpos $epos $cpos)
 }
 
 # Yank characters of the marked region
 function zvm_yank() {
-  local ret=($(zvm_calc_selection $1))
+  local -a reply; zvm_selection_region $1
+  local ret=("${reply[@]}")
   local bpos=$ret[1] epos=$ret[2] cpos=$ret[3]
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}
   if [[ ${1:-$ZVM_MODE} == $ZVM_MODE_VISUAL_LINE ]]; then
@@ -1733,7 +1765,8 @@ function zvm_yank() {
 function zvm_vi_change_case() {
   local MATCH MBEGIN MEND match mbegin mend
   local how=$1
-  local ret=($(zvm_calc_selection))
+  local -a reply; zvm_selection_region
+  local ret=("${reply[@]}")
   local bpos=${ret[1]} epos=${ret[2]}
   local content=${BUFFER:$bpos:$((epos-bpos))}
   local i=
@@ -1908,7 +1941,8 @@ function zvm_vi_put_before() {
 
 # Replace a selection
 function zvm_replace_selection() {
-  local ret=($(zvm_calc_selection))
+  local -a reply; zvm_selection_region
+  local ret=("${reply[@]}")
   local bpos=$ret[1] epos=$ret[2] cpos=$ret[3]
   local cutbuf=$1
 
@@ -1953,7 +1987,8 @@ function zvm_vi_delete() {
 # Yank characters of the visual selection
 function zvm_vi_change() {
   [[ $ZVM_MODE != $ZVM_MODE_NORMAL ]] && zvm_record_visual_change '' true
-  local ret=($(zvm_calc_selection))
+  local -a reply; zvm_selection_region
+  local ret=("${reply[@]}")
   local bpos=$ret[1] epos=$ret[2]
 
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}
@@ -2241,7 +2276,8 @@ function zvm_navigation_handler() {
       read -k 1 cmd
       keys+=$cmd
 
-      case "$(zvm_escape_non_printed_characters ${keys[-1]})" in
+      local REPLY=; zvm_escape_keys "${keys[-1]}"
+      case "$REPLY" in
         $ZVM_VI_OPPEND_ESCAPE_BINDKEY) return 1;;
       esac
 
@@ -2264,7 +2300,8 @@ function zvm_navigation_handler() {
     count=1
   # Handle G command (line N, or the last line)
   elif [[ $keys =~ '^([1-9][0-9]*)?G$' ]]; then
-    local lines=($(zvm_line_number))
+    local -a reply; zvm_line_number
+    local lines=("${reply[@]}")
     cmd=(zvm_goto_line ${match[1]:-${lines[2]}})
     count=1
   # Handle gg command (line N, or the first line)
@@ -2273,7 +2310,8 @@ function zvm_navigation_handler() {
     count=1
   # Handle _ command (the first non-blank character N-1 lines down)
   elif [[ $keys =~ '^([1-9][0-9]*)?_$' ]]; then
-    local lines=($(zvm_line_number))
+    local -a reply; zvm_line_number
+    local lines=("${reply[@]}")
     cmd=(zvm_goto_line $((lines[1] + ${match[1]:-1} - 1)))
     count=1
   # Handle gj and gk commands (screen rows)
@@ -3024,10 +3062,9 @@ typeset -gA ZVM_VIOPP_DEFAULT_BINDINGS=(
 function zvm_viopp_widget() {
   local keys=$1 prefix=${2:-false} out line
   local -a words
+  zvm_bindkey_output -M viopp -- "$keys"
+  out=$REPLY
   REPLY=
-  # (plain assignments of $(...): zsh 5.3 parses it slowly nested in
-  # other expansions)
-  out=$(bindkey -M viopp -- "$keys" 2>/dev/null)
   words=(${(z)out})
   if ! $prefix; then
     [[ ${words[-1]} == (undefined-key|) ]] && return 1
@@ -3036,7 +3073,9 @@ function zvm_viopp_widget() {
     return 0
   fi
   local exact=${words[1]}
-  out=$(bindkey -M viopp -p -- "$keys" 2>/dev/null)
+  zvm_bindkey_output -M viopp -p -- "$keys"
+  out=$REPLY
+  REPLY=
   for line in ${(f)out}; do
     words=(${(z)line})
     [[ ${words[1]} == $exact ]] && continue
@@ -3063,7 +3102,7 @@ function zvm_range_more() {
 # to the rest in operator pending mode by a user or a plugin (e.g.
 # vi-motions). Returns 1 when the keys are cancelled (Esc).
 function zvm_range_read() {
-  local keys=$1 op typed
+  local keys=$1 op typed REPLY=
   local -i oplen=1
   zvm_enter_oppend_mode false
   [[ $keys == g* ]] && oplen=2
@@ -3095,7 +3134,8 @@ function zvm_range_read() {
   fi
   zvm_exit_oppend_mode
 
-  local escaped=$(zvm_escape_non_printed_characters "$keys")
+  zvm_escape_keys "$keys"
+  local escaped=$REPLY
   local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
   [[ $escaped =~ $escape_pattern ]] && return 1
   reply=($op "$typed" "$rest" "$widget")
@@ -3133,15 +3173,18 @@ function zvm_range_object() {
       local -a range
       local -i cursor=$CURSOR n
       for (( n = 0; n < count; n++ )); do
-        range=($(zvm_text_object_range $which "$obj"))
+        zvm_text_object_range $which "$obj"
+        range=("${reply[@]}")
         (( $#range )) || { CURSOR=$cursor; return 1 }
         (( n + 1 < count )) || break
         # (from just outside the pair, which must be around this one)
         [[ $obj == [\'\"\`] ]] && break
-        local -a pair=($(zvm_search_surround "$obj"))
+        zvm_search_surround "$obj"
+        local -a pair=("${reply[@]}")
         (( pair[1] > 0 )) || { CURSOR=$cursor; return 1 }
         CURSOR=$(( pair[1] - 1 ))
-        local -a outer=($(zvm_search_surround "$obj"))
+        zvm_search_surround "$obj"
+        local -a outer=("${reply[@]}")
         if (( ! $#outer )) || (( outer[1] > pair[1] || outer[2] < pair[2] )); then
           CURSOR=$cursor
           return 1
@@ -3268,6 +3311,7 @@ function zvm_range_handler() {
 # vi", v3w): zvm_range_visual <keys> <count typed before>
 function zvm_range_visual() {
   local MATCH MBEGIN MEND match mbegin mend
+  local -a reply
   local keys=$1 op=${1[1]} count=1 navkey= cmd=
   local -i leading=$2
   local exit_code=$ZVM_RANGE_HANDLER_RET_OK
@@ -3300,7 +3344,8 @@ function zvm_range_visual() {
       esac
       if [[ -n "$cmd" ]]; then
         zvm_repeat_command "$cmd" $count
-      elif [[ -n "$(zvm_match_surround "${keys[-1]}")" || "${keys[-1]}" == t ]]; then
+      elif zvm_match_surround "${keys[-1]}" && (( $#reply )) ||
+        [[ "${keys[-1]}" == t ]]; then
         ZVM_KEYS="${keys}"
         exit_code=$ZVM_RANGE_HANDLER_RET_PUSHBACK
       elif [[ $op == v ]]; then
@@ -3476,19 +3521,20 @@ function zvm_select_url_or_path() {
     for ((epos=$((_epos-1)); $epos>=$cursor; epos--)); do
       content=${buffer:$bpos:$((epos-bpos+1))}
       if zvm_is_url "$content" || zvm_is_path "$content"; then
-        echo $bpos $epos
+        reply=($bpos $epos)
         return
       fi
     done
   done
 
-  echo $cursor $cursor
+  reply=($cursor $cursor)
 }
 
 # Open URL or folder under cursor (gx command)
 function zvm_open_under_cursor() {
   # Get the word under the cursor
-  local ret=($(zvm_select_url_or_path $CURSOR $BUFFER))
+  local -a reply; zvm_select_url_or_path $CURSOR $BUFFER
+  local ret=("${reply[@]}")
   local bpos=${ret[1]} epos=${ret[2]}
   local content=${BUFFER:$bpos:$((epos-bpos+1))}
 
@@ -3768,7 +3814,8 @@ function zvm_vi_man() {
   local REPLY page= sect=${NUMERIC:-} opt=
   local -i offset=0
   if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE) ]]; then
-    local -a sel=($(zvm_selection))
+    zvm_selection_bounds
+    local -a sel=("${reply[@]}")
     page=${BUFFER:${sel[1]}:$(( sel[2] - sel[1] ))}
     page=${${page##[[:space:]]#}%%[[:space:]]#}
     zvm_exit_visual_mode
@@ -3822,7 +3869,11 @@ function zvm_substr_pos() {
 
 # Parse surround from keys
 function zvm_parse_surround_keys() {
-  local keys=${1:-${$(zvm_keys)//$ZVM_ESCAPE_SPACE/ }}
+  local keys=$1 REPLY
+  if [[ -z $keys ]]; then
+    zvm_current_keys
+    keys=${REPLY//$ZVM_ESCAPE_SPACE/ }
+  fi
   local action=
   local surround=
   case "${keys}" in
@@ -3832,7 +3883,8 @@ function zvm_parse_surround_keys() {
     [acd]s*) action=${keys:0:1}; surround=${keys:2};;
     [cdvy][ia]*) action=${keys:0:2}; surround=${keys:2};;
   esac
-  echo $action ${surround// /$ZVM_ESCAPE_SPACE}
+  reply=()
+  [[ -n $action ]] && reply=("$action" "${surround// /$ZVM_ESCAPE_SPACE}")
 }
 
 # Jump to the bracket matching the one under or after the cursor on the
@@ -3847,8 +3899,10 @@ function zvm_move_around_surround() {
     [[ $c == [\(\)\[\]\{\}] ]] && break
   done
   (( i < le )) || return 1
-  local ret=($(zvm_match_surround "$c"))
-  ret=($(zvm_search_bracket ${ret[1]} ${ret[2]} $i))
+  local -a reply; zvm_match_surround "$c"
+  local ret=("${reply[@]}")
+  zvm_search_bracket ${ret[1]} ${ret[2]} $i
+  ret=("${reply[@]}")
   (( $#ret )) || return 1
   if [[ $c == [\(\[\{] ]]; then
     CURSOR=${ret[2]}
@@ -3860,6 +3914,7 @@ function zvm_move_around_surround() {
 # Match the surround pair from the part (b and B are Vim's aliases of
 # the parentheses and braces)
 function zvm_match_surround() {
+  reply=()
   local bchar=${1// /$ZVM_ESCAPE_SPACE}
   local echar=$bchar
   case $bchar in
@@ -3872,7 +3927,7 @@ function zvm_match_surround() {
     '`') ;;
     *) return;;
   esac
-  echo $bchar $echar
+  reply=("$bchar" "$echar")
 }
 
 # Search the surround pair around the cursor, prints the positions of
@@ -3884,7 +3939,9 @@ function zvm_search_surround() {
     t|T) zvm_search_tag $cursor; return;;
     \'|\"|\`) zvm_search_quote "$c" $cursor; return;;
   esac
-  local ret=($(zvm_match_surround "$c"))
+  zvm_match_surround "$c"
+  local ret=("${reply[@]}")
+  reply=()
   if (( $#ret )); then
     zvm_search_bracket ${ret[1]} ${ret[2]} $cursor
   elif [[ -n $c ]]; then
@@ -3897,6 +3954,7 @@ function zvm_search_surround() {
 # Outside any pair, the next one after the cursor, as in Vim (not past a
 # closing bracket)
 function zvm_search_bracket() {
+  reply=()
   local open=$1 close=$2 cursor=${3:-$CURSOR}
   local i= c= depth=0 bpos=-1 epos=-1
   if [[ ${BUFFER:$cursor:1} == "$open" ]]; then
@@ -3931,7 +3989,7 @@ function zvm_search_bracket() {
     fi
   done
   (( epos >= 0 )) || return
-  echo $bpos $epos 1 1
+  reply=($bpos $epos 1 1)
 }
 
 # Find the next unescaped quote at or after a position, before `end`
@@ -3940,10 +3998,10 @@ function zvm_find_next_quote() {
   for ((; i<end; i++)); do
     case ${BUFFER:$i:1} in
       \\) ((i++));;
-      "$q") echo $i; return;;
+      "$q") REPLY=$i; return;;
     esac
   done
-  echo -1
+  REPLY=-1
 }
 
 # Find the previous unescaped quote before a position, after `start`
@@ -3957,9 +4015,9 @@ function zvm_find_prev_quote() {
       ((n++))
     done
     (( n % 2 )) && continue
-    [[ ${BUFFER:$i:1} == "$q" ]] && { echo $i; return }
+    [[ ${BUFFER:$i:1} == "$q" ]] && { REPLY=$i; return }
   done
-  echo -1
+  REPLY=-1
 }
 
 # Search the quote pair on the cursor line like Vim's quote text objects:
@@ -3967,6 +4025,8 @@ function zvm_find_prev_quote() {
 # otherwise the quotes around the cursor are used, or the next pair
 # after the cursor when there is no quote before it
 function zvm_search_quote() {
+  reply=()
+  local REPLY=
   local q=$1 cursor=${2:-$CURSOR}
   local ls=0 le=$#BUFFER i= bpos=-1 epos=-1
   for ((i=cursor-1; i>=0; i--)); do
@@ -3978,28 +4038,29 @@ function zvm_search_quote() {
   if [[ ${BUFFER:$cursor:1} == "$q" ]]; then
     bpos=$ls
     while :; do
-      bpos=$(zvm_find_next_quote "$q" $bpos $le)
+      zvm_find_next_quote "$q" $bpos $le; bpos=$REPLY
       (( bpos < 0 || bpos > cursor )) && return
-      epos=$(zvm_find_next_quote "$q" $((bpos+1)) $le)
+      zvm_find_next_quote "$q" $((bpos+1)) $le; epos=$REPLY
       (( epos < 0 )) && return
       (( bpos <= cursor && cursor <= epos )) && break
       bpos=$((epos+1))
     done
   else
-    bpos=$(zvm_find_prev_quote "$q" $cursor $ls)
+    zvm_find_prev_quote "$q" $cursor $ls; bpos=$REPLY
     if (( bpos < 0 )); then
-      bpos=$(zvm_find_next_quote "$q" $cursor $le)
+      zvm_find_next_quote "$q" $cursor $le; bpos=$REPLY
       (( bpos < 0 )) && return
     fi
-    epos=$(zvm_find_next_quote "$q" $((bpos+1)) $le)
+    zvm_find_next_quote "$q" $((bpos+1)) $le; epos=$REPLY
     (( epos < 0 )) && return
   fi
-  echo $bpos $epos 1 1
+  reply=($bpos $epos 1 1)
 }
 
 # Search the innermost tag pair (e.g. <a href="x">...</a>) around the
 # cursor
 function zvm_search_tag() {
+  reply=()
   local MATCH MBEGIN MEND match mbegin mend
   local cursor=${1:-$CURSOR}
   local p= gt= name= i= depth= rest= cend=
@@ -4019,7 +4080,7 @@ function zvm_search_tag() {
         if (( depth == 0 )); then
           cend=$((i+${#MATCH}))
           if (( cend > cursor )); then
-            echo $p $i $((gt-p+1)) ${#MATCH}
+            reply=($p $i $((gt-p+1)) ${#MATCH})
             return
           fi
           break
@@ -4035,6 +4096,7 @@ function zvm_search_tag() {
 # Search a pair of any other character (e.g. *, |, a space) around the
 # cursor on the current line, like vim-surround
 function zvm_search_char() {
+  reply=()
   local c=$1 cursor=${2:-$CURSOR}
   local ls=0 le=$#BUFFER i= bpos=-1 epos=-1
   for ((i=cursor-1; i>=0; i--)); do
@@ -4054,18 +4116,20 @@ function zvm_search_char() {
     [[ ${BUFFER:$i:1} == "$c" ]] && { epos=$i; break }
   done
   (( epos >= 0 )) || return
-  echo $bpos $epos 1 1
+  reply=($bpos $epos 1 1)
 }
 
 # Calculate the range of a surround text object (e.g. i", a(, it),
 # prints the beginning and end (exclusive) positions
 function zvm_text_object_range() {
   local action=$1 surround=$2
-  local ret=($(zvm_search_surround "$surround"))
+  zvm_search_surround "$surround"
+  local ret=("${reply[@]}")
+  reply=()
   (( $#ret )) || return 1
   local bpos=${ret[1]} epos=${ret[2]} blen=${ret[3]} elen=${ret[4]}
   if [[ $action == i ]]; then
-    echo $((bpos+blen)) $epos
+    reply=($((bpos+blen)) $epos)
     return
   fi
   epos=$((epos+elen))
@@ -4080,15 +4144,17 @@ function zvm_text_object_range() {
       done
     fi
   fi
-  echo $bpos $epos
+  reply=($bpos $epos)
 }
 
 # Select surround and highlight it in visual mode
 function zvm_select_surround() {
-  local ret=($(zvm_parse_surround_keys))
+  local -a reply; zvm_parse_surround_keys
+  local ret=("${reply[@]}")
   local action=${1:-${ret[1]}}
   local surround=${2:-${ret[2]//$ZVM_ESCAPE_SPACE/ }}
-  ret=($(zvm_text_object_range ${action:1:1} "$surround"))
+  zvm_text_object_range ${action:1:1} "$surround"
+  ret=("${reply[@]}")
   if (( ! $#ret )); then
     zvm_exit_visual_mode
     return
@@ -4247,9 +4313,11 @@ function zvm_surround_add() {
   if [[ -z $bpos ]]; then
     if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]]; then
       type=V
-      ret=($(zvm_calc_selection $ZVM_MODE_VISUAL_LINE))
+      local -a reply; zvm_selection_region $ZVM_MODE_VISUAL_LINE
+      ret=("${reply[@]}")
     else
-      ret=($(zvm_selection))
+      local -a reply; zvm_selection_bounds
+      ret=("${reply[@]}")
     fi
     bpos=${ret[1]} epos=${ret[2]}
   fi
@@ -4315,9 +4383,11 @@ function zvm_surround_operator() {
   [[ $ZVM_MODE == $ZVM_MODE_VISUAL_LINE ]] && type=V
   local -a range
   if [[ $type == V ]]; then
-    range=($(zvm_calc_selection $ZVM_MODE_VISUAL_LINE))
+    local -a reply; zvm_selection_region $ZVM_MODE_VISUAL_LINE
+    range=("${reply[@]}")
   else
-    range=($(zvm_selection))
+    local -a reply; zvm_selection_bounds
+    range=("${reply[@]}")
   fi
   zvm_exit_visual_mode false
   zvm_surround_add "" ${range[1]} ${range[2]} $type true || CURSOR=$cursor
@@ -4327,7 +4397,8 @@ function zvm_surround_operator() {
 function zvm_change_surround() {
   setopt localoptions extendedglob
   local REPLY=
-  local ret=($(zvm_parse_surround_keys))
+  local -a reply; zvm_parse_surround_keys
+  local ret=("${reply[@]}")
   local action=${1:-${ret[1]}}
   local surround=${2:-${ret[2]//$ZVM_ESCAPE_SPACE/ }}
   local bpos=${3} epos=${4}
@@ -4352,7 +4423,8 @@ function zvm_change_surround() {
     a) target='>';;
     r) target=']';;
   esac
-  ret=($(zvm_search_surround "$target"))
+  zvm_search_surround "$target"
+  ret=("${reply[@]}")
   (( ${#ret[@]} )) || return
   bpos=${ret[1]} epos=${ret[2]}
   local blen=${ret[3]} elen=${ret[4]}
@@ -4440,7 +4512,7 @@ function zvm_select_in_word() {
     epos=$((epos-1))
   fi
 
-  echo $bpos $epos
+  reply=($bpos $epos)
 }
 
 # Switch keyword
@@ -4452,7 +4524,8 @@ function zvm_switch_keyword() {
     increase) increase=true;;
     decrease) increase=false;;
     *)
-      if [[ $(zvm_keys) == $'\x01' ]]; then
+      local REPLY=; zvm_current_keys
+      if [[ $REPLY == $'\x01' ]]; then
         increase=true
       else
         increase=false
@@ -4530,7 +4603,8 @@ function zvm_switch_keyword_once() {
     fi
   fi
 
-  local result=($(zvm_select_in_word $cpos))
+  local -a reply; zvm_select_in_word $cpos
+  local result=("${reply[@]}")
   bpos=${result[1]} epos=$((${result[2]}+1))
 
   # Move backward the cursor
@@ -5156,7 +5230,8 @@ function zvm_highlight() {
             [[ $2 == noredraw ]] || zle -R
             return
           fi
-          local ret=($(zvm_calc_selection))
+          local -a reply; zvm_selection_region
+          local ret=("${reply[@]}")
           local bpos=$((ret[1])) epos=$((ret[2]))
           local REPLY=
           zvm_highlight_style
@@ -5249,7 +5324,10 @@ function zvm_enter_visual_mode() {
       ;;
   esac
 
-  case "${1:-$(zvm_keys)}" in
+
+  local REPLY=$1
+  [[ -n $REPLY ]] || zvm_current_keys
+  case "$REPLY" in
     v) mode=$ZVM_MODE_VISUAL;;
     V) mode=$ZVM_MODE_VISUAL_LINE;;
     *) mode=$last_mode;;
@@ -5283,7 +5361,8 @@ function zvm_exit_visual_mode() {
 
 # Enter the vi insert mode
 function zvm_enter_insert_mode() {
-  local keys=${1:-$(zvm_keys)}
+  local keys=$1 REPLY=
+  [[ -n $keys ]] || { zvm_current_keys; keys=$REPLY }
   ZVM_INSERT_COUNT=${NUMERIC:-1}
 
   if [[ $keys == 'i' ]]; then
@@ -5587,6 +5666,15 @@ function zvm_set_cursor() {
 
 # Get the escape sequence of cursor style
 function zvm_cursor_style() {
+  local REPLY=
+  zvm_cursor_sequence "$@"
+  echo $REPLY
+}
+
+# The same as zvm_cursor_style, in REPLY (no subshell to read it from: a
+# fork on each mode change and each line accepted), with its escapes
+# (\e...) as they are, for zvm_set_cursor to interpret
+function zvm_cursor_sequence() {
   local MATCH MBEGIN MEND match mbegin mend
   local style=${(L)1}
   local term=${2:-$ZVM_TERM}
@@ -5636,7 +5724,7 @@ function zvm_cursor_style() {
     style='\eP'"$style"'\e\\'
   fi
 
-  echo $style
+  REPLY=$style
 }
 
 # Update the cursor according current vi mode
@@ -5646,32 +5734,32 @@ function zvm_update_cursor() {
   $ZVM_CURSOR_STYLE_ENABLED || return
 
   local mode=$1
-  local shape=
+  local REPLY=
 
   # Check if it is operator pending mode
   if $ZVM_OPPEND_MODE; then
     mode=opp
-    shape=$(zvm_cursor_style $ZVM_OPPEND_MODE_CURSOR)
+    zvm_cursor_sequence $ZVM_OPPEND_MODE_CURSOR
   fi
 
   # Get cursor shape by the mode
   case "${mode:-$ZVM_MODE}" in
     $ZVM_MODE_NORMAL)
-      shape=$(zvm_cursor_style $ZVM_NORMAL_MODE_CURSOR)
+      zvm_cursor_sequence $ZVM_NORMAL_MODE_CURSOR
       ;;
     $ZVM_MODE_INSERT)
-      shape=$(zvm_cursor_style $ZVM_INSERT_MODE_CURSOR)
+      zvm_cursor_sequence $ZVM_INSERT_MODE_CURSOR
       ;;
     $ZVM_MODE_VISUAL)
-      shape=$(zvm_cursor_style $ZVM_VISUAL_MODE_CURSOR)
+      zvm_cursor_sequence $ZVM_VISUAL_MODE_CURSOR
       ;;
     $ZVM_MODE_VISUAL_LINE)
-      shape=$(zvm_cursor_style $ZVM_VISUAL_LINE_MODE_CURSOR)
+      zvm_cursor_sequence $ZVM_VISUAL_LINE_MODE_CURSOR
       ;;
   esac
 
-  if [[ $shape ]]; then
-    zvm_set_cursor $shape
+  if [[ $REPLY ]]; then
+    zvm_set_cursor $REPLY
   fi
 }
 
@@ -5835,7 +5923,8 @@ function zvm_visual_paste_clipboard() {
     zvm_exit_visual_mode
     return
   fi
-  local ret=($(zvm_calc_selection))
+  local -a reply; zvm_selection_region
+  local ret=("${reply[@]}")
   local bpos=$ret[1] epos=$ret[2]
   local cpos=$((bpos + $#content - 1))
   CUTBUFFER=${BUFFER:$bpos:$((epos-bpos))}
@@ -5929,8 +6018,9 @@ function zvm_zle-line-finish() {
   # style again when the command exits. This way makes any
   # other interactive CLI application would not be affected
   # by it.
-  local shape=$(zvm_cursor_style $ZVM_CURSOR_USER_DEFAULT)
-  zvm_set_cursor $shape
+  local REPLY=
+  zvm_cursor_sequence $ZVM_CURSOR_USER_DEFAULT
+  zvm_set_cursor $REPLY
   zvm_switch_keyword_history=()
 
   # Don't leave the put highlight on the accepted line
