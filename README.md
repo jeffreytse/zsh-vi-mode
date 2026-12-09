@@ -823,8 +823,8 @@ Command Line
 
 In `Normal mode`, `:` opens a command line, as Vim's Ex commands:
 
-- `:w` saves the line in the history without running it (`Up` or `k`
-  brings it back later), `:w file` writes it to a file (`:w! file`
+- `:w` saves the line in the history without running it and clears it
+  (`Up` or `k` brings it back), `:w file` writes it to a file (`:w! file`
   overwrites one), `:w >> file` appends it, and `:w !cmd` gives it to a
   command as its input. `:wq` and `:x` write, then abandon the line.
 - `:r file` puts the lines of a file below the line of the cursor, `:r !cmd`

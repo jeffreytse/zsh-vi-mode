@@ -24,10 +24,12 @@ ex() {
 test_bare_write_saves_the_line_to_the_history() {
   zs_reset $'echo one\necho two' 0 n
   ex 'w'
-  assert_eq "$zs_buffer" '' "a new line"
+  assert_eq "$zs_buffer" '' "the line is cleared"
   assert_contains "$ZS_OUT" 'Saved to the history'
-  zs_keys '<Esc>k'
-  assert_eq "$zs_buffer" $'echo one\necho two' "recalled from the history"
+  zs_keys 'k'
+  assert_eq "$zs_buffer" $'echo one\necho two' "Up brings it back"
+  zs_keys 'j'
+  assert_eq "$zs_buffer" '' "and Down the empty line"
 }
 
 test_write_to_a_file() {
@@ -212,6 +214,16 @@ test_cancel() {
   assert_eq "$zs_buffer" 'aaa'
   zs_keys 'x'
   assert_eq "$zs_buffer" 'aa' "back in normal mode after Backspace on :"
+}
+
+test_shown_while_typing() {
+  zs_reset 'aaa' 0 n
+  zs_mark
+  zs_type ':s/a'
+  zs_wait_output ':s/a_' 2
+  zs_type '/b/<CR>'
+  zs_dump
+  assert_eq "$zs_buffer" 'baa'
 }
 
 test_editing_the_command_line() {

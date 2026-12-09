@@ -51,3 +51,13 @@ test_escape_cancels() {
   zs_keys 'sa<Esc>'
   assert_eq "$zs_buffer" 'x "foo" y'
 }
+
+test_tag_name_shown_while_typing() {
+  zs_reset 'foo' 0 n
+  zs_mark
+  zs_type 'saiwtem'
+  zs_wait_output '<em' 2
+  zs_type '<CR>'
+  zs_dump
+  assert_eq "$zs_buffer" '<em>foo</em>'
+}

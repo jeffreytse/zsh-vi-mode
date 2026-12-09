@@ -4046,7 +4046,9 @@ function zvm_ex_read() {
   local input=$1 typed=$1 key= k= i=
   local -i hist=$(( $#ZVM_EX_HISTORY + 1 )) n
   while :; do
+    # (zle -R: shown now, zle only writes it out when it redraws)
     zle -M ":${input}_"
+    zle -R
     read -k 1 key || return 1
     case $key in
       $'\r'|$'\n') break;;
@@ -4290,10 +4292,11 @@ function zvm_ex_run() {
         if [[ -n ${text//[[:space:]]/} ]]; then
           print -s -- "$text"
           zle -M "Saved to the history"
-          # (the whole line: a new one, where Up recalls it)
+          # The whole line: cleared, Up brings it back (from the end of
+          # the history, which now has it)
           if (( l1 == 1 && l2 == count )); then
-            BUFFER=
-            zle accept-line
+            zle .end-of-history
+            BUFFER= CURSOR=0
             return
           fi
         fi
@@ -4765,6 +4768,7 @@ function zvm_surround_input() {
   local prompt=$1 enders=$2 input= key=
   while :; do
     zle -M "${prompt}${input}"
+    zle -R
     read -k 1 key || return 1
     case "$key" in
       $'\r'|$'\n') break;;
