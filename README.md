@@ -114,6 +114,7 @@ smile suddenly appeared on your face like regaining a good life.
 - 🧽 Switch keywords (Increase/Decrease Number, Boolean, Weekday, Month, etc.).
 - ⚙️  Open under cursor URL or file path with charming `gx`.
 - 🖋️ Edit current command line in an external editor with `vv`.
+- 💬 Command line with `:` (`:w`, `:r`, `:s/a/b/g`, ranges...), as Vim's Ex commands.
 - 🪀 Repeating command such as `10p` and `4fa`.
 - 📒 System clipboard integration (Copy/Paste).
 
@@ -817,6 +818,34 @@ keymap with `Ctrl-X k` (the `ZVM_EMACS_MAN_BINDKEY` option, empty for none):
 ZVM_VI_INSERT_MAN_BINDKEY='^K'
 ```
 
+Command Line
+------------
+
+In `Normal mode`, `:` opens a command line, as Vim's Ex commands:
+
+- `:w` saves the line in the history without running it and clears it
+  (`Up` or `k` brings it back), `:w file` writes it to a file (`:w! file`
+  overwrites one), `:w >> file` appends it, and `:w !cmd` gives it to a
+  command as its input. `:wq` and `:x` write, then abandon the line.
+- `:r file` puts the lines of a file below the line of the cursor, `:r !cmd`
+  the output of a command (`:0r` above the first line).
+- `:s/pattern/replacement/` replaces the first match on the line, with the
+  flags `g` (every match) and `i` (ignoring case). The pattern is an
+  extended regular expression; in the replacement, `&` is the match, `\1`
+  to `\9` its groups and `\r` a new line.
+- `:{N}` goes to the line `N` (`:$` to the last one), and `:q` abandons the
+  line.
+- Commands take a range of lines: `:2,3s/a/b/`, `:%s/a/b/g` (every line),
+  `:.,$w file`, `:.+1s/a/b/`. With a count, `3:` starts with `.,.+2`
+  (three lines); in `Visual mode`, `:` starts with `'<,'>` (the lines of the
+  selection).
+- Any other name runs the widget of that name (e.g.
+  `:backward-kill-word`), as Zsh's `execute-named-cmd` did on `:`.
+
+On the command line, `Enter` runs it, `Esc` or `Ctrl-C` cancel it,
+`Backspace`, `Ctrl-W` and `Ctrl-U` delete, and `Up` and `Down` go through
+the command lines run before (those starting with what was typed).
+
 Custom Escape Key
 --------
 
@@ -1295,6 +1324,7 @@ that Zsh's widgets don't provide:
 | Mode indicator | `$KEYMAP` and the `zle-keymap-select` hook | `$ZVM_MODE` and the `zvm_*_select_vi_mode_commands` hooks |
 | Esc delay | waits `KEYTIMEOUT` (0.4s) | the NEX engine leaves insert mode at once; the ZLE engine waits like Zsh |
 | Custom escape keys | `bindkey -M viins jk vi-cmd-mode`, waiting `KEYTIMEOUT` after each `j` | `jj`, `jk`, ... separately for insert, visual and operator-pending modes |
+| Command line (`:`) | runs a widget by name (`execute-named-cmd`) | `:w`, `:r`, `:s`, `:{N}`, ranges, and widgets by name |
 | Clipboard | ZLE's kill buffer | optional system clipboard integration |
 | Configuration | `bindkey` | `zvm_define_widget`, `zvm_bindkey`, the `zvm_*_commands` hooks and the `ZVM_*` options |
 
