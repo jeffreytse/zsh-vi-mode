@@ -187,6 +187,20 @@ test_bracketed_paste_after_escape_read_alone() {
   setup_file
 }
 
+test_bracketed_paste_through_widget_calling_dot_widget() {
+  # A bracketed-paste that pastes with `zle .$WIDGET`, as zsh's
+  # bracketed-paste-url-magic does (set up by Zim and Prezto), must run as
+  # bracketed-paste, not as the widget that called it
+  zs_stop
+  zs_start 'my_paste() { zle .$WIDGET -- "$@" && BUFFER+=" <pasted>" }' \
+    'zle -N bracketed-paste my_paste' || return
+  zs_reset 'ab' 2 i
+  raw "$PASTE"
+  assert_eq "$zs_buffer:$zs_mode" 'abj <pasted>:i'
+  zs_stop
+  setup_file
+}
+
 test_arrow_keys_move_in_insert_mode() {
   zs_reset 'abc' 1 i
   raw $'\e[C'
