@@ -117,6 +117,52 @@ smile suddenly appeared on your face like regaining a good life.
 - 🪀 Repeating command such as `10p` and `4fa`.
 - 📒 System clipboard integration (Copy/Paste).
 
+## How ZVM Compares
+
+ZVM was written to fix the rough edges of Zsh's own vi mode
+(`bindkey -v`), so that is the main comparison. Other vi-mode plugins are
+covered at the end.
+
+### Zsh's built-in vi mode
+
+Zsh's vi mode already has insert, command, operator-pending, visual,
+visual line and replace modes, with words, lines, marks, registers,
+search, counts and `.`. ZVM keeps all of that and adds the Vim behaviour
+that Zsh's widgets don't provide:
+
+| | Zsh's vi mode | ZVM |
+| --- | --- | --- |
+| Text objects | `iw`, `aw`, `iW`, `aW`, `ia`, `aa` | words, quotes, brackets, tags and paragraphs, with counts |
+| Surrounds | none | add, change, delete and highlight (vim-surround style) |
+| `Ctrl-A` / `Ctrl-X` | unbound | increase / decrease numbers, booleans, weekdays, months, operators |
+| Repeat | `.` repeats the last change | `.` and counts repeat ZVM's own commands too (`10p`, `4fa`) |
+| Visual selection | Zsh's region | Vim's selection rules, highlighted in the style of `zle_highlight`'s region |
+| Operator-pending cursor | unchanged | underline cursor until the motion or text object arrives |
+| Cursor per mode | none | block, beam or underline for normal, insert, visual, replace and operator-pending |
+| Mode indicator | `$KEYMAP` only | `$ZVM_MODE` and hooks for prompt indicators |
+| Esc delay | waits `KEYTIMEOUT` (0.4s) | the NEX engine handles a lone Esc after `ZVM_ESCAPE_KEYTIMEOUT` (0.03s); the ZLE engine waits like Zsh |
+| Custom escape keys | none | `jj`, `jk`, ... separately for insert, visual and operator-pending |
+| Clipboard | ZLE's kill buffer | optional system clipboard integration |
+| Configuration | `bindkey` | `zvm_define_widget`, `zvm_bindkey`, the `zvm_*_commands` hooks and the `ZVM_*` options |
+
+### Other vi-mode plugins
+
+Most vi-mode plugins are a layer on top of Zsh's vi mode, so they inherit
+its key handling:
+
+- [oh-my-zsh's vi-mode](https://github.com/ohmyzsh/ohmyzsh/tree/master/plugins/vi-mode):
+  mode indicators, cursor styles, text objects and clipboard integration.
+- [Nyquase/vi-mode](https://github.com/Nyquase/vi-mode): a mode indicator
+  and cursor shapes, often used together with zsh-vimode-visual.
+- [zsh-vimode-visual](https://github.com/b4b4r07/zsh-vimode-visual): adds a
+  visual mode keymap to Zsh's vi mode.
+- [sharat87/zsh-vim-mode](https://github.com/sharat87/zsh-vim-mode): a small
+  set of extra bindings and a mode indicator.
+
+ZVM instead implements the key handling itself, on ZLE or on its own NEX
+engine, which is what lets it follow Vim beyond what Zsh's widgets do. Its
+test suite checks that behaviour against Neovim.
+
 ## 💼 Requirements
 
 ZSH: >= 5.3.0
