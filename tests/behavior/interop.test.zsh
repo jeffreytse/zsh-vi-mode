@@ -394,6 +394,9 @@ test_no_global_parameters_created() {
   # (visual block mode)
   zs_reset $'abcd\nefgh\nijkl' 1 n
   zs_keys '<C-v>jlIX<Esc>u<C-v>2j$AY<Esc><C-v>jlyP<C-v>jlrZ<C-v>jd.'
+  # (the command line of :)
+  zs_reset 'a b' 0 n
+  zs_keys ':s/a/c/g<CR>:%s/(b)/\1/<CR>:1<CR>vl:s/c/d/<CR>:r !echo x<CR>:<Up><CR>'
   zs_run 'true'
   local warnings=
   [[ -f $ZS_DIR/warnings ]] &&

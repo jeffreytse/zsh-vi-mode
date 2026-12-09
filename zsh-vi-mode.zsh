@@ -406,6 +406,10 @@ typeset -gF ZVM_ESCAPE_TIME=0
 typeset -g ZVM_ESCAPE_KEYMAP=
 typeset -gi ZVM_ESCAPE_CURSOR=0
 typeset -ga ZVM_DOUBLE_ESCAPE
+
+# The command lines run with `:`, and the lines of the last visual
+# selection (its '< and '>)
+typeset -ga ZVM_EX_HISTORY ZVM_EX_VISUAL
 zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
 
 # The last change, for . to do again: the keys of its command (without
@@ -4025,6 +4029,407 @@ function zvm_vi_man() {
   return 0
 }
 
+# The command line of `:`, as in Vim's Ex commands. The line is read by
+# zvm_ex_read, then zvm_ex_run parses its range and runs it:
+#   :w [file]  :w! file  :w >> file  :w !cmd  :wq  :x
+#   :r file  :r !cmd  :s/pattern/replacement/[gi]  :{N}  :q  :q!
+# A bare :w adds the lines to the history without running them. Anything
+# else runs the widget of that name, as zsh's execute-named-cmd does.
+
+# Read the command line after `:` (starting with the given text): Enter
+# runs it, Esc, Ctrl-C (or Backspace on an empty line) cancel it, Up and
+# Down go through the command lines run before that start with what was
+# typed. The line in REPLY.
+#   zvm_ex_read [text]
+function zvm_ex_read() {
+  setopt localoptions extendedglob
+  local input=$1 typed=$1 key= k= i=
+  local -i hist=$(( $#ZVM_EX_HISTORY + 1 )) n
+  while :; do
+    zle -M ":${input}_"
+    read -k 1 key || return 1
+    case $key in
+      $'\r'|$'\n') break;;
+      $'\x03') zle -M ''; return 1;;
+      $'\e')
+        # (a lone Esc cancels, the escape sequence of Up or Down doesn't)
+        k=
+        read -t $ZVM_ESCAPE_KEYTIMEOUT -k 1 k
+        if [[ $k != ('['|O) ]]; then
+          zle -M ''
+          return 1
+        fi
+        read -t $ZVM_ESCAPE_KEYTIMEOUT -k 1 k
+        (( hist > $#ZVM_EX_HISTORY )) && typed=$input
+        case $k in
+          A)
+            for (( n = hist - 1; n > 0; n-- )); do
+              [[ ${ZVM_EX_HISTORY[n]} == ${(b)typed}* ]] || continue
+              hist=$n input=${ZVM_EX_HISTORY[n]}
+              break
+            done
+            ;;
+          B)
+            for (( n = hist + 1; n <= $#ZVM_EX_HISTORY; n++ )); do
+              [[ ${ZVM_EX_HISTORY[n]} == ${(b)typed}* ]] && break
+            done
+            hist=$n
+            if (( n > $#ZVM_EX_HISTORY )); then
+              input=$typed
+            else
+              input=${ZVM_EX_HISTORY[n]}
+            fi
+            ;;
+        esac
+        ;;
+      $'\x7f'|$'\b')
+        if [[ -z $input ]]; then
+          zle -M ''
+          return 1
+        fi
+        input=${input%?}
+        ;;
+      $'\x15') input=;;
+      $'\x17') input=${input%%[^[:space:]]#[[:space:]]#};;
+      $'\x16') read -k 1 k && input+=$k;;
+      *) input+=$key;;
+    esac
+  done
+  zle -M ''
+  REPLY=$input
+}
+
+# The line number (from 1) of a position in the buffer, in REPLY
+function zvm_ex_line_of() {
+  local head=${BUFFER:0:$1}
+  head=${head//[^$'\n']/}
+  REPLY=$(( $#head + 1 ))
+}
+
+# Move the cursor to the first non-blank character of a line
+#   zvm_ex_goto_line <line> <lines...>
+function zvm_ex_goto_line() {
+  setopt localoptions extendedglob
+  local -i line=$1 pos=0 i
+  shift
+  for (( i = 1; i < line; i++ )); do
+    pos+=$(( ${#argv[i]} + 1 ))
+  done
+  local text=${argv[line]}
+  CURSOR=$(( pos + ${#text} - ${#${text##[[:blank:]]#}} ))
+}
+
+# Parse the address at the start of cmd, a local of zvm_ex_run (whose
+# locals cur and count are the current line and the number of lines),
+# and take it off: its line in REPLY. Returns 1 for no address, 2 for a
+# wrong one (the message in REPLY).
+function zvm_ex_address() {
+  setopt localoptions extendedglob
+  local -i line=0 n=0
+  local found=false sign=
+  case $cmd in
+    [0-9]*) line=${(M)cmd##[0-9]##}; cmd=${cmd##[0-9]##}; found=true;;
+    .*) line=$cur; cmd=${cmd:1}; found=true;;
+    \$*) line=$count; cmd=${cmd:1}; found=true;;
+    \'[\<\>]*)
+      if (( ! $#ZVM_EX_VISUAL )); then
+        REPLY="E20: Mark not set"
+        return 2
+      fi
+      [[ $cmd == \'\<* ]] && line=${ZVM_EX_VISUAL[1]} || line=${ZVM_EX_VISUAL[2]}
+      cmd=${cmd:2}
+      found=true
+      ;;
+  esac
+  while [[ $cmd == [+-]* ]]; do
+    $found || line=$cur
+    found=true
+    sign=${cmd[1]} cmd=${cmd:1} n=1
+    if [[ $cmd == [0-9]* ]]; then
+      n=${(M)cmd##[0-9]##}
+      cmd=${cmd##[0-9]##}
+    fi
+    [[ $sign == + ]] && line+=$n || line=$(( line - n ))
+  done
+  $found || return 1
+  REPLY=$line
+}
+
+# The replacement of a match for :s: & and \0 are the match, \1 to \9 its
+# groups, \r and \n a new line, \t a tab, \x the character x. MATCH and
+# match are those of the match; the replacement in REPLY.
+#   zvm_ex_replacement <replacement>
+function zvm_ex_replacement() {
+  local rep=$1 out= c=
+  local -i i
+  for (( i = 1; i <= $#rep; i++ )); do
+    c=${rep[i]}
+    if [[ $c == '&' ]]; then
+      out+=$MATCH
+    elif [[ $c == '\' && i -lt $#rep ]]; then
+      c=${rep[++i]}
+      case $c in
+        0) out+=$MATCH;;
+        [1-9]) out+=${match[c]};;
+        r|n) out+=$'\n';;
+        t) out+=$'\t';;
+        *) out+=$c;;
+      esac
+    else
+      out+=$c
+    fi
+  done
+  REPLY=$out
+}
+
+# :s on a line: the pattern is an extended regular expression, the flags
+# g (every match) and i (ignoring case). The line in REPLY; returns 1 for
+# no match.
+#   zvm_ex_substitute_line <line> <pattern> <replacement> <flags>
+function zvm_ex_substitute_line() {
+  emulate -L zsh
+  [[ $4 == *i* ]] && setopt nocasematch
+  local rest=$1 out= MATCH=
+  local -a match mbegin mend
+  local -i MBEGIN MEND found=0
+  while [[ $rest =~ $2 ]]; do
+    found=1
+    zvm_ex_replacement "$3"
+    out+=${rest:0:$(( MBEGIN - 1 ))}$REPLY
+    if (( MEND < MBEGIN )); then
+      # (an empty match: keep the character after it)
+      out+=${rest:$(( MBEGIN - 1 )):1}
+      rest=${rest:$MBEGIN}
+    else
+      rest=${rest:$MEND}
+    fi
+    # (once only without g, or with a pattern anchored to the start)
+    [[ $4 == *g* && $2 != '^'* && -n $rest ]] || break
+  done
+  (( found )) || return 1
+  REPLY=$out$rest
+}
+
+# Run a command line of `:` (see above)
+#   zvm_ex_run <command line>
+function zvm_ex_run() {
+  setopt localoptions extendedglob
+  local cmd=${1##[[:space:]:]#} name= force=false arg= text= REPLY=
+  local -a lines=("${(@ps:\n:)BUFFER}")
+  local -i count=$#lines cur l1 l2 ret ranged=0
+  zvm_ex_line_of $CURSOR; cur=$REPLY
+
+  # Any widget, by its name (e.g. :backward-kill-word)
+  name=${cmd%%[[:space:]]*}
+  if [[ $name != (w|write|wq|x|xit|r|read|s|substitute|q|quit)(|!) ]] &&
+    (( $+widgets[$name] )); then
+    zle $name -- ${(z)${cmd:$#name}}
+    return
+  fi
+
+  # The range: none, %, or one or two addresses
+  if [[ $cmd == %* ]]; then
+    l1=1 l2=$count ranged=1 cmd=${cmd:1}
+  else
+    zvm_ex_address; ret=$?
+    if (( ret == 2 )); then zle -M "$REPLY"; return 1; fi
+    if (( ret == 0 )); then
+      l1=$REPLY l2=$REPLY ranged=1
+      if [[ $cmd == ,* ]]; then
+        cmd=${cmd:1}
+        zvm_ex_address; ret=$?
+        if (( ret == 2 )); then zle -M "$REPLY"; return 1; fi
+        (( ret == 0 )) && l2=$REPLY
+      fi
+    fi
+  fi
+  cmd=${cmd##[[:space:]]#}
+  name=${(M)cmd##[[:alpha:]]#}
+  cmd=${cmd:$#name}
+  if [[ $cmd == '!'* && $name != (s|substitute) ]]; then
+    force=true cmd=${cmd:1}
+  fi
+  arg=${cmd##[[:space:]]#}
+  if [[ -z $name && -n $arg ]]; then
+    zle -M "E492: Not an editor command: ${1##[[:space:]:]#}"
+    return 1
+  fi
+
+  # A range given (l1), else the default one of the command
+  if (( ranged )); then
+    if (( l1 > l2 )); then
+      ret=$l1 l1=$l2 l2=$ret
+    fi
+    # (:{N} goes to the first or the last line from further)
+    if [[ -z $name ]]; then
+      (( l2 < 1 )) && l2=1
+      (( l2 > count )) && l2=$count
+    elif (( l1 < 0 || l2 > count )) ||
+      [[ $l1 == 0 && $name != (r|read) ]]; then
+      zle -M "E16: Invalid range"
+      return 1
+    fi
+  else
+    case $name in
+      w|write|wq|x|xit) l1=1 l2=$count;;
+      *) l1=$cur l2=$cur;;
+    esac
+  fi
+
+  case $name in
+    '')
+      # :{N} goes to the line
+      zvm_ex_goto_line $l2 "${lines[@]}"
+      ;;
+    w|write|wq|x|xit)
+      text=${(pj:\n:)lines[l1,l2]}
+      if [[ $arg == '!'* ]]; then
+        zle -I
+        print -r -- "$text" | ( eval "${arg:1}" )
+      elif [[ -z $arg ]]; then
+        if [[ -n ${text//[[:space:]]/} ]]; then
+          print -s -- "$text"
+          zle -M "Saved to the history"
+          # (the whole line: a new one, where Up recalls it)
+          if (( l1 == 1 && l2 == count )); then
+            BUFFER=
+            zle accept-line
+            return
+          fi
+        fi
+      else
+        local append=false file=
+        if [[ $arg == '>>'* ]]; then
+          append=true arg=${${arg:2}##[[:space:]]#}
+        fi
+        file=${~${(e)arg}}
+        if $append; then
+          print -r -- "$text" 2>/dev/null >> $file
+        elif [[ -e $file ]] && ! $force; then
+          zle -M "E13: File exists (add ! to override)"
+          return 1
+        else
+          print -r -- "$text" 2>/dev/null >| $file
+        fi
+        if (( $? )); then
+          zle -M "E212: Can't open file for writing: $file"
+          return 1
+        fi
+        zle -M "\"$file\" $(( l2 - l1 + 1 ))L written"
+      fi
+      [[ $name == w(|rite) ]] || zle send-break
+      ;;
+    r|read)
+      if [[ $arg == '!'* ]]; then
+        text=$(eval "${arg:1}" 2>&1 </dev/null)
+      else
+        local file=${~${(e)arg}}
+        if [[ -z $arg || ! -f $file || ! -r $file ]]; then
+          zle -M "E484: Can't open file ${arg}"
+          return 1
+        fi
+        text=$(<$file)
+      fi
+      [[ -n $text ]] || return 0
+      local -a new=("${(@ps:\n:)text}")
+      # (an empty line as the only one: replaced)
+      if [[ -z $BUFFER ]]; then
+        lines=() l2=0
+      fi
+      lines[l2+1,l2]=("${new[@]}")
+      BUFFER=${(pj:\n:)lines}
+      zvm_ex_goto_line $(( l2 + 1 )) "${lines[@]}"
+      ;;
+    s|substitute)
+      local delim=${arg[1]} part= c= pat= rep= flags=
+      local -a parts
+      local -i i last=0
+      if [[ -z $delim || $delim == [[:alnum:]\\\"\|[:space:]] ]]; then
+        zle -M "E146: Regular expressions can't be delimited by letters"
+        return 1
+      fi
+      # The parts between the delimiters (\ followed by the delimiter is
+      # the delimiter itself, other escapes are kept)
+      for (( i = 2; i <= $#arg; i++ )); do
+        c=${arg[i]}
+        if [[ $c == '\' && ${arg[i+1]} == $delim ]]; then
+          part+=$delim
+          (( i++ ))
+        elif [[ $c == '\' ]]; then
+          part+=$c${arg[i+1]}
+          (( i++ ))
+        elif [[ $c == $delim && $#parts -lt 2 ]]; then
+          parts+=("$part")
+          part=
+        else
+          part+=$c
+        fi
+      done
+      parts+=("$part")
+      pat=${parts[1]} rep=${parts[2]} flags=${parts[3]}
+      if [[ -z $pat ]]; then
+        zle -M "E35: No previous regular expression"
+        return 1
+      fi
+      if [[ $flags != [gi]# ]]; then
+        zle -M "E488: Trailing characters: $flags"
+        return 1
+      fi
+      # (zsh says it can't compile a wrong one, as an error)
+      if [[ -n $( { [[ '' =~ $pat ]] } 2>&1 ) ]]; then
+        zle -M "E383: Invalid search string: $pat"
+        return 1
+      fi
+      for (( i = l1; i <= l2; i++ )); do
+        zvm_ex_substitute_line "${lines[i]}" "$pat" "$rep" "$flags" ||
+          continue
+        lines[i]=$REPLY last=$i
+      done
+      if (( ! last )); then
+        zle -M "E486: Pattern not found: $pat"
+        return 1
+      fi
+      BUFFER=${(pj:\n:)lines}
+      # (a replacement with new lines: the line where they end)
+      local -a before=("${(@ps:\n:)${(pj:\n:)lines[1,last]}}")
+      zvm_ex_goto_line $#before "${(@ps:\n:)BUFFER}"
+      ;;
+    q|quit)
+      zle send-break
+      ;;
+    *)
+      zle -M "E492: Not an editor command: ${1##[[:space:]:]#}"
+      return 1
+      ;;
+  esac
+}
+
+# `:` in normal and visual mode: read a command line and run it. From
+# visual mode it starts with '<,'> (the lines of the selection), with a
+# count with .,.+N (count lines).
+function zvm_ex_command() {
+  local init= REPLY=
+  local -a reply
+  if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) ]]; then
+    zvm_selection_bounds
+    local -i l1 end=${reply[2]}
+    zvm_ex_line_of ${reply[1]}; l1=$REPLY
+    (( end > reply[1] )) && end=$(( end - 1 ))
+    zvm_ex_line_of $end
+    ZVM_EX_VISUAL=($l1 $REPLY)
+    init="'<,'>"
+    zvm_exit_visual_mode
+  elif (( NUMERIC > 1 )); then
+    init=".,.+$(( NUMERIC - 1 ))"
+  elif [[ -n $NUMERIC ]]; then
+    init=.
+  fi
+  zvm_ex_read "$init" || return 0
+  [[ -n ${REPLY//[[:space:]:]/} ]] || return 0
+  [[ ${ZVM_EX_HISTORY[-1]} == $REPLY ]] || ZVM_EX_HISTORY+=("$REPLY")
+  zvm_ex_run "$REPLY"
+}
+
 # Get the substr position in a string
 function zvm_substr_pos() {
   local pos=-1
@@ -6666,6 +7071,7 @@ function zvm_init() {
   zvm_define_widget zvm_vi_shift_left
   zvm_define_widget zvm_vi_goto_first_line
   zvm_define_widget zvm_vi_man
+  zvm_define_widget zvm_ex_command
   zvm_define_widget zvm_vi_screen_line_down
   zvm_define_widget zvm_vi_screen_line_up
   zvm_define_widget zvm_vi_goto_last_line
@@ -6787,6 +7193,8 @@ function zvm_init() {
   zvm_bindkey vicmd  'gg' zvm_vi_goto_first_line
   zvm_bindkey vicmd  'gj' zvm_vi_screen_line_down
   zvm_bindkey vicmd  'gk' zvm_vi_screen_line_up
+  zvm_bindkey vicmd  ':' zvm_ex_command
+  zvm_bindkey visual ':' zvm_ex_command
   zvm_bindkey vicmd  'K' zvm_vi_man
   zvm_bindkey visual 'K' zvm_vi_man
   [[ -n $ZVM_VI_INSERT_MAN_BINDKEY ]] &&

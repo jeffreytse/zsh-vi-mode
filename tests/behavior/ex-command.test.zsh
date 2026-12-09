@@ -1,0 +1,235 @@
+# The command line of `:` (Ex commands): :w, :r, :s, ranges, :{N}, :q,
+# widgets by name, and the editing of the command line itself.
+
+source $ZT_ROOT/tests/lib/session.zsh
+
+setup_file() {
+  zs_start
+}
+
+teardown_file() {
+  zs_stop
+}
+
+setup() {
+  command rm -f -- $ZS_DIR/out $ZS_DIR/in
+}
+
+# ex <keys after :>  -- type a command line (from normal mode) and run it
+ex() {
+  zs_mark
+  zs_keys ":$1<CR>"
+}
+
+test_bare_write_saves_the_line_to_the_history() {
+  zs_reset $'echo one\necho two' 0 n
+  ex 'w'
+  assert_eq "$zs_buffer" '' "a new line"
+  assert_contains "$ZS_OUT" 'Saved to the history'
+  zs_keys '<Esc>k'
+  assert_eq "$zs_buffer" $'echo one\necho two' "recalled from the history"
+}
+
+test_write_to_a_file() {
+  zs_reset $'echo one\necho two' 3 n
+  ex 'w $ZT_DIR/out'
+  assert_eq "$zs_buffer" $'echo one\necho two' "the line is kept"
+  assert_eq "$(<$ZS_DIR/out)" $'echo one\necho two'
+  assert_contains "$ZS_OUT" '2L written'
+  # (an existing file only with !)
+  zs_reset 'echo three' 0 n
+  ex 'w $ZT_DIR/out'
+  assert_contains "$ZS_OUT" 'E13: File exists'
+  assert_eq "$(<$ZS_DIR/out)" $'echo one\necho two'
+  ex 'w! $ZT_DIR/out'
+  assert_eq "$(<$ZS_DIR/out)" 'echo three'
+  ex 'w >> $ZT_DIR/out'
+  assert_eq "$(<$ZS_DIR/out)" $'echo three\necho three'
+}
+
+test_write_a_range() {
+  zs_reset $'a\nb\nc\nd' 0 n
+  ex '2,3w $ZT_DIR/out'
+  assert_eq "$(<$ZS_DIR/out)" $'b\nc'
+}
+
+test_write_to_a_command() {
+  zs_reset 'echo piped' 0 n
+  ex 'w !cat > $ZT_DIR/out'
+  assert_eq "$(<$ZS_DIR/out)" 'echo piped'
+  assert_eq "$zs_buffer" 'echo piped'
+}
+
+test_write_and_quit() {
+  zs_reset 'echo x' 0 n
+  ex 'wq $ZT_DIR/out'
+  assert_eq "$(<$ZS_DIR/out)" 'echo x'
+  assert_eq "$zs_buffer" '' "the line is abandoned"
+}
+
+test_read_a_file() {
+  print -r -- $'one\ntwo' > $ZS_DIR/in
+  zs_reset $'a\nb' 0 n
+  ex 'r $ZT_DIR/in'
+  assert_eq "$zs_buffer" $'a\none\ntwo\nb' "below the current line"
+  assert_eq "$zs_cursor" 2 "on the first line read"
+  ex '0r $ZT_DIR/in'
+  assert_eq "$zs_buffer" $'one\ntwo\na\none\ntwo\nb' "0: above the first line"
+  ex 'r $ZT_DIR/nothing'
+  assert_contains "$ZS_OUT" "E484: Can't open file"
+}
+
+test_read_into_an_empty_line() {
+  zs_reset '' 0 n
+  ex 'r !echo one; echo two'
+  assert_eq "$zs_buffer" $'one\ntwo'
+}
+
+test_read_a_command() {
+  zs_reset 'a' 0 n
+  ex 'r !echo hi'
+  assert_eq "$zs_buffer" $'a\nhi'
+}
+
+test_substitute() {
+  zs_reset $'foo foo\nfoo' 0 n
+  ex 's/foo/bar/'
+  assert_eq "$zs_buffer" $'bar foo\nfoo' "the first match of the line"
+  ex '%s/foo/baz/g'
+  assert_eq "$zs_buffer" $'bar baz\nbaz' "g: every match, %: every line"
+  assert_eq "$zs_cursor" 8 "on the last line changed"
+  zs_keys 'u'
+  assert_eq "$zs_buffer" $'bar foo\nfoo' "undone at once"
+}
+
+test_substitute_groups_and_match() {
+  zs_reset 'foo bar' 0 n
+  ex 's/(f)(o+)/\2\1/'
+  assert_eq "$zs_buffer" 'oof bar'
+  ex 's/bar/[&]/'
+  assert_eq "$zs_buffer" 'oof [bar]'
+  ex 's#\[#<lt>#'
+  assert_eq "$zs_buffer" 'oof <bar]'
+  ex 's/ /\r/'
+  assert_eq "$zs_buffer" $'oof\n<bar]' "\\r: a new line"
+}
+
+test_substitute_flags_and_errors() {
+  zs_reset 'Foo foo' 0 n
+  ex 's/foo/x/gi'
+  assert_eq "$zs_buffer" 'x x' "i: ignoring case"
+  ex 's/nothing/y/'
+  assert_contains "$ZS_OUT" 'E486: Pattern not found: nothing'
+  ex 's/(/y/'
+  assert_contains "$ZS_OUT" 'E383: Invalid search string'
+  ex 's/x/y/q'
+  assert_contains "$ZS_OUT" 'E488: Trailing characters'
+  assert_eq "$zs_buffer" 'x x'
+}
+
+test_substitute_empty_matches() {
+  zs_reset 'abc' 0 n
+  ex 's/x*/-/g'
+  assert_eq "$zs_buffer" '-a-b-c' "(as Vim: none after the last character)"
+  zs_reset 'aaa' 0 n
+  ex 's/^a/b/g'
+  assert_eq "$zs_buffer" 'baa' "^ only at the start of the line"
+}
+
+test_ranges() {
+  zs_reset $'a\na\na\na' 0 n
+  ex '2,3s/a/b/'
+  assert_eq "$zs_buffer" $'a\nb\nb\na'
+  ex '.,$s/^/-/'
+  assert_eq "$zs_buffer" $'a\nb\n-b\n-a' "from the current line (the last changed)"
+  ex '1;2s/a/c/'
+  assert_contains "$ZS_OUT" 'E492'
+  zs_reset $'a\na\na\na' 0 n
+  ex '3,2s/a/d/'
+  assert_eq "$zs_buffer" $'a\nd\nd\na' "a backward range is swapped"
+  ex '2,9s/a/e/'
+  assert_contains "$ZS_OUT" 'E16: Invalid range'
+  ex '.+1s/a/f/'
+  assert_eq "$zs_buffer" $'a\nd\nd\nf' "an offset from the current line"
+}
+
+test_count_gives_a_range() {
+  zs_reset $'a\na\na' 0 n
+  zs_keys '2:s/a/b/<CR>'
+  assert_eq "$zs_buffer" $'b\nb\na'
+}
+
+test_visual_selection_gives_a_range() {
+  zs_reset $'a\na\na' 2 n
+  zs_keys 'vj:s/a/b/<CR>'
+  assert_eq "$zs_buffer" $'a\nb\nb'
+  assert_eq "$zs_mode" n
+  # ('< and '> are those of the last selection afterwards)
+  ex "'<s/b/c/"
+  assert_eq "$zs_buffer" $'a\nc\nb'
+}
+
+test_marks_without_a_selection() {
+  zs_stop
+  zs_start || return
+  zs_reset 'a' 0 n
+  ex "'<,'>s/a/b/"
+  assert_contains "$ZS_OUT" 'E20: Mark not set'
+}
+
+test_go_to_a_line() {
+  zs_reset $'a\n  b\nc' 0 n
+  ex '2'
+  assert_eq "$zs_cursor" 4 "on the first non-blank character"
+  ex '$'
+  assert_eq "$zs_cursor" 6
+  ex '1'
+  assert_eq "$zs_cursor" 0
+  ex '99'
+  assert_eq "$zs_cursor" 6 "past the last line: the last line"
+}
+
+test_quit_abandons_the_line() {
+  zs_reset 'echo x' 0 n
+  ex 'q'
+  assert_eq "$zs_buffer" ''
+}
+
+test_widget_by_name() {
+  zs_reset 'echo x' 0 n
+  ex 'kill-whole-line'
+  assert_eq "$zs_buffer" '' "as execute-named-cmd did"
+  ex 'nosuchthing'
+  assert_contains "$ZS_OUT" 'E492: Not an editor command: nosuchthing'
+}
+
+test_cancel() {
+  zs_reset 'aaa' 0 n
+  zs_keys ':s/a/b/<Esc>'
+  assert_eq "$zs_buffer" 'aaa'
+  assert_eq "$zs_mode" n
+  zs_keys ':<BS>'
+  assert_eq "$zs_buffer" 'aaa'
+  zs_keys 'x'
+  assert_eq "$zs_buffer" 'aa' "back in normal mode after Backspace on :"
+}
+
+test_editing_the_command_line() {
+  zs_reset 'aaa' 0 n
+  zs_keys ':s/x/y/<C-u>s/a/b/<CR>'
+  assert_eq "$zs_buffer" 'baa' "Ctrl-U clears the line"
+  zs_keys ':s/a/c/ foo<C-w><BS><CR>'
+  assert_eq "$zs_buffer" 'bca' "Ctrl-W deletes the word before"
+}
+
+test_command_line_history() {
+  zs_reset 'aaaa' 0 n
+  ex 's/a/b/'
+  ex '2'
+  zs_keys ':<Up><Up><CR>'
+  assert_eq "$zs_buffer" 'bbaa' "Up goes back through the command lines"
+  zs_keys ':s<Up><CR>'
+  assert_eq "$zs_buffer" 'bbba' "the ones starting with what was typed"
+  zs_keys ':<Up><Up><Down><CR>'
+  assert_eq "$zs_buffer" 'bbbb' "Down goes forward again"
+}
