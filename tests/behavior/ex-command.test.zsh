@@ -226,6 +226,19 @@ test_shown_while_typing() {
   assert_eq "$zs_buffer" 'baa'
 }
 
+test_message_below_a_two_line_prompt() {
+  zs_stop
+  zs_start "PS1=\$'info\\n> '" || return
+  zs_reset 'echo x' 0 n
+  zs_mark
+  zs_keys ':w<CR>'
+  # (once, zle wrote it over the line, and then cleared the line above)
+  assert_contains "$ZS_OUT" 'Saved to the history'
+  assert_not_contains "$ZS_OUT" $'\e[ASaved to the history'
+  zs_stop
+  setup_file
+}
+
 test_editing_the_command_line() {
   zs_reset 'aaa' 0 n
   zs_keys ':s/x/y/<C-u>s/a/b/<CR>'

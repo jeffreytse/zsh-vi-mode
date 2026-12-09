@@ -4046,19 +4046,20 @@ function zvm_ex_read() {
   local input=$1 typed=$1 key= k= i=
   local -i hist=$(( $#ZVM_EX_HISTORY + 1 )) n
   while :; do
-    # (zle -R: shown now, zle only writes it out when it redraws)
+    # (zle -R: shown now, zle only writes it out when it redraws, and
+    # where it expects it to be, below the line)
     zle -M ":${input}_"
     zle -R
     read -k 1 key || return 1
     case $key in
       $'\r'|$'\n') break;;
-      $'\x03') zle -M ''; return 1;;
+      $'\x03') zle -M ''; zle -R; return 1;;
       $'\e')
         # (a lone Esc cancels, the escape sequence of Up or Down doesn't)
         k=
         read -t $ZVM_ESCAPE_KEYTIMEOUT -k 1 k
         if [[ $k != ('['|O) ]]; then
-          zle -M ''
+          zle -M ''; zle -R
           return 1
         fi
         read -t $ZVM_ESCAPE_KEYTIMEOUT -k 1 k
@@ -4086,7 +4087,7 @@ function zvm_ex_read() {
         ;;
       $'\x7f'|$'\b')
         if [[ -z $input ]]; then
-          zle -M ''
+          zle -M ''; zle -R
           return 1
         fi
         input=${input%?}
@@ -4097,7 +4098,7 @@ function zvm_ex_read() {
       *) input+=$key;;
     esac
   done
-  zle -M ''
+  zle -M ''; zle -R
   REPLY=$input
 }
 
@@ -4772,7 +4773,7 @@ function zvm_surround_input() {
     read -k 1 key || return 1
     case "$key" in
       $'\r'|$'\n') break;;
-      $'\e'|$'\x03') zle -M ''; return 1;;
+      $'\e'|$'\x03') zle -M ''; zle -R; return 1;;
       $'\x7f'|$'\b') input=${input%?};;
       *)
         input+=$key
@@ -4780,7 +4781,7 @@ function zvm_surround_input() {
         ;;
     esac
   done
-  zle -M ''
+  zle -M ''; zle -R
   REPLY=$input
 }
 
