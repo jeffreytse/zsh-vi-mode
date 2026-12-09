@@ -187,6 +187,20 @@ test_bracketed_paste_after_escape_read_alone() {
   setup_file
 }
 
+test_bracketed_paste_through_url_magic() {
+  # Zsh's bracketed-paste-url-magic (set up by Zim's input module and
+  # Prezto) pastes with `zle .$WIDGET`, so it must run as bracketed-paste,
+  # not as the widget that called it
+  zs_stop
+  zs_start 'autoload -Uz bracketed-paste-url-magic' \
+    'zle -N bracketed-paste bracketed-paste-url-magic' || return
+  zs_reset 'ab ' 3 i
+  raw $'\e[200~https://example.com/?a=1\e[201~'
+  assert_eq "$zs_buffer:$zs_mode" "ab 'https://example.com/?a=1':i"
+  zs_stop
+  setup_file
+}
+
 test_arrow_keys_move_in_insert_mode() {
   zs_reset 'abc' 1 i
   raw $'\e[C'

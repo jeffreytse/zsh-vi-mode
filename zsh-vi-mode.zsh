@@ -2377,7 +2377,9 @@ function zvm_readkeys_handler() {
 # as keys (#353). Read the text up to the end of the paste here, waiting
 # ZVM_KEYTIMEOUT as zle does by default, then give it to bracketed-paste
 # (whichever widget it is, e.g. bracketed-paste-magic), which reads it
-# back without waiting
+# back without waiting. It runs with -w, as WIDGET=bracketed-paste: one
+# that pastes with `zle .$WIDGET` (bracketed-paste-url-magic) would
+# otherwise call a widget .zvm_bracketed_paste that doesn't exist
 function zvm_bracketed_paste() {
   local text= k=
   while :; do
@@ -2386,7 +2388,7 @@ function zvm_bracketed_paste() {
     [[ $k == '~' && $text == *$'\e[201~' ]] && break
   done
   zle -U -- "$text"
-  zle bracketed-paste -- "$@"
+  zle bracketed-paste -w -- "$@"
 }
 
 # Find and move cursor to next character
