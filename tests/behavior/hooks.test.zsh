@@ -98,6 +98,25 @@ test_config_function() {
   setup_file
 }
 
+# The config function and the default hooks (zvm_before_init, ...) are
+# only looked up as functions: an undefined one never searches $PATH
+# (slow on some systems), so a program of that name isn't run either.
+test_config_function_is_not_looked_up_in_path() {
+  zs_stop
+  ZS_DUMP_VARS=(ran)
+  zs_start 'mkdir -p $ZT_DIR/bin' \
+    'for f in zvm_config zvm_before_init zvm_after_init; do
+       print -r -- "#!/bin/sh
+echo \$0 >> $ZT_DIR/ran" > $ZT_DIR/bin/$f; chmod +x $ZT_DIR/bin/$f
+     done' \
+    'path=($ZT_DIR/bin $path)' \
+    'ZVM_INIT_MODE=sourcing' || return
+  zs_eval 'ran=$(<$ZT_DIR/ran 2>/dev/null)'
+  assert_eq "${zs_v[ran]}" '' "no program on \$PATH was run"
+  zs_stop
+  setup_file
+}
+
 # A precmd function added before the plugin runs before zvm's own, so at
 # the first prompt it sees whether zvm_init has already run.
 INIT_PROBE='precmd_functions+=(_zt_probe); _zt_probe() { : ${seen_init_done:=$ZVM_INIT_DONE} }'
