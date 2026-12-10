@@ -61,3 +61,22 @@ test_tag_name_shown_while_typing() {
   zs_dump
   assert_eq "$zs_buffer" '<em>foo</em>'
 }
+
+test_change_keeps_a_multi_line_prompt_in_place() {
+  zs_stop
+  zs_start 'ZVM_VI_SURROUND_BINDKEY=s-prefix' "PS1=\$'info\\n> '" || return
+  # (once, the prompt was redrawn from a line too high, eating the line
+  # above it: a second move up before reprinting the prompt)
+  zs_reset "echo 'x'" 0 n
+  zs_mark
+  zs_keys "sr'\""
+  assert_eq "$zs_buffer" 'echo "x"'
+  assert_not_contains "$ZS_OUT" $'\e[A\r\e[A'
+  zs_reset "echo 'x'" 0 n
+  zs_mark
+  zs_keys "sr'<Esc>"
+  assert_eq "$zs_buffer" "echo 'x'" "cancelled"
+  assert_not_contains "$ZS_OUT" $'\e[A\r\e[A'
+  zs_stop
+  setup_file
+}
