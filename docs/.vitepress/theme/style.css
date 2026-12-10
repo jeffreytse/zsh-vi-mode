@@ -1,0 +1,24 @@
+/* Brand color from the logo (#cf1717), lighter in dark mode for contrast. */
+:root {
+  --vp-c-brand-1: #b51414;
+  --vp-c-brand-2: #cf1717;
+  --vp-c-brand-3: #cf1717;
+  --vp-c-brand-soft: rgba(207, 23, 23, 0.14);
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #cf1717 30%, #f0883e);
+}
+
+.dark {
+  --vp-c-brand-1: #ff6b6b;
+  --vp-c-brand-2: #f05252;
+  --vp-c-brand-3: #cf1717;
+  --vp-c-brand-soft: rgba(255, 107, 107, 0.16);
+}
+
+.zvm-demo {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 12px;
+  box-shadow: var(--vp-shadow-3);
+}

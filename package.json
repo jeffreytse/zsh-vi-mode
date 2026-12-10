@@ -1,0 +1,14 @@
+{
+  "name": "zsh-vi-mode-website",
+  "private": true,
+  "description": "Website for zsh-vi-mode. The plugin itself has no dependencies; this is only for building the docs site.",
+  "type": "module",
+  "scripts": {
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  }
+}

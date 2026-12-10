@@ -1,3 +1,6 @@
 *.zwc
 # Vim plugins cloned by `make fixtures`
 tests/.deps/
+node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
