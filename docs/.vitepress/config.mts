@@ -26,7 +26,7 @@ const hostname = 'https://zsh-vi-mode.jeffreytse.net'
 // The plugin's version, read from its source so it never needs updating here.
 const version = (() => {
   const source = readFileSync(resolve(__dirname, '../../zsh-vi-mode.zsh'), 'utf8')
-  const match = source.match(/^typeset -gr ZVM_VERSION='([^']+)'$/m)
+  const match = source.match(/^typeset -gr ZVM_VERSION='([^']+)'/m)
   if (!match) throw new Error('ZVM_VERSION not found in zsh-vi-mode.zsh')
   return match[1]
 })()
