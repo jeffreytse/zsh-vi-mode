@@ -18,7 +18,7 @@ const packages = [
 
 <template>
   <section class="showcase">
-    <!-- Recorded from docs/demo/demo.tape with VHS. -->
+    <!-- Made by docs/demo/render.py from docs/demo/demo.tape. -->
     <video
       class="demo"
       autoplay
@@ -29,7 +29,7 @@ const packages = [
       poster="/media/demo-poster.jpg"
       width="1120"
       height="400"
-      aria-label="Demo: changing a word and its quotes, incrementing a number, substituting with :s, and surrounding a selection"
+      aria-label="Demo: fixing a typo with ciw and rewriting a quoted message with ci&quot;, changing three lines at once in visual block mode, changing and adding quotes with cs and ys, and substituting with :s"
     >
       <source src="/media/demo.webm" type="video/webm" />
       <source src="/media/demo.mp4" type="video/mp4" />

@@ -1,11 +1,17 @@
-# The demo on the website and in the README, recorded with VHS
-# (https://github.com/charmbracelet/vhs). From the repository root:
+# The demo on the website, recorded with VHS
+# (https://github.com/charmbracelet/vhs). Don't run vhs on this file
+# directly: from the repository root, run
 #
-#   vhs docs/demo/demo.tape
+#   python3 docs/demo/render.py
+#
+# which records it, then adds the captions (`#= text`) and the key labels
+# (`#> keys`) below at the moments they are written, and writes
+# docs/public/media/demo.{mp4,webm,gif}.
+#
+# Each scene loads its command line off camera with `print -z`, so every
+# scene starts on a clean screen. Nothing is ever run.
 
-Output docs/public/media/demo.mp4
-Output docs/public/media/demo.webm
-Output docs/public/media/demo.gif
+Output docs/demo/build/raw.mp4
 
 Require zsh
 
@@ -18,87 +24,119 @@ Set WindowBar Colorful
 Set BorderRadius 10
 Set Margin 0
 Set Theme "Catppuccin Mocha"
-Set TypingSpeed 55ms
+Set TypingSpeed 60ms
 Set CursorBlink false
-Set PlaybackSpeed 1.0
 
-# VHS starts zsh without rc files: load the demo config off camera.
+# VHS starts zsh without rc files: load the demo config off camera, in an
+# empty directory.
 Hide
-Type "source docs/demo/.zshrc"
+Type "source docs/demo/.zshrc && cd $(mktemp -d)"
 Enter
 Sleep 1s
+
+# --- 1. Fix a typo, then rewrite the message ------------------------------
+Type `print -z 'git commit -m "fix: hande empty input"'`
+Enter
+Sleep 300ms
 Ctrl+L
 Sleep 300ms
 Show
-
-# --- 1. Change a word, then the quotes ------------------------------------
-Type@20ms `# ciw changes a word, cs"' changes the quotes`
-Enter
-Sleep 300ms
-Type `echo "fix the typo in teh docs"`
-Sleep 400ms
-Escape
-Sleep 700ms
-Type "b"
-Sleep 300ms
-Type "b"
-Sleep 700ms
-Type "ciw"
-Sleep 500ms
-Type "the"
-Sleep 300ms
-Escape
-Sleep 700ms
-Type `cs"'`
+#= Fix a typo in a word
 Sleep 1s
-Enter
-Sleep 1.5s
-Ctrl+L
+#> Esc
+Escape
+Sleep 500ms
+#> 3b
+Type "3b"
+Sleep 600ms
+#> ciw
+Type "ciw"
+Sleep 400ms
+Type@45ms "handle"
+#> Esc
+Escape
+Sleep 1s
+#= Rewrite everything inside the quotes
+#> ci"
+Type `ci"`
+Sleep 400ms
+Type@45ms "feat(parser): accept empty input"
+#> Esc
+Escape
+Sleep 1.4s
 
-# --- 2. Increment a number ------------------------------------------------
-Type@20ms "# ctrl-a increments the next number"
+# --- 2. Visual block ------------------------------------------------------
+Hide
+Ctrl+C
+Type `print -z $'mv a.txt backup/\nmv b.txt backup/\nmv c.txt backup/'`
 Enter
 Sleep 300ms
-Type "curl localhost:8080/health"
-Sleep 400ms
+Ctrl+L
+Sleep 300ms
+Show
+#= Change three lines at once
+Sleep 1s
+#> Esc 0
 Escape
 Type "0"
+Sleep 500ms
+#> ctrl-v
+Ctrl+V
+Sleep 500ms
+#> kkl
+Type "kkl"
 Sleep 700ms
-Ctrl+A
-Sleep 700ms
-Ctrl+A
-Sleep 1.5s
+#> c
+Type "c"
+Sleep 300ms
+Type@80ms "cp"
+#> Esc
+Escape
+Sleep 1.8s
+
+# --- 3. Surround ----------------------------------------------------------
+Hide
 Ctrl+C
-Ctrl+L
-
-# --- 3. Substitute on the line --------------------------------------------
-Type@20ms "# : opens a Vim-style command line"
+Type `print -z 'docker run -e "TOKEN=abc123" my-app:latest'`
 Enter
 Sleep 300ms
-Type "echo foo bar foo"
-Sleep 400ms
-Escape
-Sleep 600ms
-Type ":s/foo/baz/g"
-Sleep 800ms
-Enter
+Ctrl+L
+Sleep 300ms
+Show
+#= Change the quotes
 Sleep 1s
-Enter
-Sleep 1.5s
-Ctrl+L
-
-# --- 4. Select and surround -----------------------------------------------
-Type@20ms `# vi" selects inside the quotes, S] surrounds them`
-Enter
-Sleep 300ms
-Type `print "hello world"`
-Sleep 400ms
+#> Esc 0 f"
 Escape
-Type "h"
+Type `0f"`
 Sleep 600ms
-Type `vi"`
+#> cs"'
+Type `cs"'`
 Sleep 1.2s
-Type "S]"
+#= Add quotes around a WORD
+#> $
+Type "$"
+Sleep 500ms
+#> ysiW"
+Type `ysiW"`
+Sleep 1.8s
+
+# --- 4. Substitute ----------------------------------------------------------
+Hide
+Ctrl+C
+Type `print -z 'kubectl --context staging -n staging get pods'`
+Enter
+Sleep 300ms
+Ctrl+L
+Sleep 300ms
+Show
+#= Substitute, like in Vim
 Sleep 1s
+#> Esc
+Escape
+Sleep 400ms
+#> :s/staging/prod/g
+Type@70ms ":s/staging/prod/g"
+Sleep 500ms
+#> Enter
 Enter
 Sleep 2.5s
