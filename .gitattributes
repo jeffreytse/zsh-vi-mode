@@ -1,0 +1,10 @@
+# Leave the website and the release tooling out of the release tarballs
+# (`git archive`, GitHub's "Source code" downloads), which Homebrew, the
+# AUR, Nix and other packages are built from.
+/docs/ export-ignore
+/package.json export-ignore
+/package-lock.json export-ignore
+/.github/ export-ignore
+/.gitattributes export-ignore
+/release-please-config.json export-ignore
+/.release-please-manifest.json export-ignore

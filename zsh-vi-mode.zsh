@@ -281,7 +281,7 @@ fi
 typeset -gr ZVM_NAME='zsh-vi-mode'
 typeset -gr ZVM_DESCRIPTION='💻 A better and friendly vi(vim) mode plugin for ZSH.'
 typeset -gr ZVM_REPOSITORY='https://github.com/jeffreytse/zsh-vi-mode'
-typeset -gr ZVM_VERSION='0.12.0'
+typeset -gr ZVM_VERSION='0.12.0' # x-release-please-version
 
 # The file this plugin is loaded from (for zvm_version and
 # zvm_system_report)
