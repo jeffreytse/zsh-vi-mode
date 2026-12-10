@@ -1482,5 +1482,5 @@ a subset, adding cases and regenerating the Neovim fixtures.
 ## 🌈 License
 <!-- #region license -->
 
-This theme is licensed under the [MIT license](https://opensource.org/licenses/mit-license.php) © Jeffrey Tse.
+This plugin is licensed under the [MIT license](https://opensource.org/licenses/mit-license.php) © Jeffrey Tse.
 <!-- #endregion license -->
