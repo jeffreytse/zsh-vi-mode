@@ -47,11 +47,16 @@ export default defineConfig({
   sitemap: { hostname },
 
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+    ['link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }],
     ['meta', { name: 'theme-color', content: '#cf1717' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'Zsh Vi Mode' }],
-    ['meta', { property: 'og:image', content: `${hostname}/media/zsh-vi-mode.gif` }],
+    ['meta', { property: 'og:image', content: `${hostname}/og-image.png` }],
+    ['meta', { property: 'og:image:width', content: '1200' }],
+    ['meta', { property: 'og:image:height', content: '630' }],
+    ['meta', { property: 'og:image:alt', content: 'ZVM: a better vi(vim) mode for Zsh' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
   ],
 
   markdown: {
@@ -69,7 +74,7 @@ export default defineConfig({
   },
 
   themeConfig: {
-    logo: '/logo.svg',
+    logo: { src: '/icon.svg', alt: 'ZVM' },
     siteTitle: 'Zsh Vi Mode',
 
     nav: [

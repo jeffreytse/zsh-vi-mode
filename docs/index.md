@@ -9,8 +9,9 @@ hero:
   text: A better vi(vim) mode for Zsh
   tagline: Pure Zsh, no dependencies. Edit your command line the way you edit in Vim.
   image:
-    src: /logo.svg
-    alt: vi-mode to zsh
+    light: /logo.svg
+    dark: /logo-dark.svg
+    alt: ZVM - zsh-vi-mode
   actions:
     - theme: brand
       text: Get Started
