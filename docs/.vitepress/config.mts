@@ -120,6 +120,7 @@ export default defineConfig({
           { text: 'Customize highlighting', link: '/how-to/highlight-behavior' },
           { text: 'Run commands after init', link: '/how-to/execute-extra-commands' },
           { text: 'Add widgets and keys', link: '/how-to/custom-widgets' },
+          { text: 'Troubleshooting', link: '/how-to/troubleshooting' },
         ],
       },
       {
@@ -142,7 +143,8 @@ export default defineConfig({
       pattern: ({ filePath }) => {
         const edit = 'https://github.com/jeffreytse/zsh-vi-mode/edit/master/'
         if (filePath === 'contributing.md') return edit + 'CONTRIBUTING.md'
-        if (filePath === 'index.md' || filePath === 'guide/getting-started.md')
+        if (filePath === 'index.md' || filePath === 'guide/getting-started.md' ||
+          filePath === 'how-to/troubleshooting.md')
           return edit + 'docs/' + filePath
         return edit + 'README.md'
       },
