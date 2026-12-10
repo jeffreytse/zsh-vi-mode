@@ -71,6 +71,66 @@ test_user_binding_after_init_is_kept() {
   assert_eq "$zs_buffer" custom
 }
 
+# Bindings of other plugins and the .zshrc are kept over zvm's defaults
+# (#127), without zvm_after_init or a load order to follow.
+MY_WIDGET='my_widget() { BUFFER=custom }; zle -N my_widget'
+
+test_plain_bindkey_before_zvm_is_kept() {
+  # (fancy-ctrl-z, history-substring-search's README: a plain bindkey goes
+  # to the main keymap, emacs until zvm starts)
+  zs_start "$MY_WIDGET" "bindkey '^Z' my_widget" "bindkey -s '^O' 'xyz'" || return
+  zs_reset 'abc' 3 i
+  zs_keys '<C-z>'
+  assert_eq "$zs_buffer" custom "a widget"
+  zs_reset '' 0 i
+  zs_keys '<C-o>'
+  assert_eq "$zs_buffer" xyz "a string (bindkey -s)"
+}
+
+test_plain_bindkey_after_zvm_is_kept() {
+  # (the default init mode starts zvm at the first prompt, after the whole
+  # .zshrc)
+  ZS_POST_SETUP=("$MY_WIDGET" "bindkey '^[[A' my_widget")
+  zs_start || return
+  ZS_POST_SETUP=()
+  zs_reset 'abc' 3 i
+  zs_keys '<Up>'
+  assert_eq "$zs_buffer" custom
+}
+
+test_vi_bindings_of_a_plugin_override_zvm_defaults() {
+  # (fzf binds ^R in viins and vicmd, where zvm has its own)
+  zs_start "$MY_WIDGET" "bindkey -M viins '^R' my_widget" \
+    "bindkey -M vicmd '^R' my_widget" || return
+  zs_reset 'abc' 3 i
+  zs_keys '<C-r>'
+  assert_eq "$zs_buffer" custom "in insert mode"
+  zs_reset 'abc' 0 n
+  zs_keys '<C-r>'
+  assert_eq "$zs_buffer" custom "in normal mode"
+}
+
+test_normal_mode_binding_after_zvm_survives_lazy_bindings() {
+  # (loaded after zvm with ZVM_INIT_MODE=sourcing: zvm's normal mode
+  # bindings, made on entering normal mode the first time, came later)
+  ZS_POST_SETUP=("$MY_WIDGET" "bindkey -M vicmd '^R' my_widget")
+  zs_start 'ZVM_INIT_MODE=sourcing' || return
+  ZS_POST_SETUP=()
+  zs_reset 'abc' 3 i
+  zs_keys '<Esc><C-r>'
+  assert_eq "$zs_buffer" custom
+}
+
+test_zvm_defaults_without_other_bindings() {
+  zs_start || return
+  zs_reset 'abc' 3 i
+  zs_keys '<C-a>'
+  assert_eq "$zs_cursor" 0 "^A: zvm's beginning-of-line"
+  zs_reset 'abc' 0 n
+  zs_keys 'xu<C-r>'
+  assert_eq "$zs_buffer" 'bc' "^R: redo"
+}
+
 test_user_widget_in_normal_mode_after_lazy_bindings() {
   zs_start 'my_widget() { BUFFER=custom }; zle -N my_widget' \
     'zvm_after_lazy_keybindings_commands+=("bindkey -M vicmd \"gz\" my_widget")' || return

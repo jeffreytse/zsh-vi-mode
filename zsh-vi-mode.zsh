@@ -937,6 +937,46 @@ function zvm_readkeys() {
   retval=("${(@)retval:#}")
 }
 
+# The bindings other plugins or the user made, to be kept over zvm's
+# own defaults: zvm_save_user_bindings <from keymap> [to keymap] appends
+# them to reply as "<to keymap> <key> <widget>" or "<to keymap> -s <key>
+# <text>" (quoted). Only widgets defined with zle -N, not zvm's own nor
+# zle's builtins (also when another plugin, e.g. zsh-autosuggestions,
+# wraps one: a builtin has a .name copy), and not Esc alone.
+function zvm_save_user_bindings() {
+  local from=$1 to=${2:-$1} line w REPLY
+  local -a words
+  zvm_bindkey_output -L -M $from
+  for line in ${(f)REPLY}; do
+    if [[ $line == 'bindkey -s '* ]]; then
+      words=(${(z)line})
+      reply+=("$to -s ${words[-2]} ${words[-1]}")
+      continue
+    fi
+    [[ $line == 'bindkey -R '* ]] && continue
+    w=${line##* }
+    [[ $w == zvm_* || ${widgets[$w]} != user:* ]] && continue
+    (( ${+widgets[.$w]} )) && continue
+    words=(${(z)line})
+    [[ ${(Q)words[-2]} == '^[' ]] && continue
+    reply+=("$to ${words[-2]} $w")
+  done
+}
+
+# Bind again what zvm_save_user_bindings saved (in reply)
+function zvm_restore_user_bindings() {
+  local r
+  local -a words
+  for r in "${reply[@]}"; do
+    words=(${(z)r})
+    if [[ ${words[2]} == -s ]]; then
+      bindkey -M ${words[1]} -s -- "${(Q)words[3]}" "${(Q)words[4]}"
+    else
+      zvm_bindkey ${words[1]} "${(Q)words[2]}" ${words[3]}
+    fi
+  done
+}
+
 # Add key bindings
 function zvm_bindkey() {
   local keymap=$1
@@ -6507,6 +6547,11 @@ function zvm_select_vi_mode() {
     local list=("${ZVM_LAZY_KEYBINDINGS_LIST[@]}")
     unset ZVM_LAZY_KEYBINDINGS_LIST
 
+    # Bindings made in vicmd since zvm started (e.g. by a plugin loaded
+    # after it) are kept over zvm's own, bound again after them
+    local -a reply
+    zvm_save_user_bindings vicmd
+
     # A batch of bindings with nothing else binding keys in between, so
     # zvm_bindkey can trust what it binds (see there)
     local r
@@ -6515,6 +6560,7 @@ function zvm_select_vi_mode() {
       eval "zvm_bindkey ${r}"
     done
     unset ZVM_OWN_HANDLER_KEYS
+    zvm_restore_user_bindings
 
     zvm_exec_commands 'after_lazy_keybindings'
   fi
@@ -7033,6 +7079,18 @@ function zvm_init() {
 
   zvm_exec_commands 'before_init'
 
+  # The bindings made so far by other plugins and the .zshrc are kept
+  # over zvm's defaults, bound again after them. A plain `bindkey KEY
+  # widget` went to the main keymap: when that is still emacs, it applies
+  # to insert mode (viins) once zvm switches to the vi keymaps.
+  local -a reply
+  local REPLY
+  zvm_bindkey_output -lL main
+  [[ $REPLY == *' emacs main' ]] && zvm_save_user_bindings emacs viins
+  zvm_save_user_bindings viins
+  zvm_save_user_bindings vicmd
+  local -a saved_bindings=("${reply[@]}")
+
   # zvm's own bindings follow: let zvm_bindkey trust what it binds
   local -A ZVM_OWN_HANDLER_KEYS
 
@@ -7384,6 +7442,11 @@ function zvm_init() {
 
   # The hooks may bind keys themselves
   unset ZVM_OWN_HANDLER_KEYS
+
+  # Bind again the other plugins' and the user's keys (see above; those
+  # of vicmd join the lazy keybindings, after zvm's own)
+  reply=("${saved_bindings[@]}")
+  zvm_restore_user_bindings
 
   zvm_exec_commands 'after_init'
 }
