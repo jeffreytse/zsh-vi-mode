@@ -15,10 +15,50 @@
   --vp-c-brand-soft: rgba(255, 107, 107, 0.16);
 }
 
-.zvm-demo {
-  display: block;
-  max-width: 100%;
+
+/* Home page sections below the feature cards. */
+.home-section {
+  max-width: 1152px;
   margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+@media (min-width: 640px) {
+  .home-section { padding: 48px 48px 80px; }
+}
+@media (min-width: 960px) {
+  .home-section { padding: 48px 64px 96px; }
+}
+.home-section h2 {
+  margin: 48px 0 16px;
+  font-size: 28px;
+  font-weight: 700;
+  border-top: 0;
+  padding-top: 0;
+}
+.home-section h2:first-child {
+  margin-top: 0;
+}
+.why-grid {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 768px) {
+  .why-grid { grid-template-columns: repeat(3, 1fr); }
+}
+.why-grid > div {
+  padding: 20px 24px;
   border-radius: 12px;
-  box-shadow: var(--vp-shadow-3);
+  background: var(--vp-c-bg-soft);
+}
+.why-grid h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.why-grid p {
+  margin: 8px 0;
+  color: var(--vp-c-text-2);
+}
+.next-cta {
+  margin-top: 32px;
+  font-size: 17px;
 }
