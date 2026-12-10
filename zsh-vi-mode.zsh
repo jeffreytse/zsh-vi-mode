@@ -5029,8 +5029,10 @@ function zvm_change_surround() {
   case $action in
     c|r)
       zvm_highlight custom $bpos $((bpos+blen))
+      # (zvm_highlight redraws it: a `zle redisplay` here, before reading
+      # the key, made the next redraw of the prompt start a line higher
+      # and eat the line above a multi-line prompt)
       zvm_highlight custom $epos $((epos+elen))
-      zle redisplay
       if ! zvm_surround_read_key; then
         zvm_highlight clear
         return
