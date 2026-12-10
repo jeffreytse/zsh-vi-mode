@@ -16,9 +16,9 @@ Output docs/demo/build/raw.mp4
 Require zsh
 
 Set Shell zsh
-Set FontSize 24
+Set FontSize 28
 Set Width 1120
-Set Height 400
+Set Height 320
 Set Padding 28
 Set WindowBar Colorful
 Set BorderRadius 10
@@ -40,15 +40,14 @@ Enter
 Sleep 300ms
 Ctrl+L
 Sleep 300ms
+# Start in normal mode, on the typo.
+Escape
+Sleep 200ms
+Type "3b"
+Sleep 300ms
 Show
 #= Fix a typo in a word
-Sleep 1s
-#> Esc
-Escape
-Sleep 500ms
-#> 3b
-Type "3b"
-Sleep 600ms
+Sleep 900ms
 #> ciw
 Type "ciw"
 Sleep 400ms
@@ -73,13 +72,13 @@ Enter
 Sleep 300ms
 Ctrl+L
 Sleep 300ms
+Escape
+Sleep 200ms
+Type "0"
+Sleep 300ms
 Show
 #= Change three lines at once
-Sleep 1s
-#> Esc 0
-Escape
-Type "0"
-Sleep 500ms
+Sleep 900ms
 #> ctrl-v
 Ctrl+V
 Sleep 500ms
@@ -102,18 +101,17 @@ Enter
 Sleep 300ms
 Ctrl+L
 Sleep 300ms
+Escape
+Sleep 200ms
+Type `0f"`
+Sleep 300ms
 Show
 #= Change the quotes
-Sleep 1s
-#> Esc 0 f"
-Escape
-Type `0f"`
-Sleep 600ms
+Sleep 900ms
 #> cs"'
 Type `cs"'`
 Sleep 1.2s
 #= Add quotes around a WORD
-#> $
 Type "$"
 Sleep 500ms
 #> ysiW"
@@ -128,12 +126,11 @@ Enter
 Sleep 300ms
 Ctrl+L
 Sleep 300ms
+Escape
+Sleep 300ms
 Show
 #= Substitute, like in Vim
-Sleep 1s
-#> Esc
-Escape
-Sleep 400ms
+Sleep 900ms
 #> :s/staging/prod/g
 Type@70ms ":s/staging/prod/g"
 Sleep 500ms

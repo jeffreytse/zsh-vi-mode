@@ -4,7 +4,7 @@
 HISTFILE=/dev/null
 setopt interactive_comments prompt_subst transient_rprompt
 
-PS1='%F{blue}~/project%f %F{green}❯%f '
+PS1='%F{green}❯%f '
 RPROMPT='$DEMO_MODE_BADGE'
 
 function zvm_after_select_vi_mode() {

@@ -28,12 +28,12 @@ const packages = [
       preload="metadata"
       poster="/media/demo-poster.jpg"
       width="1120"
-      height="400"
+      height="320"
       aria-label="Demo: fixing a typo with ciw and rewriting a quoted message with ci&quot;, changing three lines at once in visual block mode, changing and adding quotes with cs and ys, and substituting with :s"
     >
       <source src="/media/demo.webm" type="video/webm" />
       <source src="/media/demo.mp4" type="video/mp4" />
-      <img src="/media/demo.gif" alt="Demo of zsh-vi-mode" width="1120" height="400" />
+      <img src="/media/demo.gif" alt="Demo of zsh-vi-mode" width="1120" height="320" />
     </video>
     <p class="proof">
       <a v-if="stars" href="https://github.com/jeffreytse/zsh-vi-mode/stargazers">
