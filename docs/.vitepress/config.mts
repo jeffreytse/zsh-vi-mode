@@ -63,7 +63,7 @@ export default defineConfig({
     ['meta', { property: 'og:image', content: `${hostname}/og-image.png` }],
     ['meta', { property: 'og:image:width', content: '1200' }],
     ['meta', { property: 'og:image:height', content: '630' }],
-    ['meta', { property: 'og:image:alt', content: 'ZVM: a better vi(vim) mode for Zsh' }],
+    ['meta', { property: 'og:image:alt', content: "ZVM: edit your Zsh command line like it's Vim" }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
   ],
 
