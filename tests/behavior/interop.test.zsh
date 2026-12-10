@@ -153,6 +153,21 @@ zsh_entries() {
   reply=(${zs_region_highlight:#$~ZVM_ENTRY})
 }
 
+# painted_entries  -- zsh_entries, once zsh-syntax-highlighting has
+# painted the line. It removes its entries, then skips repainting while
+# input is pending, so on a busy machine a state read that arrives while
+# the keys are still being handled finds the line unpainted. zle repaints
+# when it is idle again: read the state again until it has.
+painted_entries() {
+  local i
+  for (( i = 0; i < 5; i++ )); do
+    zsh_entries
+    (( $#reply )) && return
+    zs_dump
+  done
+  zsh_entries
+}
+
 # zvm's default selection colours (256 colours before zsh 5.7)
 if is-at-least 5.7; then
   ZVM_COLOURS="fg=#eeeeee,bg=#cc0000"
@@ -274,11 +289,11 @@ test_syntax_highlighting_follows_normal_mode_edits() {
   start_with_syntax_highlighting || return
   zs_reset 'echo hi' 0 i
   zs_keys 'x'
-  zsh_entries
+  painted_entries
   local before=${(j:|:)reply}
   assert_ne "$before" '' "zsh-syntax-highlighting highlights the line"
   zs_keys '<Esc>0cwnosuchcommand<Esc>'
-  zsh_entries
+  painted_entries
   assert_ne "${(j:|:)reply}" "$before" "highlight updated after a normal mode change"
 }
 
@@ -287,7 +302,7 @@ test_visual_highlight_on_top_of_syntax_highlighting() {
   zs_reset 'echo hi' 0 n
   zs_keys 'vl'
   assert_selection_on_top 0 2
-  zsh_entries
+  painted_entries
   assert_ne "$#reply" 0 "zsh-syntax-highlighting entries kept"
   zs_keys '<Esc>'
   zsh_entries
