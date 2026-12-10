@@ -7383,8 +7383,10 @@ function zvm_exec_commands() {
   local -a _zvm_cmds=(${(P)_zvm_name})
   local _zvm_cmd
 
-  # Execute the default command
-  if zvm_exist_command "zvm_$1"; then
+  # Execute the default command (a function: looking it up as a command
+  # would search the whole $PATH when it isn't defined, which is slow on
+  # some systems, e.g. WSL with the Windows directories in $PATH)
+  if (( ${+functions[zvm_$1]} )); then
     eval "zvm_$1" ${@:2}
   fi
 
@@ -7642,8 +7644,9 @@ if [[ -n $ZVM_RESTORE_ALIASES ]]; then
   unset ZVM_RESTORE_ALIASES
 fi
 
-# Load config by calling the config function
-if zvm_exist_command "$ZVM_CONFIG_FUNC"; then
+# Load config by calling the config function (only looked up as a
+# function, see zvm_exec_commands)
+if (( ${+functions[$ZVM_CONFIG_FUNC]} )); then
   $ZVM_CONFIG_FUNC
 fi
 
