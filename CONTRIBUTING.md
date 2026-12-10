@@ -77,3 +77,44 @@ checks loading and key handling stay within their timing budgets.
   `fix: keep the cursor column after dd` or `feat: add gI`.
 - Say what changed and why. Link the issue it fixes.
 - Make sure `make test` passes. CI will check it again.
+
+The title matters: pull requests are squash-merged, so it becomes the
+commit message, and releases are made from those messages. A check on
+each pull request makes sure it follows the format. Pick the type by what
+users of the plugin get:
+
+| Type | Use for | Release |
+| --- | --- | --- |
+| `feat` | a new feature | next minor version |
+| `fix` | a bug fix | next patch version |
+| `perf` | a speed-up | next patch version |
+| `feat!` / `fix!` | a change that breaks existing configs | next minor version while below 1.0 |
+| `docs`, `docs(site)` | the README, the website | none |
+| `test`, `ci`, `refactor`, `chore` | everything else | none |
+
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please).
+After each merge to `master`, it updates a pull request titled
+`chore: release X.Y.Z` with:
+
+- the next version, worked out from the `feat` and `fix` commits since the
+  last release;
+- the new section of `CHANGELOG.md`, listing those commits;
+- the bump of `ZVM_VERSION` in `zsh-vi-mode.zsh` (the line marked
+  `x-release-please-version`).
+
+To release, merge that pull request: the `vX.Y.Z` tag and the GitHub
+release, with the changelog as its notes, are created right after. Don't
+edit `CHANGELOG.md` or `ZVM_VERSION` by hand: release-please would
+overwrite it.
+
+To change the changelog line of a merged pull request, add this to that
+pull request's description; the release pull request picks it up the next
+time the workflow runs:
+
+```text
+BEGIN_COMMIT_OVERRIDE
+fix: the corrected message
+END_COMMIT_OVERRIDE
+```

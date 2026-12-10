@@ -1,0 +1,31 @@
+name: release-please
+
+# Keeps a "chore: release X.Y.Z" pull request up to date with the next
+# version (from the Conventional Commits since the last release), its
+# CHANGELOG.md entry and the bump of ZVM_VERSION. Merging that pull request
+# tags the release and publishes it on GitHub. See CONTRIBUTING.md.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          # A token other than GITHUB_TOKEN lets the release pull request run
+          # the tests; without the secret, re-run them by hand before merging.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
