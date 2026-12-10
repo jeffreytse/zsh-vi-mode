@@ -3,12 +3,18 @@ name: release-please
 # Keeps a "chore: release X.Y.Z" pull request up to date with the next
 # version (from the Conventional Commits since the last release), its
 # CHANGELOG.md entry and the bump of ZVM_VERSION. Merging that pull request
-# tags the release and publishes it on GitHub. See CONTRIBUTING.md.
+# tags the release and publishes it on GitHub, then updates the AUR package.
+# Homebrew and nixpkgs pick up the new tag with their own bots.
+# See CONTRIBUTING.md.
 
 on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      aur_version:
+        description: Publish this released version (e.g. 0.13.0) to the AUR again
+        required: false
 
 permissions:
   contents: write
@@ -21,11 +27,82 @@ concurrency:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: googleapis/release-please-action@v5
+        id: release
         with:
           # A token other than GITHUB_TOKEN lets the release pull request run
           # the tests; without the secret, re-run them by hand before merging.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # Updates https://aur.archlinux.org/packages/zsh-vi-mode: bumps pkgver and
+  # the checksum in its PKGBUILD, regenerates .SRCINFO, builds the package to
+  # check it, and pushes. Needs the AUR_SSH_PRIVATE_KEY secret: the private
+  # key of an SSH key added to a maintainer's AUR account.
+  aur:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true' || inputs.aur_version != ''
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    permissions: {}
+    env:
+      VERSION: ${{ needs.release-please.outputs.version || inputs.aur_version }}
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - name: Check inputs
+        run: |
+          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then
+            echo "::error::Add the AUR_SSH_PRIVATE_KEY secret to publish to the AUR."
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Not a version: $VERSION"
+            exit 1
+          fi
+
+      - name: Install tools
+        run: |
+          pacman -Syu --disable-sandbox --noconfirm --needed git openssh pacman-contrib zsh
+          useradd --create-home builder
+
+      - name: Set up SSH for the AUR
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          # The AUR's published host key (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
+          printf 'Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n  IdentitiesOnly yes\n' > ~/.ssh/config
+
+      - name: Update the PKGBUILD
+        run: |
+          git config --global --add safe.directory '*'
+          git clone ssh://aur@aur.archlinux.org/zsh-vi-mode.git aur
+          cd aur
+          if grep -qx "pkgver=$VERSION" PKGBUILD; then
+            echo "The AUR package is already at $VERSION."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          sed -i -e "s/^pkgver=.*/pkgver=$VERSION/" -e 's/^pkgrel=.*/pkgrel=1/' PKGBUILD
+          chown -R builder: .
+          # makepkg refuses to run as root.
+          runuser -u builder -- updpkgsums
+          runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
+          runuser -u builder -- makepkg --force --noconfirm
+          git diff
+
+      - name: Push to the AUR
+        if: env.SKIP != '1'
+        working-directory: aur
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add PKGBUILD .SRCINFO
+          git commit -m "Update to $VERSION"
+          git push origin HEAD:master

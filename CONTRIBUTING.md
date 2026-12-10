@@ -118,3 +118,17 @@ BEGIN_COMMIT_OVERRIDE
 fix: the corrected message
 END_COMMIT_OVERRIDE
 ```
+
+The packages follow the release on their own:
+
+- **AUR** (`zsh-vi-mode`): the same workflow updates the PKGBUILD, builds
+  the package to check it, and pushes. It needs the `AUR_SSH_PRIVATE_KEY`
+  secret, the private half of an SSH key added to an AUR maintainer's
+  account. If that step fails, fix the cause and run the workflow by hand
+  (Actions → release-please → Run workflow) with the version to publish.
+- **Homebrew** and **nixpkgs**: their bots notice the new tag and open the
+  update themselves, usually within a day or two.
+- **Guix** has no bot: send an update patch to Guix if it falls behind.
+
+Release tarballs leave out the website and the release tooling (see
+`.gitattributes`).
