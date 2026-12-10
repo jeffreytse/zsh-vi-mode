@@ -18,13 +18,23 @@ const packages = [
 
 <template>
   <section class="showcase">
-    <img
+    <!-- Recorded from docs/demo/demo.tape with VHS. -->
+    <video
       class="demo"
-      src="/media/zsh-vi-mode.gif"
-      alt="Demo: moving, changing text objects and surrounds on a Zsh command line"
-      width="1200"
-      height="720"
-    />
+      autoplay
+      loop
+      muted
+      playsinline
+      preload="metadata"
+      poster="/media/demo-poster.jpg"
+      width="1120"
+      height="400"
+      aria-label="Demo: changing a word and its quotes, incrementing a number, substituting with :s, and surrounding a selection"
+    >
+      <source src="/media/demo.webm" type="video/webm" />
+      <source src="/media/demo.mp4" type="video/mp4" />
+      <img src="/media/demo.gif" alt="Demo of zsh-vi-mode" width="1120" height="400" />
+    </video>
     <p class="proof">
       <a v-if="stars" href="https://github.com/jeffreytse/zsh-vi-mode/stargazers">
         ★ {{ stars }} stars on GitHub
