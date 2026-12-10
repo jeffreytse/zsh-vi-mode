@@ -946,11 +946,23 @@ zvm_before_lazy_keybindings_commands=()
 zvm_after_lazy_keybindings_commands=()
 ```
 
-Since the default [initialization mode](#initialization-mode), this plugin
-will overwrite the previous key bindings, this causes the key bindings of
-other plugins (i.e. `fzf`, `zsh-autocomplete`, etc.) to fail.
+Key bindings of other plugins (e.g. `fzf`, `zsh-autocomplete`,
+`zsh-history-substring-search`) and of your `.zshrc` are kept over this
+plugin's own, whatever the order they are loaded in:
 
-You can solve the compatibility issue as below:
+- a plain `bindkey KEY widget` (or `bindkey -s KEY text`) goes to the
+  emacs keymap while this plugin hasn't started yet, and is kept for
+  insert mode;
+- bindings in `viins` and `vicmd` are kept for insert and normal mode,
+  also those made after the plugin started, before its normal mode
+  bindings (see [lazy keybindings](#lazy-keybindings)).
+
+Only widgets defined with `zle -N` are kept this way, not zle's builtin
+ones (e.g. a `bindkey '^R' history-incremental-search-backward` of your
+own), which this plugin binds itself.
+
+To run something after the plugin has started (e.g. to bind a key over
+it), use these hooks, as below:
 
 ```zsh
 # Append a command directly
