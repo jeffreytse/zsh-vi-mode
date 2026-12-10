@@ -138,3 +138,47 @@ test_init_mode_default_waits_for_first_prompt() {
   zs_stop
   setup_file
 }
+
+# Sourcing the .zshrc again (#307): the plugin itself isn't loaded twice,
+# but what comes before it in the .zshrc runs again, e.g. oh-my-zsh's
+# key bindings, which switch to the emacs keymap and define their own
+# zle-line-init. The plugin takes the vi keymap and its hooks back.
+OMZ_LIKE='omz_line_init() { : }; zle -N zle-line-init omz_line_init
+bindkey -e'
+# (as oh-my-zsh: a function of the widget's own name)
+OMZ_SAME_NAME='zle-line-init() { : }; zle -N zle-line-init
+zle-line-finish() { : }; zle -N zle-line-finish
+bindkey -e'
+
+# resource_test <rc lines> [setup...]
+resource_test() {
+  local rc=$1; shift
+  zs_stop
+  print -r -- "$rc" > ${TMPDIR:-/tmp}/zvm-omz-like.$$
+  zs_start "$@" "source ${TMPDIR:-/tmp}/zvm-omz-like.$$" || return
+  zs_reset 'echo abc def' 0 n
+  zs_keys 'dw'
+  assert_eq "$zs_buffer" 'abc def' "vi mode before"
+  zs_run "source ${TMPDIR:-/tmp}/zvm-omz-like.$$; source ${(q)ZT_PLUGIN}"
+  zs_reset 'echo abc def' 0 n
+  zs_keys 'dw'
+  assert_eq "$zs_buffer" 'abc def' "still vi mode after sourcing again"
+  zs_reset 'echo x' 6 i
+  zs_keys '<Esc>'
+  assert_eq "$zs_mode" n "Esc still goes to normal mode"
+  command rm -f ${TMPDIR:-/tmp}/zvm-omz-like.$$
+  zs_stop
+  setup_file
+}
+
+test_sourced_again_after_emacs_keymap_and_hooks() {
+  resource_test "$OMZ_LIKE"
+}
+
+test_sourced_again_in_sourcing_mode() {
+  resource_test "$OMZ_LIKE" 'ZVM_INIT_MODE=sourcing'
+}
+
+test_sourced_again_after_hooks_of_their_own_name() {
+  resource_test "$OMZ_SAME_NAME"
+}

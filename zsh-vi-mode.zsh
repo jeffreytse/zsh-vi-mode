@@ -260,8 +260,14 @@
 # empty for none)
 #
 
-# Avoid sourcing plugin multiple times
-command -v 'zvm_version' >/dev/null && return
+# Avoid sourcing plugin multiple times. Sourced again (e.g. by
+# `source ~/.zshrc`), the rest of the .zshrc may have switched to the
+# emacs keymap or replaced our zle hooks (oh-my-zsh does both), so take
+# them back at the next prompt.
+if (( ${+functions[zvm_version]} )); then
+  (( ${precmd_functions[(I)zvm_reapply]} )) || precmd_functions+=(zvm_reapply)
+  return
+fi
 
 # Parse the rest of this file with alias expansion off: aliases defined
 # before it, e.g. oh-my-zsh's global G='| grep' and T='| tail', would
@@ -6992,6 +6998,26 @@ function zvm_zle-line-finish() {
   zvm_clear_put_highlight force
 
   # Don't stop other zle-line-finish hooks (see zvm_zle-line-pre-redraw)
+  return 0
+}
+
+# Take back the vi keymap and our zle hooks after the plugin was sourced
+# again (once, at the next prompt): see the check at the top of this file
+function zvm_reapply() {
+  precmd_functions=(${precmd_functions:#zvm_reapply})
+  $ZVM_INIT_DONE || return 0
+  local widget func
+  for widget func in \
+    zle-line-pre-redraw zvm_zle-line-pre-redraw \
+    zle-line-init zvm_zle-line-init \
+    zle-line-finish zvm_zle-line-finish \
+    reset-prompt zvm_reset_prompt; do
+    case ${widgets[$widget]} in
+      user:$func|user:zvm_${widget}-wrapper|user:azhw:$widget) ;;
+      *) zvm_define_widget $widget $func;;
+    esac
+  done
+  [[ $(bindkey -lL main) == *' emacs main' ]] && bindkey -v
   return 0
 }
 
