@@ -23,6 +23,14 @@ checkReadmeRegions()
 const repo = 'https://github.com/jeffreytse/zsh-vi-mode'
 const hostname = 'https://zsh-vi-mode.jeffreytse.net'
 
+// The plugin's version, read from its source so it never needs updating here.
+const version = (() => {
+  const source = readFileSync(resolve(__dirname, '../../zsh-vi-mode.zsh'), 'utf8')
+  const match = source.match(/^typeset -gr ZVM_VERSION='([^']+)'$/m)
+  if (!match) throw new Error('ZVM_VERSION not found in zsh-vi-mode.zsh')
+  return match[1]
+})()
+
 // Most pages include sections of README.md (between `<!-- #region name -->`
 // markers), so the README stays the single source of truth. Its links point
 // at README anchors and repo files; map them to the site pages and GitHub.
@@ -82,7 +90,13 @@ export default defineConfig({
       { text: 'How-to', link: '/how-to/custom-escape-key', activeMatch: '/how-to/' },
       { text: 'Reference', link: '/reference/keybindings', activeMatch: '/reference/' },
       { text: 'Contributing', link: '/contributing' },
-      { text: 'Releases', link: `${repo}/releases` },
+      {
+        text: `v${version}`,
+        items: [
+          { text: 'Release notes', link: `${repo}/releases/tag/v${version}` },
+          { text: 'All releases', link: `${repo}/releases` },
+        ],
+      },
     ],
 
     sidebar: [
