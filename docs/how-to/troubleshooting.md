@@ -9,10 +9,10 @@ For when zsh-vi-mode doesn't work together with your setup. These are the
 problems reported most often, each with its cause and fix.
 
 ::: tip Check your version first
-Run `zvm_version`. Some fixes below came after the last release, v0.12.0,
-and are on the `master` branch. Plugin managers that install from Git
-(zinit, Antigen, zplug, the Oh My Zsh clone, ...) follow `master`;
-Homebrew, AUR, Nix and other packages install releases.
+Run `zvm_version`. Several fixes below came in v0.13.0. Plugin managers
+that install from Git (zinit, Antigen, zplug, the Oh My Zsh clone, ...)
+update with their own update command; Homebrew, AUR, Nix and other
+packages update with the package manager.
 :::
 
 ## Keys of fzf, another plugin or my `.zshrc` stopped working
@@ -20,13 +20,13 @@ Homebrew, AUR, Nix and other packages install releases.
 For example `ctrl-r` from fzf, the arrow keys of
 zsh-history-substring-search, or a `bindkey` in your `.zshrc`.
 
-**On `master`:** these bindings are kept over the plugin's own, whatever
+**Since v0.13.0:** these bindings are kept over the plugin's own, whatever
 order things are loaded in. The exception is a key you bind to one of
 zle's builtin widgets (such as `history-incremental-search-backward`),
 which the plugin binds itself. Bind those after the plugin starts, as
 below.
 
-**On v0.12.0, or for builtin widgets:** load the other plugin, or bind the
+**Before v0.13.0, or for builtin widgets:** load the other plugin, or bind the
 key, after zsh-vi-mode has started:
 
 ```zsh
@@ -50,10 +50,10 @@ See [Run commands after init](./execute-extra-commands) for all the hooks.
 
 ## It stops working after `source ~/.zshrc`
 
-Fixed on `master`: the plugin takes back the vi keymap and its hooks when
+Fixed in v0.13.0: the plugin takes back the vi keymap and its hooks when
 your `.zshrc` is sourced again.
 
-On v0.12.0, start a new shell with `exec zsh` instead of sourcing
+On older versions, start a new shell with `exec zsh` instead of sourcing
 `.zshrc`.
 
 ## The shell starts slowly
@@ -67,7 +67,7 @@ So check that your config doesn't turn these off:
 - `ZVM_INIT_MODE=sourcing` initializes right away, which costs a little
   at start-up.
 
-On `master`, start-up also no longer searches `$PATH` for the config
+Since v0.13.0, start-up also no longer searches `$PATH` for the config
 function and hooks, which was slow where `$PATH` is long or on slow
 disks (for example WSL with Windows paths).
 
@@ -121,7 +121,7 @@ ZVM_SYSTEM_CLIPBOARD_ENABLED=true
 ```
 
 `p` and `P` always paste from Zsh's own buffer; paste from the system
-clipboard with `gp` and `gP`. Versions after v0.12.0 also have the `"+`
+clipboard with `gp` and `gP`. Since v0.13.0 there is also the `"+`
 register (`"+yy`, `"+p`), which uses the clipboard even with the option
 off, and OSC 52 for copying over SSH. See
 [Use the system clipboard](./system-clipboard).

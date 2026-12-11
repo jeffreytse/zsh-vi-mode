@@ -67,6 +67,19 @@ export default defineConfig({
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
   ],
 
+  // Per-page link previews and canonical URL (the site-wide og:image and
+  // twitter:card are in head above).
+  transformHead({ pageData, title, description }) {
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    const url = `${hostname}/${path}`
+    return [
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }],
+    ]
+  },
+
   markdown: {
     config(md) {
       md.core.ruler.after('inline', 'zvm-readme-links', (state) => {
