@@ -55,6 +55,7 @@
 
 <div align="center">
   <h4>
+    <a href="https://zsh-vi-mode.jeffreytse.net">Website</a> |
     <a href="#-features">Features</a> |
     <a href="#%EF%B8%8F-installation">Install</a> |
     <a href="#-usage">Usage</a> |
@@ -79,6 +80,7 @@
 <img alt="Zsh Vi-mode Demo" src="https://user-images.githubusercontent.com/9413601/105746868-f3734a00-5f7a-11eb-8db5-22fcf50a171b.gif" />
 
 ## 🤔 Why ZVM?
+<!-- #region why-zvm -->
 
 Maybe you have experienced the default Vi mode in Zsh, after turning on
 the default Vi mode, you gradually found that it had many problems, some
@@ -97,7 +99,10 @@ smile suddenly appeared on your face like regaining a good life.
 > If winter comes, can spring be far behind?
 
 
+<!-- #endregion why-zvm -->
+
 ## ✨ Features
+<!-- #region features -->
 
 - 🌟 Pure Zsh's script without any third-party dependencies.
 - 🎉 Better experience with the near-native vi(vim) mode.
@@ -121,11 +126,17 @@ smile suddenly appeared on your face like regaining a good life.
 Coming from Zsh's own vi mode or another vi-mode plugin? See the
 [comparison](#-comparison).
 
+<!-- #endregion features -->
+
 ## 💼 Requirements
+<!-- #region requirements -->
 
 ZSH: >= 5.3.0
 
+<!-- #endregion requirements -->
+
 ## 🛠️ Installation
+<!-- #region installation -->
 
 #### Using [Antigen](https://github.com/zsh-users/antigen)
 
@@ -319,19 +330,28 @@ Then source it in your `.zshrc` (or `.bashrc`)
 source $HOME/.zsh-vi-mode/zsh-vi-mode.plugin.zsh
 ```
 
+<!-- #endregion installation -->
+
 ## Packaging Status
+<!-- #region packaging-status -->
 
 [![Packaging status](https://repology.org/badge/vertical-allrepos/zsh-vi-mode.svg)](https://repology.org/project/zsh-vi-mode/versions)
 
+<!-- #endregion packaging-status -->
+
 ## 📚 Usage
+<!-- #region usage-intro -->
 
 Use `ESC` or `CTRL-[` to enter `Normal mode`.
 
 But some people may like the custom escape key such as `jj`, `jk` and so on,
 if you want to custom the escape key, you can learn more from [here](#custom-escape-key).
 
+<!-- #endregion usage-intro -->
+
 History
 -------
+<!-- #region history -->
 
 - `ctrl-p`   : Previous command in history
 - `ctrl-n`   : Next command in history
@@ -340,14 +360,20 @@ History
 - `n`        : Repeat the last `/`
 
 
+<!-- #endregion history -->
+
 Mode indicators
 ---------------
+<!-- #region mode-indicators -->
 
 `Normal mode` is indicated with block style cursor, and `Insert mode` with
 beam style cursor by default.
 
+<!-- #endregion mode-indicators -->
+
 Vim edition
 -----------
+<!-- #region vim-edition -->
 
 In `Normal mode` you can use `vv` to edit current command line in an editor
 (e.g. `vi`/`vim`/`nvim`...), because it is bound to the `Visual mode`.
@@ -355,8 +381,11 @@ In `Normal mode` you can use `vv` to edit current command line in an editor
 You can change the editor by `ZVM_VI_EDITOR` option, by default it is
 `$EDITOR`.
 
+<!-- #endregion vim-edition -->
+
 Movement
 --------
+<!-- #region movement -->
 
 - `$`   : To the end of the line
 - `^`   : To the first non-blank character of the line
@@ -378,8 +407,11 @@ Movement
 - `K`   : Open the man page of the command under the cursor, at its option (see [Man Page](#man-page))
 
 
+<!-- #endregion movement -->
+
 Insertion
 ---------
+<!-- #region insertion -->
 
 - `i`   : Insert text before the cursor
 - `I`   : Insert text before the first character in the line
@@ -388,8 +420,11 @@ Insertion
 - `o`   : Insert new command line below the current one
 - `O`   : Insert new command line above the current one
 
+<!-- #endregion insertion -->
+
 Visual block
 ------------
+<!-- #region visual-block -->
 
 `ctrl-v` in `Normal mode` selects a block: the same columns on several
 lines, as in Vim. Move with any motion; `$` takes every line to its end.
@@ -417,8 +452,11 @@ needed), `I# <ESC>`.
 The text typed is copied to the other lines when you leave
 `Insert mode`, as in Vim, unless it went onto more than one line.
 
+<!-- #endregion visual-block -->
+
 Surround
 --------
+<!-- #region surround -->
 
 There are 2 kinds of keybinding mode for surround operating, default is
 `classic` mode, you can choose the mode by setting `ZVM_VI_SURROUND_BINDKEY`
@@ -473,8 +511,11 @@ Then you can do any operation for the selection:
 - `ca(` or `va(` -> `c`
 - `yi(` or `vi(` -> `y`
 
+<!-- #endregion surround -->
+
 Increment and Decrement
 --------
+<!-- #region increment-decrement -->
 
 In normal mode, typing `ctrl-a` will increase to the next keyword, and typing
 `ctrl-x` will decrease to the next keyword. The keyword can be at the cursor,
@@ -542,8 +583,11 @@ For example:
 - `or` => `and`
 - ...
 
+<!-- #endregion increment-decrement -->
+
 System Clipboard
 --------
+<!-- #region system-clipboard -->
 
 zsh-vi-mode can integrate with your system clipboard. This feature is disabled
 by default. Therefore, you can't automatically copy to the system clipboard when
@@ -659,8 +703,11 @@ ZVM_CLIPBOARD_OSC52_TMUX=
 
 Note: OSC 52 requires your terminal emulator and tmux (if used) to support clipboard integration. Most modern terminals support this feature.
 
+<!-- #endregion system-clipboard -->
+
 Open Under Cursor
 ----------------
+<!-- #region open-under-cursor -->
 
 In `Normal mode`, you can use `gx` to open the URL or file path under the cursor.
 
@@ -758,8 +805,11 @@ Or set the `cygstart` command as a alias as below:
 open='cygstart'
 ```
 
+<!-- #endregion open-under-cursor -->
+
 Man Page
 --------
+<!-- #region man-page -->
 
 In `Normal mode`, you can use `K` to open the man page of the command under
 the cursor, as Vim's `K` does:
@@ -818,8 +868,11 @@ keymap with `Ctrl-X k` (the `ZVM_EMACS_MAN_BINDKEY` option, empty for none):
 ZVM_VI_INSERT_MAN_BINDKEY='^K'
 ```
 
+<!-- #endregion man-page -->
+
 Command Line
 ------------
+<!-- #region command-line -->
 
 In `Normal mode`, `:` opens a command line, as Vim's Ex commands:
 
@@ -846,8 +899,11 @@ On the command line, `Enter` runs it, `Esc` or `Ctrl-C` cancel it,
 `Backspace`, `Ctrl-W` and `Ctrl-U` delete, and `Up` and `Down` go through
 the command lines run before (those starting with what was typed).
 
+<!-- #endregion command-line -->
+
 Custom Escape Key
 --------
+<!-- #region custom-escape-key -->
 
 You can use below options to custom the escape key which could better match
 your flavor, such as `jj` or `jk` and so on.
@@ -869,8 +925,11 @@ For example:
 ZVM_VI_INSERT_ESCAPE_BINDKEY=jk
 ```
 
+<!-- #endregion custom-escape-key -->
+
 Readkey Engine
 --------
+<!-- #region readkey-engine -->
 
 This plugin lets you choose the readkey engine used to read and process
 key events. Set it with the `ZVM_READKEY_ENGINE` option. The following
@@ -909,8 +968,11 @@ The ZLE engine can't tell a standalone escape apart from the escape
 sequences of arrow keys and bracketed paste any sooner, so it waits for
 the whole `ZVM_KEYTIMEOUT` before leaving insert mode.
 
+<!-- #endregion readkey-engine -->
+
 Configuration Function
 --------
+<!-- #region configuration-function -->
 
 Since there are some config options relied to some variables defined in
 the plugin, however, some not. We need to provide an unified config entry
@@ -931,8 +993,11 @@ function zvm_config() {
 source ~/zsh-vi-mode.zsh
 ```
 
+<!-- #endregion configuration-function -->
+
 Execute Extra Commands
 --------
+<!-- #region execute-extra-commands -->
 
 This plugin has provided a mechanism to execute extra commands, and now
 you have the below aspects for executing something:
@@ -1008,8 +1073,11 @@ function zvm_after_lazy_keybindings() {
 }
 ```
 
+<!-- #endregion execute-extra-commands -->
+
 Custom widgets and keybindings
 --------
+<!-- #region custom-widgets -->
 
 This plugin has two functions for you to define custom widgets and keybindings.
 In case of unnecessary problems, it is better to use them, especially when you
@@ -1063,8 +1131,11 @@ bindkey -M viopp 'a/' select_around_slash
 bindkey -M visual 'a/' select_around_slash
 ```
 
+<!-- #endregion custom-widgets -->
+
 Vi Mode Indicator
 --------
+<!-- #region vi-mode-indicator -->
 
 This plugin has provided a `ZVM_MODE` variable for you to retrieve
 current vi mode and better show the indicator.
@@ -1151,8 +1222,11 @@ format = "[❮](bold yellow) "
 format = "[❮](bold purple) "
 ```
 
+<!-- #endregion vi-mode-indicator -->
+
 Custom Cursor Style
 --------
+<!-- #region custom-cursor-style -->
 
 This plugin has provided some options for users to custom the cursor
 style for better terminal compatibility.
@@ -1227,8 +1301,11 @@ terminal escape sequences, default is `$TERM`. It could be `xterm-256color`,
 `alacritty-256color`, `st-256color`, etc. It's important for some
 terminal emulators to show cursor properly.
 
+<!-- #endregion custom-cursor-style -->
+
 Highlight Behavior
 --------
+<!-- #region highlight-behavior -->
 
 You can use `ZVM_VI_HIGHLIGHT_BACKGROUND`, `ZVM_VI_HIGHLIGHT_FOREGROUND`
 and `ZVM_VI_HIGHLIGHT_EXTRASTYLE` to change the highlight behaviors (
@@ -1261,8 +1338,11 @@ highlighting plugin, in their own `region` style:
 ZVM_VI_HIGHLIGHT_ENABLED=false
 ```
 
+<!-- #endregion highlight-behavior -->
+
 Command Line Initial Mode
 --------
+<!-- #region command-line-initial-mode -->
 
 You can set the command line initial mode by the `ZVM_LINE_INIT_MODE`
 option.
@@ -1280,8 +1360,11 @@ For example:
 ZVM_LINE_INIT_MODE=$ZVM_MODE_INSERT
 ```
 
+<!-- #endregion command-line-initial-mode -->
+
 Lazy Keybindings
 --------
+<!-- #region lazy-keybindings -->
 
 This plugin has supported the lazy keybindings feature, and it is enabled
 by default. To disable it, you can set the option `ZVM_LAZY_KEYBINDINGS`
@@ -1292,8 +1375,11 @@ the normal mode.
 It can greatly improve the startup speed, especially you open the terminal
 and just want to execute a simple command.
 
+<!-- #endregion lazy-keybindings -->
+
 Initialization Mode
 --------
+<!-- #region initialization-mode -->
 
 In order to prevent various problems related to keybindings caused by the
 plugin sourcing sequence, and also keep the same functionality for this
@@ -1311,7 +1397,10 @@ For example:
 ZVM_INIT_MODE=sourcing
 ```
 
+<!-- #endregion initialization-mode -->
+
 ## 🆚 Comparison
+<!-- #region comparison -->
 
 ZVM was written to fix the rough edges of Zsh's own vi mode
 (`bindkey -v`), so that is the main comparison. Other vi-mode plugins are
@@ -1359,12 +1448,17 @@ ZVM instead implements the key handling itself, on ZLE or on its own NEX
 engine, which is what lets it follow Vim beyond what Zsh's widgets do. Its
 test suite checks that behaviour against Neovim.
 
+<!-- #endregion comparison -->
+
 ## 💎 Credits
+<!-- #region credits -->
 
 - [Zsh](https://www.zsh.org/) - A powerful shell that operates as both an interactive shell and as a scripting language interpreter.
 - [Oh-My-Zsh](https://github.com/ohmyzsh/ohmyzsh) - A delightful, open source, community-driven framework for managing your ZSH configuration.
 - [vim-surround](https://github.com/tpope/vim-surround) - A vim plugin all about "surroundings": parentheses, brackets, quotes, XML tags, and more.
 - [vim-sandwich](https://github.com/machakann/vim-sandwich) - A set of operator and textobject plugins to add/delete/replace surroundings of a sandwiched textobject.
+
+<!-- #endregion credits -->
 
 ## 🔫 Contributing
 
@@ -1386,5 +1480,7 @@ against timing budgets. See [tests/README.md](tests/README.md) for running
 a subset, adding cases and regenerating the Neovim fixtures.
 
 ## 🌈 License
+<!-- #region license -->
 
-This theme is licensed under the [MIT license](https://opensource.org/licenses/mit-license.php) © Jeffrey Tse.
+This plugin is licensed under the [MIT license](https://opensource.org/licenses/mit-license.php) © Jeffrey Tse.
+<!-- #endregion license -->
