@@ -109,13 +109,16 @@ release, with the changelog as its notes, are created right after. Don't
 edit `CHANGELOG.md` or `ZVM_VERSION` by hand: release-please would
 overwrite it.
 
-Then edit the GitHub release to finish its notes, in the style of the
-earlier releases (see v0.12.0 and v0.13.0): a `# 🚀 Release vX.Y.Z` title
-and a short introduction at the top; the generated `✨ Features`,
-`🐛 Bug Fixes` and `⚡ Performance` sections, with fixes grouped by area
-where there are many; and `### 🔑 Highlights`, a line recommending the
-upgrade, and the **Full Changelog** link at the end. Only the GitHub
-release is edited this way; `CHANGELOG.md` keeps the generated text.
+The release notes keep the style of the earlier releases (see v0.12.0 and
+v0.13.0): a `# 🚀 Release vX.Y.Z` title and an introduction; the
+`✨ Features`, `🐛 Bug Fixes` and `⚡ Performance` sections with
+`(#PR) (sha)` references; then `### 🔑 Highlights`, a line recommending
+the upgrade, and the **Full Changelog** link. The workflow writes them in
+this style (`.github/scripts/release_notes.py`) right after the release is
+created. Then edit the release to polish them: rewrite the introduction
+and the highlights, start fixes with "Fixed …", and group many fixes by
+area. Only the GitHub release is edited; `CHANGELOG.md` keeps the
+generated text.
 
 To change the changelog line of a merged pull request, add this to that
 pull request's description; the release pull request picks it up the next

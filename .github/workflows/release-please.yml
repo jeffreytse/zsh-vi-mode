@@ -30,6 +30,7 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       version: ${{ steps.release.outputs.version }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
@@ -39,6 +40,28 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # Rewrites the new release's notes in the style of the earlier releases
+  # (.github/scripts/release_notes.py); then polish the introduction and
+  # highlights by editing the release (see CONTRIBUTING.md).
+  release-notes:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Style the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > generated.md
+          python3 .github/scripts/release_notes.py "$TAG" < generated.md > styled.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file styled.md
 
   # Updates https://aur.archlinux.org/packages/zsh-vi-mode: bumps pkgver and
   # the checksum in its PKGBUILD, regenerates .SRCINFO, builds the package to
