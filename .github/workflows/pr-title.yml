@@ -3,35 +3,26 @@ name: pr-title
 # Pull requests are squash-merged, so their title becomes the commit message
 # that release-please reads to pick the next version and write the changelog.
 # Check it follows Conventional Commits, e.g. "fix: keep the cursor style".
+# Only the title from the event is read: no token or checkout is needed.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
-permissions:
-  pull-requests: read
+permissions: {}
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: amannn/action-semantic-pull-request@v6
+      - name: Check the title follows Conventional Commits
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          types: |
-            feat
-            fix
-            perf
-            revert
-            docs
-            ci
-            test
-            refactor
-            style
-            build
-            chore
-          subjectPattern: ^[a-z].+$
-          subjectPatternError: |
-            The subject "{subject}" should start with a lowercase letter,
-            e.g. "fix: keep the cursor style after a reset-prompt".
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|perf|revert|docs|ci|test|refactor|style|build|chore'
+          if printf '%s\n' "$TITLE" | grep -Eqx "($types)(\([a-z0-9._/-]+\))?!?: [^ ].*"; then
+            echo "OK: $TITLE"
+          else
+            echo "::error::\"$TITLE\" doesn't follow Conventional Commits: <type>[(scope)][!]: <subject>, with type one of ${types//|/, }. For example: \"fix: keep the cursor style after a reset-prompt\"."
+            exit 1
+          fi
