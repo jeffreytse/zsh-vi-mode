@@ -96,7 +96,7 @@ users of the plugin get:
 
 Releases are made by [release-please](https://github.com/googleapis/release-please).
 After each merge to `master`, it updates a pull request titled
-`chore: release X.Y.Z` with:
+`chore(master): release X.Y.Z` with:
 
 - the next version, worked out from the `feat` and `fix` commits since the
   last release;
@@ -108,6 +108,14 @@ To release, merge that pull request: the `vX.Y.Z` tag and the GitHub
 release, with the changelog as its notes, are created right after. Don't
 edit `CHANGELOG.md` or `ZVM_VERSION` by hand: release-please would
 overwrite it.
+
+Then edit the GitHub release to finish its notes, in the style of the
+earlier releases (see v0.12.0 and v0.13.0): a `# 🚀 Release vX.Y.Z` title
+and a short introduction at the top; the generated `✨ Features`,
+`🐛 Bug Fixes` and `⚡ Performance` sections, with fixes grouped by area
+where there are many; and `### 🔑 Highlights`, a line recommending the
+upgrade, and the **Full Changelog** link at the end. Only the GitHub
+release is edited this way; `CHANGELOG.md` keeps the generated text.
 
 To change the changelog line of a merged pull request, add this to that
 pull request's description; the release pull request picks it up the next
