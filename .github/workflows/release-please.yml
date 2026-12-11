@@ -72,12 +72,15 @@ jobs:
 
       - name: Set up SSH for the AUR
         run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
-          chmod 600 ~/.ssh/aur
+          # In a container job $HOME is /github/home, but ssh only looks in
+          # the user's home from /etc/passwd (/root): pass the files to it.
+          dir="$HOME/.ssh"
+          install -d -m 700 "$dir"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$dir/aur"
+          chmod 600 "$dir/aur"
           # The AUR's published host key (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
-          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
-          printf 'Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n  IdentitiesOnly yes\n' > ~/.ssh/config
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > "$dir/known_hosts"
+          echo "GIT_SSH_COMMAND=ssh -i $dir/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
 
       - name: Update the PKGBUILD
         run: |
