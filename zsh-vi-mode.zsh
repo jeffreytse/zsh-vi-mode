@@ -744,11 +744,13 @@ function zvm_async_kill() {
       zvm_async_kill $child
     done
   fi
+  if [[ $ZVM_DEBUG == true ]]; then
+    local err
+    err=$(kill -HUP $1 2>&1; print "hup=$?"; kill -TERM $1 2>&1; print "term=$?"; /bin/kill -TERM $1 2>&1; print "bin=$?")
+    zvm_debug_log "async: killed $1: ${(f)err}; trap: $(trap)"
+  fi
   kill -HUP $1 2>/dev/null
   kill -TERM $1 2>/dev/null
-  [[ $ZVM_DEBUG == true ]] &&
-    zvm_debug_log "async: killed $1 (children: ${child:-none}," \
-      "pgrep: ${commands[pgrep]:-none}, alive: $(kill -0 $1 2>&1 && print yes))"
 }
 
 # Define widget function
