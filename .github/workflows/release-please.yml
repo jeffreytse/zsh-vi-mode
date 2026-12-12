@@ -1,15 +1,19 @@
 name: release-please
 
-# Keeps a "chore: release X.Y.Z" pull request up to date with the next
-# version (from the Conventional Commits since the last release), its
-# CHANGELOG.md entry and the bump of ZVM_VERSION. Merging that pull request
-# tags the release and publishes it on GitHub, then updates the AUR package.
+# Run by hand (Actions -> release-please -> Run workflow, or
+# `gh workflow run release-please.yml`), it opens or updates a
+# "chore(master): release X.Y.Z" pull request with the next version (from
+# the Conventional Commits since the last release), its CHANGELOG.md entry
+# and the bump of ZVM_VERSION. Nothing opens one on its own. Merging that
+# pull request (a push to master) tags the release and publishes it on
+# GitHub, then updates the AUR package.
 # Homebrew and nixpkgs pick up the new tag with their own bots.
 # See CONTRIBUTING.md.
 
 on:
   push:
     branches: [master]
+  # (opens or updates the release pull request, unless aur_version is given)
   workflow_dispatch:
     inputs:
       aur_version:
@@ -40,6 +44,9 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # A push only publishes a release pull request just merged: the
+          # pull request itself is opened by hand, when releasing
+          skip-github-pull-request: ${{ github.event_name == 'push' || inputs.aur_version != '' }}
 
   # Rewrites the new release's notes in the style of the earlier releases
   # (.github/scripts/release_notes.py); then polish the introduction and

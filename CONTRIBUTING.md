@@ -94,9 +94,12 @@ users of the plugin get:
 
 ## Releasing
 
-Releases are made by [release-please](https://github.com/googleapis/release-please).
-After each merge to `master`, it updates a pull request titled
-`chore(master): release X.Y.Z` with:
+Releases are made by [release-please](https://github.com/googleapis/release-please),
+only when a maintainer decides to release: nothing opens a release pull
+request on its own. To start a release, run the workflow by hand
+(Actions → release-please → Run workflow, or
+`gh workflow run release-please.yml`). It opens, or updates, a pull request
+titled `chore(master): release X.Y.Z` with:
 
 - the next version, worked out from the `feat` and `fix` commits since the
   last release;
@@ -121,8 +124,8 @@ area. Only the GitHub release is edited; `CHANGELOG.md` keeps the
 generated text.
 
 To change the changelog line of a merged pull request, add this to that
-pull request's description; the release pull request picks it up the next
-time the workflow runs:
+pull request's description; the release pull request picks it up when the
+workflow is next run by hand:
 
 ```text
 BEGIN_COMMIT_OVERRIDE
