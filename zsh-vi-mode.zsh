@@ -186,6 +186,14 @@
 # ZVM_TMPDIR
 # the temporary directory (default is $TMPDIR, otherwise it's /tmp)
 #
+# ZVM_DEBUG
+# log each key sequence typed, the widget it ran, who defined it, the
+# mode and the time it took, and the extensions set up, to
+# ZVM_DEBUG_FILE (default is false)
+#
+# ZVM_DEBUG_FILE
+# the file ZVM_DEBUG logs to (default is $ZVM_TMPDIR/zvm-debug.log)
+#
 # ZVM_TERM
 # the term for handling terminal sequences, it's important for some
 # terminal emulators to show cursor properly (default is $TERM)
@@ -547,6 +555,10 @@ fi
 : ${ZVM_VI_HIGHLIGHT_EXTRASTYLE:=default}
 : ${ZVM_VI_EDITOR:=${EDITOR:-vim}}
 : ${ZVM_TMPDIR:=${TMPDIR:-/tmp}}
+
+# Debugging (see zvm_debug_log)
+: ${ZVM_DEBUG:=false}
+: ${ZVM_DEBUG_FILE:=${ZVM_TMPDIR%/}/zvm-debug.log}
 
 # Set the term for handling terminal sequences, it's important for some
 # terminal emulators to show cursor properly (default is $TERM)
@@ -2565,6 +2577,9 @@ function zvm_readkeys_handler() {
     esac
   fi
 
+  # (the time the keys took, for ZVM_DEBUG)
+  [[ $ZVM_DEBUG == true ]] && local -F debug_start=$EPOCHREALTIME
+
   # Read keys and retrieve the widget
   zvm_readkeys $keymap $keys
   keys=${retval[1]}
@@ -2626,7 +2641,38 @@ function zvm_readkeys_handler() {
     ZVM_ESCAPE_TIME=${EPOCHREALTIME:-0}
   fi
 
+  [[ $ZVM_DEBUG == true ]] &&
+    zvm_debug_key $keymap "$keys" "${widget:-zvm_default_handler}" $debug_start
+
   ZVM_KEYS=
+}
+
+# Log a key sequence and the widget it ran (ZVM_DEBUG): the keymap, the
+# keys, the widget, who defined it (an extension, "user", or "zvm" when
+# not recorded) and, with the readkey handler, the time it took (from
+# the first key, including waiting for the next ones)
+function zvm_debug_key() {
+  local keymap=$1 keys=$2 widget=$3 start=$4 REPLY=
+  zvm_key_bytes "$keys"
+  local owner=${${ZVM_DEFINED_BY[$keymap $REPLY]}%%$'\t'*}
+  local msg="$keymap '${(V)keys}' -> $widget (${owner:-zvm})"
+  if [[ -n $start ]]; then
+    printf -v REPLY ' %.1fms' $(( (EPOCHREALTIME - start) * 1000 ))
+    msg+=$REPLY
+  fi
+  zvm_debug_log "$msg"
+}
+
+# Write a line to ZVM_DEBUG_FILE when ZVM_DEBUG is true, with the time,
+# the shell's PID and the vi mode: for extensions too
+#   zvm_debug_log <message>
+function zvm_debug_log() {
+  [[ $ZVM_DEBUG == true ]] || return 0
+  local now=${EPOCHREALTIME:-0} time=
+  zmodload -F zsh/datetime b:strftime 2>/dev/null &&
+    strftime -s time '%H:%M:%S' ${now%.*}
+  print -r -- "${time:-${now%.*}}.${${now#*.}[1,3]} $$ [${ZVM_MODE:--}] $*" \
+    >> $ZVM_DEBUG_FILE
 }
 
 # Paste with bracketed paste. zle's bracketed-paste reads the pasted text
@@ -7222,6 +7268,11 @@ function zvm_zle-line-pre-redraw() {
   fi
   zvm_update_highlight
 
+  # The keys typed and the widget they ran (the readkey handler logs
+  # the keys it reads itself, with their time)
+  [[ $ZVM_DEBUG == true && $LASTWIDGET != zvm_readkeys_handler ]] &&
+    zvm_debug_key ${KEYMAP:-main} "$KEYS" "$LASTWIDGET"
+
   # A register is for the next command only (a count may come between)
   ZVM_REGISTER_USED=
   if [[ -n $ZVM_REGISTER && $KEYS != [0-9] ]] &&
@@ -7369,6 +7420,7 @@ function zvm_load_extensions() {
     fi
 
     ZVM_EXTENSION_CURRENT=$_zvm_name
+    local -F _zvm_start=${EPOCHREALTIME:-0}
     {
       $_zvm_setup
       _zvm_ret=$?
@@ -7386,6 +7438,12 @@ function zvm_load_extensions() {
         "(status $_zvm_ret)"
     else
       ZVM_EXTENSION_STATUS[$_zvm_name]=ok
+    fi
+    if [[ $ZVM_DEBUG == true ]]; then
+      local _zvm_ms
+      printf -v _zvm_ms '%.1f' $(( (EPOCHREALTIME - _zvm_start) * 1000 ))
+      zvm_debug_log "extension $_zvm_name: ${ZVM_EXTENSION_STATUS[$_zvm_name]}," \
+        "set up in ${_zvm_ms}ms"
     fi
   done
   return 0
@@ -7416,6 +7474,7 @@ function zvm_source_extensions_dir() {
 
     _zvm_count=$#ZVM_EXTENSIONS
     ZVM_EXTENSION_CURRENT=$_zvm_name
+    [[ $ZVM_DEBUG == true ]] && zvm_debug_log "sourcing $_zvm_file"
     {
       # An error in the file ends it and the rest of this block (without
       # setting TRY_BLOCK_ERROR), not zvm_init: then the status isn't

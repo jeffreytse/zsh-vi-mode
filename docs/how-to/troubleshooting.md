@@ -136,6 +136,14 @@ zvm_whence vicmd w      # the w key of normal mode
 zvm_whence :Upper       # a : command
 ```
 
+To see what each key runs as you type, turn on the key trace in a shell
+and follow the log in another one:
+
+```zsh
+ZVM_DEBUG=true
+tail -f ${TMPDIR:-/tmp}/zvm-debug.log
+```
+
 If an extension may be the cause, start without any of them, then bring
 them back half at a time:
 
