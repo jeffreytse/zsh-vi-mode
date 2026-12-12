@@ -688,6 +688,9 @@ function zvm_async() {
   # (it tells its PID first, to be cancelled; then the status and the
   # output, at once when the command ends)
   exec {ZVM_ASYNC_FD}< <(
+    # (the signals an interactive shell ignores stay ignored in what it
+    # runs: let the job be cancelled)
+    trap - TERM INT QUIT
     print -r -- ${sysparams[pid]:-0}
     local out
     out=$("$@" </dev/null 2>/dev/null)
