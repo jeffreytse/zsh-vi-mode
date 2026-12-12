@@ -258,3 +258,91 @@ test_command_line_history() {
   zs_keys ':<Up><Up><Down><CR>'
   assert_eq "$zs_buffer" 'bbbb' "Down goes forward again"
 }
+
+# User commands (zvm_define_command), defined in the session
+define_user_commands() {
+  zs_eval 'upper_cmd() {
+    local -a l=("${(@ps:\n:)BUFFER}"); local -i i
+    for (( i = ZVM_EX_LINE1; i <= ZVM_EX_LINE2; i++ )); do l[i]=${(U)l[i]}; done
+    BUFFER=${(pj:\n:)l}
+  }
+  show_cmd() {
+    zle -M "n=$# a2=$2 b=$ZVM_EX_BANG r=$ZVM_EX_LINE1,$ZVM_EX_LINE2/$ZVM_EX_RANGED raw=$ZVM_EX_ARGS"
+  }
+  fail_cmd() { zle -M "it failed"; return 3 }
+  zvm_define_command Upper upper_cmd
+  zvm_define_command Show2 show_cmd
+  zvm_define_command Fail fail_cmd'
+}
+
+test_user_command_gets_the_range() {
+  define_user_commands
+  zs_reset $'a\nb\nc' 0 n
+  ex 'Upper'
+  assert_eq "$zs_buffer" $'A\nb\nc' "the current line without a range"
+  ex '2,3Upper'
+  assert_eq "$zs_buffer" $'A\nB\nC' "a range"
+  zs_reset $'a\nb\nc' 0 n
+  ex '%Upper'
+  assert_eq "$zs_buffer" $'A\nB\nC' "% is every line"
+}
+
+test_user_command_from_visual_mode() {
+  define_user_commands
+  zs_reset $'a\nb\nc' 2 n
+  zs_keys 'vj:Upper<CR>'
+  assert_eq "$zs_buffer" $'a\nB\nC' "the lines of the selection"
+  assert_eq "$zs_mode" n
+}
+
+test_user_command_gets_arguments_and_bang() {
+  define_user_commands
+  zs_reset 'abc' 0 n
+  ex 'Show2! one "two words"'
+  assert_contains "$ZS_OUT" 'n=2 a2=two words b=true r=1,1/0 raw=one "two words"'
+  ex 'Show2'
+  assert_contains "$ZS_OUT" 'n=0 a2= b=false r=1,1/0 raw='
+}
+
+test_user_command_errors() {
+  define_user_commands
+  zs_reset 'abc' 0 n
+  ex 'Fail'
+  assert_contains "$ZS_OUT" 'it failed' "its own message"
+  assert_eq "$zs_buffer" 'abc'
+  ex 'Nope'
+  assert_contains "$ZS_OUT" 'E492: Not an editor command: Nope'
+  zs_eval 'zvm_define_command Ghost no_such_function'
+  ex 'Ghost'
+  assert_contains "$ZS_OUT" 'E117: Unknown function: no_such_function'
+}
+
+test_user_command_names_start_with_an_uppercase_letter() {
+  zs_eval 'f() { BUFFER=x }
+    { zvm_define_command s f; print $?; zvm_define_command 2x f; print $?
+      zvm_define_command Ok; print $? } > $ZT_DIR/out 2>/dev/null'
+  assert_eq "$(<$ZS_DIR/out)" $'1\n1\n1' "lowercase, digit first or no function: refused"
+  zs_reset 'aaa' 0 n
+  ex 's/a/b/'
+  assert_eq "$zs_buffer" 'baa' ":s is still the built-in one"
+}
+
+test_user_command_redefined() {
+  define_user_commands
+  zs_eval 'lower_cmd() { BUFFER=${(L)BUFFER} }; zvm_define_command Upper lower_cmd'
+  zs_reset 'ABC' 0 n
+  ex 'Upper'
+  assert_eq "$zs_buffer" 'abc' "the last definition runs"
+  zs_eval 'zvm_define_command Upper upper_cmd'
+}
+
+test_command_lists_the_user_commands() {
+  define_user_commands
+  zs_reset 'abc' 0 n
+  ex 'command'
+  assert_contains "$ZS_OUT" 'Upper  upper_cmd'
+  assert_contains "$ZS_OUT" 'Fail  fail_cmd'
+  ex 'command Up'
+  assert_contains "$ZS_OUT" 'Upper  upper_cmd'
+  assert_not_contains "$ZS_OUT" 'Fail  fail_cmd' "only the names starting with the argument"
+}
