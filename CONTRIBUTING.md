@@ -94,12 +94,18 @@ users of the plugin get:
 
 ## Releasing
 
-Releases are made by [release-please](https://github.com/googleapis/release-please).
-After each merge to `master`, it updates a pull request titled
-`chore(master): release X.Y.Z` with:
+Releases are made by [release-please](https://github.com/googleapis/release-please),
+only when a maintainer decides to release: nothing opens a release pull
+request on its own. To start a release, run the workflow by hand
+(Actions → release-please → Run workflow, or
+`gh workflow run release-please.yml`). It opens, or updates, a pull request
+titled `chore(master): release X.Y.Z` with:
 
 - the next version, worked out from the `feat` and `fix` commits since the
-  last release;
+  last release, or the one given in the workflow's **version** field (for
+  example `1.0.0`; `gh workflow run release-please.yml -f version=1.0.0`),
+  which adds an empty `chore: release X.Y.Z` commit with a `Release-As`
+  footer to `master`;
 - the new section of `CHANGELOG.md`, listing those commits;
 - the bump of `ZVM_VERSION` in `zsh-vi-mode.zsh` (the line marked
   `x-release-please-version`).
@@ -121,8 +127,8 @@ area. Only the GitHub release is edited; `CHANGELOG.md` keeps the
 generated text.
 
 To change the changelog line of a merged pull request, add this to that
-pull request's description; the release pull request picks it up the next
-time the workflow runs:
+pull request's description; the release pull request picks it up when the
+workflow is next run by hand:
 
 ```text
 BEGIN_COMMIT_OVERRIDE
@@ -135,8 +141,8 @@ The packages follow the release on their own:
 - **AUR** (`zsh-vi-mode`): the same workflow updates the PKGBUILD, builds
   the package to check it, and pushes. It needs the `AUR_SSH_PRIVATE_KEY`
   secret, the private half of an SSH key added to an AUR maintainer's
-  account. If that step fails, fix the cause and run the workflow by hand
-  (Actions → release-please → Run workflow) with the version to publish.
+  account. If that step fails, fix the cause and re-run the failed job of
+  that workflow run (Re-run failed jobs).
 - **Homebrew** and **nixpkgs**: their bots notice the new tag and open the
   update themselves, usually within a day or two.
 - **Guix** has no bot: send an update patch to Guix if it falls behind.

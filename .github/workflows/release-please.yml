@@ -1,19 +1,25 @@
 name: release-please
 
-# Keeps a "chore: release X.Y.Z" pull request up to date with the next
-# version (from the Conventional Commits since the last release), its
-# CHANGELOG.md entry and the bump of ZVM_VERSION. Merging that pull request
-# tags the release and publishes it on GitHub, then updates the AUR package.
+# Run by hand (Actions -> release-please -> Run workflow, or
+# `gh workflow run release-please.yml [-f version=X.Y.Z]`), it opens or
+# updates a "chore(master): release X.Y.Z" pull request with the next
+# version (from the Conventional Commits since the last release, or the
+# version given), its CHANGELOG.md entry and the bump of ZVM_VERSION.
+# Nothing opens one on its own. Merging that pull request (a push to
+# master) tags the release and publishes it on GitHub, then updates the AUR
+# package.
 # Homebrew and nixpkgs pick up the new tag with their own bots.
 # See CONTRIBUTING.md.
 
 on:
   push:
     branches: [master]
+  # (opens or updates the release pull request)
   workflow_dispatch:
     inputs:
-      aur_version:
-        description: Publish this released version (e.g. 0.13.0) to the AUR again
+      version:
+        description: Release as this version (e.g. 1.0.0). Leave empty for the next version worked out from the commits.
+        type: string
         required: false
 
 permissions:
@@ -32,6 +38,29 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      # release-please (with a manifest) takes a chosen version from a
+      # commit's Release-As footer: add an empty one to master
+      - name: Choose the version
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          VERSION=${VERSION#v}
+          if ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Not a version (X.Y.Z): $VERSION"
+            exit 1
+          fi
+          head=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          tree=$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)
+          commit=$(gh api "repos/$REPO/git/commits" --jq .sha \
+            -f message="chore: release $VERSION"$'\n\n'"Release-As: $VERSION" \
+            -f tree="$tree" -f "parents[]=$head")
+          gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$commit" >/dev/null
+          echo "Release as $VERSION ($commit)"
+
       - uses: googleapis/release-please-action@v5
         id: release
         with:
@@ -40,6 +69,9 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # A push only publishes a release pull request just merged: the
+          # pull request itself is opened by hand, when releasing
+          skip-github-pull-request: ${{ github.event_name == 'push' }}
 
   # Rewrites the new release's notes in the style of the earlier releases
   # (.github/scripts/release_notes.py); then polish the introduction and
@@ -69,12 +101,12 @@ jobs:
   # key of an SSH key added to a maintainer's AUR account.
   aur:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true' || inputs.aur_version != ''
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     permissions: {}
     env:
-      VERSION: ${{ needs.release-please.outputs.version || inputs.aur_version }}
+      VERSION: ${{ needs.release-please.outputs.version }}
       AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
     steps:
       - name: Check inputs
