@@ -74,8 +74,13 @@ test_cancel_kills_the_job() {
   local pid=${zs_v[pid]}
   assert_true test -n "$pid"
   assert_true kill -0 $pid
-  zs_eval 'zvm_async_cancel'
+  zs_eval 'zvm_async_cancel 2>$ZT_DIR/cancel.err'
   zs_sleep 0.3
+  assert_eq "$(<$ZS_DIR/cancel.err)" '' "no error"
+  if kill -0 $pid 2>/dev/null; then
+    # (what is left, to see why)
+    print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$pid '$1 == p || $2 == p')"
+  fi
   assert_false kill -0 $pid 2>/dev/null
   # (nor the command it ran)
   assert_false pgrep -f "sleep $secs"

@@ -721,16 +721,17 @@ function zvm_async_done() {
 # Cancel the zvm_async job, if any: its callback won't be called
 function zvm_async_cancel() {
   [[ -n $ZVM_ASYNC_FD ]] || return 0
-  zle -F $ZVM_ASYNC_FD 2>/dev/null
-  exec {ZVM_ASYNC_FD}<&-
-  if (( ZVM_ASYNC_PID )); then
+  local fd=$ZVM_ASYNC_FD pid=$ZVM_ASYNC_PID
+  ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+  if (( pid )); then
     # Its processes (the command's own too), found by their parents, as
     # the job may have no process group of its own (e.g. zsh 5.3)
-    zvm_async_kill $ZVM_ASYNC_PID
+    zvm_async_kill $pid
     # (and its process group, when it has one)
-    kill -TERM -$ZVM_ASYNC_PID 2>/dev/null
+    kill -TERM -$pid 2>/dev/null
   fi
-  ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+  zle -F $fd 2>/dev/null
+  exec {fd}<&-
 }
 
 # Kill a process and the processes it started, theirs first (they would
