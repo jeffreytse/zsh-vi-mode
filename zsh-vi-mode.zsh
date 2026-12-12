@@ -724,12 +724,25 @@ function zvm_async_cancel() {
   zle -F $ZVM_ASYNC_FD 2>/dev/null
   exec {ZVM_ASYNC_FD}<&-
   if (( ZVM_ASYNC_PID )); then
-    # (its process group, with the command's own processes, when it has
-    # one: in an interactive shell, with job control)
-    kill -TERM -$ZVM_ASYNC_PID 2>/dev/null ||
-      kill -TERM $ZVM_ASYNC_PID 2>/dev/null
+    # Its processes (the command's own too), found by their parents, as
+    # the job may have no process group of its own (e.g. zsh 5.3)
+    zvm_async_kill $ZVM_ASYNC_PID
+    # (and its process group, when it has one)
+    kill -TERM -$ZVM_ASYNC_PID 2>/dev/null
   fi
   ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+}
+
+# Kill a process and the processes it started, theirs first (they would
+# go to init once their parent is gone)
+function zvm_async_kill() {
+  local child
+  if (( ${+commands[pgrep]} )); then
+    for child in ${(f)"$(pgrep -P $1 2>/dev/null)"}; do
+      zvm_async_kill $child
+    done
+  fi
+  kill -TERM $1 2>/dev/null
 }
 
 # Define widget function
