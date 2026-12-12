@@ -1185,8 +1185,27 @@ Extensions
 <!-- #region extensions -->
 
 An extension is a Zsh plugin that adds widgets, keys and `:` commands to
-zsh-vi-mode. Install it as any plugin (with your plugin manager, or
-`source` it in your `.zshrc`), before or after zsh-vi-mode.
+zsh-vi-mode. zsh-vi-mode loads extensions; installing and updating them
+is up to you. Either:
+
+- install it as any plugin, with your plugin manager, or `source` it in
+  your `.zshrc` (before or after zsh-vi-mode), or
+- put it in the extensions directory,
+  `~/.config/zsh-vi-mode/extensions` (or `$XDG_CONFIG_HOME/zsh-vi-mode/extensions`,
+  or `ZVM_EXTENSIONS_DIR`), which zsh-vi-mode loads when it starts:
+
+  ```zsh
+  # A community extension, from git (update it with git pull)
+  git clone https://github.com/someone/zvm-ext ~/.config/zsh-vi-mode/extensions/zvm-ext
+
+  # Or a file of your own
+  $EDITOR ~/.config/zsh-vi-mode/extensions/mine.zsh
+  ```
+
+  It loads each `*.zsh` file there, and each directory's `*.plugin.zsh`,
+  in name order. A name starting with `_` is skipped, to park one. A file
+  of your own can simply define its widgets, keys and commands (use
+  `typeset -g` for its variables): it is registered under its name.
 
 Writing one: do the work in a setup function, and add the extension to
 `ZVM_EXTENSIONS` as `"name version setup-function [min-zsh-vi-mode-version]"`:
@@ -1210,7 +1229,8 @@ were added, over its own keys and under yours (a key you bind in your
 prompt. Then:
 
 - An extension whose setup fails (an error or a non-zero status) is
-  reported, and the others still load.
+  reported, and the others still load. The same goes for a file of the
+  extensions directory (its last command must succeed).
 - An extension needing a newer zsh-vi-mode isn't loaded, with a message.
 - An extension taking a key or command another extension (or you)
   defined gets a warning; `ZVM_QUIET_CONFLICTS=true` turns it off.

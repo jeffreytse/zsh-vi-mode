@@ -194,3 +194,78 @@ test_report_lists_extensions() {
   assert_contains "$ZS_OUT" "  - broken 0.1.0: failed (status 1)"
   assert_contains "$ZS_OUT" "  - upper 1.0.0: ok, 2 definitions"
 }
+
+# The extensions directory (ZVM_EXTENSIONS_DIR)
+make_dir() {
+  local d=$EXT_DIR/dir
+  mkdir -p $d/cloned $d/_parked
+  # A local file, defining its key as it is sourced
+  cat > $d/mine.zsh <<'X'
+typeset -g MINE_LOADED=yes
+mine_w() { BUFFER=mine }
+zvm_define_widget mine_w
+zvm_bindkey vicmd gM mine_w
+X
+  # A cloned extension, registering itself
+  cat > $d/cloned/cloned.plugin.zsh <<'X'
+cloned_w() { BUFFER=cloned }
+cloned_setup() { zvm_define_widget cloned_w; zvm_bindkey vicmd gC cloned_w; }
+ZVM_EXTENSIONS+=('cloned 3.1.0 cloned_setup')
+X
+  # Parked, and broken
+  print 'BUFFER=parked' > $d/_parked.zsh
+  cp $d/cloned/cloned.plugin.zsh $d/_parked/_parked.plugin.zsh
+  print 'x=${no_such_var:?broken on purpose}' > $d/broken.zsh
+}
+
+test_extensions_directory() {
+  ZS_DUMP_VARS=(st)
+  make_dir
+  zs_start "ZVM_EXTENSIONS_DIR=${(q)EXT_DIR}/dir" || return
+  assert_contains "$ZS_OUT" "extension 'broken' failed to load"
+  zs_reset 'abc' 0 i
+  zs_keys '<Esc>gM'
+  assert_eq "$zs_buffer" mine "a local file"
+  zs_keys 'gC'
+  assert_eq "$zs_buffer" cloned "a cloned extension"
+  zs_eval 'st="${(j:,:)${(@kv)ZVM_EXTENSION_STATUS}} $MINE_LOADED"'
+  assert_contains "${zs_v[st]}" "mine,ok"
+  assert_contains "${zs_v[st]}" "cloned,ok"
+  assert_contains "${zs_v[st]}" "broken,failed (status 1)"
+  assert_not_contains "${zs_v[st]}" "parked" "a _ name is parked"
+  assert_contains "${zs_v[st]}" " yes" "typeset -g in a file stays global"
+}
+
+test_extensions_directory_attribution_and_disabling() {
+  ZS_DUMP_VARS=(out)
+  make_dir
+  zs_start "ZVM_EXTENSIONS_DIR=${(q)EXT_DIR}/dir" \
+    'ZVM_DISABLED_EXTENSIONS=(cloned broken)' || return
+  assert_not_contains "$ZS_OUT" "failed to load" "a disabled file isn't sourced"
+  zs_reset 'abc' 0 i
+  zs_keys '<Esc>'
+  zs_eval 'out=$(zvm_whence vicmd gM)'
+  assert_contains "${zs_v[out]}" "defined by mine, at ${EXT_DIR:A}/dir/mine.zsh:4"
+  zs_keys 'gC'
+  assert_eq "$zs_buffer" abc "a disabled directory"
+  zs_run 'zvm_system_report'
+  assert_contains "$ZS_OUT" "  - mine local: ok, 1 definitions"
+  assert_contains "$ZS_OUT" "  - cloned local: disabled"
+}
+
+test_default_extensions_directory() {
+  # (the session's HOME is its own directory: the default is under it)
+  zs_start 'mkdir -p ~/.config/zsh-vi-mode/extensions' \
+    'print "zvm_bindkey viins ^Xd mine_w; mine_w() { BUFFER=default }; zvm_define_widget mine_w" > ~/.config/zsh-vi-mode/extensions/d.zsh' || return
+  zs_reset 'abc' 3 i
+  zs_keys '<C-x>d'
+  assert_eq "$zs_buffer" default
+}
+
+test_missing_extensions_directory() {
+  zs_start 'ZVM_EXTENSIONS_DIR=/no/such/dir' || return
+  assert_not_contains "$ZS_OUT" "zsh-vi-mode:"
+  zs_reset 'abc' 0 i
+  zs_keys '<Esc>0dw'
+  assert_eq "$zs_buffer" ''
+}
