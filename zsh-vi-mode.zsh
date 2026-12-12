@@ -724,30 +724,28 @@ function zvm_async_cancel() {
   ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
   zvm_debug_log "async: cancelled (fd $fd, pid $pid)"
   if (( pid )); then
-    # Its processes (the command's own too), found by their parents, as
-    # the job may have no process group of its own (e.g. zsh 5.3)
-    zvm_async_kill $pid
-    # (and its process group, when it has one)
-    ( kill -HUP -$pid ) 2>/dev/null
+    # Its processes, the command's own too, found by their parents (the
+    # job may have no process group of its own, e.g. zsh 5.3)
+    local -a reply=()
+    zvm_async_processes $pid
+    # By the kill program: zsh 5.3's builtin doesn't reach them
+    local kill=${commands[kill]:-kill}
+    $kill -TERM $reply 2>/dev/null || kill -TERM $reply 2>/dev/null
+    zvm_debug_log "async: killed $reply"
   fi
   zle -F $fd 2>/dev/null
   exec {fd}<&-
 }
 
-# Kill a process and the processes it started, theirs first (they would
-# go to init once their parent is gone). HUP first: TERM, which an
-# interactive shell ignores, may stay ignored in what it runs (zsh 5.3)
-function zvm_async_kill() {
+# A process and the processes it started, theirs first, in reply
+function zvm_async_processes() {
   local child
   if (( ${+commands[pgrep]} )); then
     for child in ${(f)"$(pgrep -P $1 2>/dev/null)"}; do
-      zvm_async_kill $child
+      zvm_async_processes $child
     done
   fi
-  # (from a subshell: zsh 5.3's kill doesn't reach these processes from
-  # the shell that started them)
-  ( kill -HUP $1; kill -TERM $1 ) 2>/dev/null
-  zvm_debug_log "async: killed $1"
+  reply+=($1)
 }
 
 # Define widget function
