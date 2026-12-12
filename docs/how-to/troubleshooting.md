@@ -126,6 +126,25 @@ register (`"+yy`, `"+p`), which uses the clipboard even with the option
 off, and OSC 52 for copying over SSH. See
 [Use the system clipboard](./system-clipboard).
 
+## A key or command does something unexpected
+
+Ask what it runs and who defined it, an extension, your `.zshrc` or
+zsh-vi-mode:
+
+```zsh
+zvm_whence vicmd w      # the w key of normal mode
+zvm_whence :Upper       # a : command
+```
+
+If an extension may be the cause, start without any of them, then bring
+them back half at a time:
+
+```zsh
+ZVM_DISABLED_EXTENSIONS=(all)   # in your .zshrc
+```
+
+See [Extensions](./extensions).
+
 ## Still stuck?
 
 [Open an issue](https://github.com/jeffreytse/zsh-vi-mode/issues/new) and
