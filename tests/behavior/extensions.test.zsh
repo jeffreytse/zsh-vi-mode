@@ -145,7 +145,8 @@ test_whence_for_the_user_and_commands() {
     'zvm_after_init() { zvm_define_widget my_w; zvm_bindkey viins "^Xm" my_w; }' \
     'zvm_after_init_commands+=("zvm_bindkey viins ^Xn my_w")' || return
   zs_eval 'out=$(zvm_whence viins "^Xm")'
-  assert_contains "${zs_v[out]}" "defined by user, at ${ZS_DIR:A}/rc.zsh:" \
+  # (the session's HOME is its directory: maybe written ~/rc.zsh)
+  assert_match "${zs_v[out]}" "*defined by user, at *rc.zsh:<->*" \
     "a hook function: where its call is"
   zs_eval 'out=$(zvm_whence viins "^Xn")'
   assert_contains "${zs_v[out]}" "defined by user, at zvm_after_init_commands" \
