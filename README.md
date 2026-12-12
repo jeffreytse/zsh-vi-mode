@@ -1180,6 +1180,63 @@ zvm_define_command Upper upper_lines
 
 <!-- #endregion custom-commands -->
 
+Extensions
+--------
+<!-- #region extensions -->
+
+An extension is a Zsh plugin that adds widgets, keys and `:` commands to
+zsh-vi-mode. Install it as any plugin (with your plugin manager, or
+`source` it in your `.zshrc`), before or after zsh-vi-mode.
+
+Writing one: do the work in a setup function, and add the extension to
+`ZVM_EXTENSIONS` as `"name version setup-function [min-zsh-vi-mode-version]"`:
+
+```zsh
+# my-ext.plugin.zsh
+function my_ext_upper() { BUFFER=${(U)BUFFER} }
+
+function my_ext_setup() {
+  zvm_define_widget my_ext_upper
+  zvm_bindkey vicmd gA my_ext_upper   # (normal mode keys bind lazily)
+  zvm_define_command Upper my_ext_upper
+}
+
+ZVM_EXTENSIONS+=('my-ext 1.0.0 my_ext_setup 0.14.0')
+```
+
+zsh-vi-mode sets up the extensions once it has started, in the order they
+were added, over its own keys and under yours (a key you bind in your
+`.zshrc` or hooks wins). An extension added later is set up at the next
+prompt. Then:
+
+- An extension whose setup fails (an error or a non-zero status) is
+  reported, and the others still load.
+- An extension needing a newer zsh-vi-mode isn't loaded, with a message.
+- An extension taking a key or command another extension (or you)
+  defined gets a warning; `ZVM_QUIET_CONFLICTS=true` turns it off.
+- `ZVM_EXTENSION_STATUS` holds each one's status, and `zvm_system_report`
+  lists them.
+
+To find out what a key or command runs, and which extension or file
+defined it (and what it replaced):
+
+```zsh
+zvm_whence vicmd gA     # a key, in a keymap
+zvm_whence :Upper       # a : command
+```
+
+or, in normal mode, `:verbose gA` and `:verbose :Upper`.
+
+To find an extension causing a problem, turn them off: all of them first,
+then half of them, and so on:
+
+```zsh
+ZVM_DISABLED_EXTENSIONS=(all)        # in your .zshrc, before zsh-vi-mode starts
+ZVM_DISABLED_EXTENSIONS=(my-ext)     # or some, by name
+```
+
+<!-- #endregion extensions -->
+
 Vi Mode Indicator
 --------
 <!-- #region vi-mode-indicator -->

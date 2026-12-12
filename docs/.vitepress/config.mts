@@ -133,6 +133,7 @@ export default defineConfig({
           { text: 'Customize highlighting', link: '/how-to/highlight-behavior' },
           { text: 'Run commands after init', link: '/how-to/execute-extra-commands' },
           { text: 'Add widgets, keys and commands', link: '/how-to/custom-widgets' },
+          { text: 'Use and write extensions', link: '/how-to/extensions' },
           { text: 'Troubleshooting', link: '/how-to/troubleshooting' },
         ],
       },

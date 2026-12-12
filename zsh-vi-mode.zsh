@@ -259,6 +259,14 @@
 # the key opening the man page in the emacs keymap (default is ^Xk,
 # empty for none)
 #
+# ZVM_DISABLED_EXTENSIONS
+# the extensions not to load, by name, or (all) for none of them, to
+# find one causing a problem (default is empty)
+#
+# ZVM_QUIET_CONFLICTS
+# don't warn when an extension replaces a key or a : command another
+# extension or the user defined (default is false)
+#
 
 # Avoid sourcing plugin multiple times. Sourced again (e.g. by
 # `source ~/.zshrc`), the rest of the .zshrc may have switched to the
@@ -286,6 +294,8 @@ typeset -gr ZVM_VERSION='0.13.0' # x-release-please-version
 # The file this plugin is loaded from (for zvm_version and
 # zvm_system_report)
 typeset -gr ZVM_SOURCE_FILE=${${(%):-%x}:A}
+# (and as given, the way $funcfiletrace names it: see zvm_record_definition)
+typeset -gr ZVM_SOURCE_TRACE_FILE=${(%):-%x}
 
 # Plugin initial status
 ZVM_INIT_DONE=false
@@ -419,6 +429,25 @@ typeset -ga ZVM_EX_HISTORY ZVM_EX_VISUAL
 
 # The user commands of `:` (zvm_define_command): name -> function
 typeset -gA ZVM_EX_USER_COMMANDS
+
+# Extensions (see zvm_load_extensions). Set by extensions and the user,
+# maybe before this file is sourced (typeset keeps their values):
+#   ZVM_EXTENSIONS            "name version setup-function [min-version]"
+#   ZVM_DISABLED_EXTENSIONS   the names not to load, or (all)
+# and by zvm:
+#   ZVM_EXTENSION_STATUS      name -> ok, disabled, failed (...) or
+#                             needs zsh-vi-mode >= x.y.z
+#   ZVM_EXTENSION_SOURCES     name -> the file its setup function is in
+#   ZVM_EXTENSION_CURRENT     the extension being set up
+#   ZVM_DEFINED_BY            who defined a key ("keymap keys") or a
+#                             command (":Name"): owner, file:line, widget or
+#                             function, and what it replaced (tab separated)
+#   ZVM_CONFLICTS             the keys and commands an extension took from
+#                             another extension or the user
+typeset -ga ZVM_EXTENSIONS ZVM_DISABLED_EXTENSIONS ZVM_CONFLICTS
+typeset -gA ZVM_EXTENSION_STATUS ZVM_EXTENSION_SOURCES ZVM_DEFINED_BY
+typeset -g ZVM_EXTENSION_CURRENT=
+typeset -gi ZVM_EXTENSIONS_DONE=0
 zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
 
 # The last change, for . to do again: the keys of its command (without
@@ -466,6 +495,9 @@ ZVM_URL_REGEX="${ZVM_URL_SCHEME}${ZVM_URL_HOST}${ZVM_URL_PATH}"
 
 # Set the escape key timeout (default is 0.03 seconds)
 : ${ZVM_ESCAPE_KEYTIMEOUT:=0.03}
+
+# Warn when an extension replaces a key or command (default is true)
+: ${ZVM_QUIET_CONFLICTS:=false}
 
 # Set keybindings mode (default is true)
 # The lazy keybindings will post the keybindings of vicmd and visual
@@ -607,6 +639,7 @@ function zvm_define_command() {
       "(the name starts with an uppercase letter, then letters and digits)"
     return 1
   fi
+  zvm_record_definition ":$1" $2
   ZVM_EX_USER_COMMANDS[$1]=$2
 }
 
@@ -1011,6 +1044,16 @@ function zvm_bindkey() {
   # We should bind keys with an existing widget
   [[ -z $widget ]] && return
 
+  # Who binds it, for zvm_whence: an extension or the user, not zvm
+  # itself (one test for each of zvm's own hundreds of bindings)
+  if [[ -n $ZVM_EXTENSION_CURRENT ||
+    ${funcfiletrace[1]%:*} != $ZVM_SOURCE_TRACE_FILE ]] ||
+    (( ${+_zvm_hook} )); then
+    local REPLY
+    zvm_key_bytes "$keys"
+    zvm_record_definition "$keymap $REPLY" "$widget${params:+ $params}"
+  fi
+
   # If lazy keybindings is enabled, we need to add to the lazy list
   if [[ ${ZVM_LAZY_KEYBINDINGS_LIST+x} && ${keymap} != viins ]]; then
     keys=${keys//\"/\\\"}
@@ -1020,6 +1063,10 @@ function zvm_bindkey() {
     )
     return
   fi
+
+  # What a recorded binding replaces, when it is bound
+  (( $#ZVM_DEFINED_BY )) && zvm_record_replaced $keymap "$keys" \
+    "$widget${params:+ $params}"
 
   # Handle the keybinding of NEX readkey engine
   if [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX ]]; then
@@ -1120,6 +1167,137 @@ function zvm_bindkey() {
 function zvm_mark_handler_key() {
   ZVM_NEX_HANDLER_KEYS[$1]=$2
   (( ${+ZVM_OWN_HANDLER_KEYS} )) && ZVM_OWN_HANDLER_KEYS[$1]=$2
+}
+
+# A key sequence as the characters typed, in REPLY, however it is written
+# (^x, ^X, \e or the characters): how ZVM_DEFINED_BY names keys
+function zvm_key_bytes() {
+  setopt localoptions extendedglob
+  REPLY=$1
+  if (( $#REPLY > 1 )); then
+    REPLY=${REPLY//(#b)\^([a-z])/^${(U)match[1]}}
+    REPLY=${(g:oce:)REPLY}
+  fi
+}
+
+# The widget a key sequence runs now, in REPLY (empty when none): for a
+# key the readkey handler takes, the widget it runs for that key alone
+function zvm_binding_of() {
+  local keymap=$1 keys=$2
+  zvm_bindkey_output -M $keymap -- "$keys"
+  REPLY=${${(z)REPLY}[-1]}
+  [[ $REPLY == undefined-key ]] && REPLY=
+  if [[ $REPLY == zvm_readkeys_handler ]]; then
+    local w=$REPLY
+    zvm_key_bytes "$keys"
+    REPLY=${ZVM_NEX_KEY_WIDGETS[$keymap:$REPLY]:-$w}
+  fi
+}
+
+# Record who defines a key or a : command (zvm_bindkey and
+# zvm_define_command call it, for zvm_whence and the report):
+#   zvm_record_definition <"keymap keys" | ":Name"> <widget or function>
+# The owner is the extension being set up, the extension or file the
+# call is in ("user" for the .zshrc and other files), or "user" for a
+# hook's command; zvm's own calls aren't recorded. A definition taking
+# one of another owner's warns, unless the user takes it.
+function zvm_record_definition() {
+  local id=$1 what=$2 site=${funcfiletrace[2]} owner= before=
+  local file=${site%:*}
+  if [[ $file != $ZVM_SOURCE_TRACE_FILE ]]; then
+    file=${file:A}
+    owner=${ZVM_EXTENSION_CURRENT:-${(k)ZVM_EXTENSION_SOURCES[(Re)$file]}}
+    site=$file:${site##*:}
+  elif [[ -n $ZVM_EXTENSION_CURRENT ]]; then
+    owner=$ZVM_EXTENSION_CURRENT site=${ZVM_EXTENSION_SOURCES[$owner]}
+  elif (( ${+_zvm_hook} )); then
+    site="zvm_${_zvm_hook}_commands"
+  else
+    return 0
+  fi
+  : ${owner:=user}
+
+  local old=${ZVM_DEFINED_BY[$id]}
+  if [[ -n $old ]]; then
+    local -a f=("${(@ps:\t:)old}")
+    [[ ${f[3]} != "$what" || ${f[1]} != $owner ]] &&
+      before="${f[3]} (${f[1]})"
+    [[ ${f[1]} == $owner ]] && before=${f[4]}
+    if [[ ${f[1]} != $owner && $owner != user ]]; then
+      local label=$id
+      [[ $id == :* ]] || label="${id%% *} key '${(V)id#* }'"
+      ZVM_CONFLICTS+=("$label: $owner replaced ${f[1]}")
+      $ZVM_QUIET_CONFLICTS ||
+        print -u2 -r -- "zsh-vi-mode: '$owner' replaces $label of '${f[1]}'"
+    fi
+  fi
+  ZVM_DEFINED_BY[$id]="$owner"$'\t'"$site"$'\t'"$what"$'\t'"$before"
+}
+
+# When a recorded key is bound, what it replaces (once): zvm's binding,
+# or zle's (zvm_bindkey calls it, a lazy binding only now being bound)
+function zvm_record_replaced() {
+  local keymap=$1 keys=$2 what=$3 REPLY=
+  zvm_key_bytes "$keys"
+  local id="$keymap $REPLY"
+  local rec=${ZVM_DEFINED_BY[$id]}
+  [[ $rec == *$'\t'"$what"$'\t' ]] || return 0
+  zvm_binding_of $keymap "$keys"
+  [[ -n $REPLY && $REPLY != ${what%% *} ]] || return 0
+  ZVM_DEFINED_BY[$id]+="$REPLY (zsh-vi-mode)"
+}
+
+# Show what a key or a : command runs, and who defined it, as Vim's
+# :verbose map does:
+#   zvm_whence <keymap> <keys>   e.g. zvm_whence vicmd gA
+#   zvm_whence :<Name>           e.g. zvm_whence :Upper
+function zvm_whence() {
+  local home=${HOME%/} REPLY= rec= what= func=
+  if [[ $# == 1 && $1 == :* ]]; then
+    func=${ZVM_EX_USER_COMMANDS[${1#:}]}
+    if [[ -z $func ]]; then
+      print -r -- "$1 is not a user command"
+      return 1
+    fi
+    print -r -- "$1 runs the function $func"
+    rec=${ZVM_DEFINED_BY[$1]}
+  elif (( $# == 2 )); then
+    local keymap=$1 keys=$2
+    zvm_key_bytes "$keys"
+    rec=${ZVM_DEFINED_BY[$keymap $REPLY]}
+    zvm_binding_of $keymap "$keys"
+    what=$REPLY
+    if [[ -n $rec ]] && (( ${+ZVM_LAZY_KEYBINDINGS_LIST} )) &&
+      [[ $keymap != viins ]]; then
+      # (not bound yet: on entering normal mode first)
+      what=${${(ps:\t:)rec}[3]}
+    fi
+    if [[ -z $what ]]; then
+      print -r -- "$keymap '$keys' is not bound"
+      return 1
+    fi
+    func=${widgets[${what%% *}]}
+    print -r -- "$keymap '$keys' runs the widget $what${${func:#user:*}:+ ($func)}"
+    func=${func#user:}
+  else
+    print -u2 -r -- "usage: zvm_whence <keymap> <keys> | zvm_whence :<Name>"
+    return 2
+  fi
+
+  # Where the function is defined (zsh >= 5.4 knows)
+  if [[ -n $func ]] && (( ${+functions_source} )) &&
+    [[ -n ${functions_source[$func]} ]]; then
+    print -r -- "  function $func, from ${${functions_source[$func]:A}/#$home/~}"
+  fi
+
+  if [[ -z $rec ]]; then
+    print -r -- "  defined by zsh-vi-mode, zle or a plain bindkey (no record)"
+    return 0
+  fi
+  local -a f=("${(@ps:\t:)rec}")
+  print -r -- "  defined by ${f[1]}, at ${f[2]/#$home/~}"
+  [[ -n ${f[4]} ]] && print -r -- "  replaced ${f[4]}"
+  return 0
 }
 
 # Convert string to hexadecimal
@@ -4382,6 +4560,22 @@ function zvm_ex_run() {
         zle -M "No user-defined commands found"
       fi
       ;;
+    verbose)
+      # What a key (of normal mode, or of the keymap given first) or a
+      # user command runs, and who defined it (zvm_whence)
+      local -a words=(${(z)arg})
+      local out
+      if [[ $words[1] == :* ]]; then
+        out=$(zvm_whence $words[1])
+      elif (( $#words > 1 )) && (( ${${(f)"$(bindkey -l)"}[(Ie)$words[1]]} )); then
+        out=$(zvm_whence $words[1] "${(Q)words[2]}")
+      elif (( $#words )); then
+        out=$(zvm_whence vicmd "${(Q)words[1]}")
+      else
+        out="Usage: :verbose <keys> | <keymap> <keys> | :<Name>"
+      fi
+      zle -M "$out"
+      ;;
     '')
       # :{N} goes to the line
       zvm_ex_goto_line $l2 "${lines[@]}"
@@ -6612,6 +6806,8 @@ function zvm_select_vi_mode() {
     # zvm_bindkey can trust what it binds (see there)
     local r
     local -A ZVM_OWN_HANDLER_KEYS
+    # (zvm's replay, even when run from a hook: recorded already)
+    local _zvm_hook; unset _zvm_hook
     for r in "${list[@]}"; do
       eval "zvm_bindkey ${r}"
     done
@@ -7123,6 +7319,77 @@ function zvm_reapply() {
   return 0
 }
 
+# Set up the extensions added to ZVM_EXTENSIONS since the last time (at
+# init, then at each prompt for those added later). Each entry is
+#   "name version setup-function [min-version]"
+# and its setup function defines its widgets, keys, commands and hooks.
+# A setup failing (an error, or a non-zero status) is reported and the
+# others still load; ZVM_DISABLED_EXTENSIONS skips some, or (all).
+function zvm_load_extensions() {
+  # (locals here are seen by the setup functions: unusual names)
+  local _zvm_entry _zvm_name _zvm_setup _zvm_min
+  local -a _zvm_w
+  local -i _zvm_ret
+  while (( ZVM_EXTENSIONS_DONE < $#ZVM_EXTENSIONS )); do
+    _zvm_entry=${ZVM_EXTENSIONS[++ZVM_EXTENSIONS_DONE]}
+    _zvm_w=(${=_zvm_entry})
+    _zvm_name=${_zvm_w[1]} _zvm_setup=${_zvm_w[3]} _zvm_min=${_zvm_w[4]}
+    # (a second entry for one loaded already: e.g. sourced again)
+    [[ -n $_zvm_name && -z ${ZVM_EXTENSION_STATUS[$_zvm_name]} ]] || continue
+
+    if (( ${ZVM_DISABLED_EXTENSIONS[(Ie)$_zvm_name]} ||
+      ${ZVM_DISABLED_EXTENSIONS[(Ie)all]} )); then
+      ZVM_EXTENSION_STATUS[$_zvm_name]=disabled
+      continue
+    fi
+    if [[ -n $_zvm_min ]] && ! is-at-least $_zvm_min $ZVM_VERSION; then
+      ZVM_EXTENSION_STATUS[$_zvm_name]="needs zsh-vi-mode >= $_zvm_min"
+      print -u2 -r -- "zsh-vi-mode: extension '$_zvm_name' needs zsh-vi-mode" \
+        ">= $_zvm_min (this is $ZVM_VERSION), not loaded"
+      continue
+    fi
+    if [[ -z $_zvm_setup ]] || (( ! ${+functions[$_zvm_setup]} )); then
+      ZVM_EXTENSION_STATUS[$_zvm_name]="failed (no function ${_zvm_setup:-given})"
+      print -u2 -r -- "zsh-vi-mode: extension '$_zvm_name': no setup function" \
+        "${_zvm_setup:+'$_zvm_setup'}, not loaded"
+      continue
+    fi
+
+    # Where it comes from (zsh >= 5.4 knows), for attribution
+    if (( ${+functions_source} )) && [[ -n ${functions_source[$_zvm_setup]} ]]; then
+      ZVM_EXTENSION_SOURCES[$_zvm_name]=${functions_source[$_zvm_setup]:A}
+    fi
+
+    ZVM_EXTENSION_CURRENT=$_zvm_name
+    {
+      $_zvm_setup
+      _zvm_ret=$?
+    } always {
+      # An error (e.g. a bad substitution) ends the setup, not zvm_init
+      if (( TRY_BLOCK_ERROR )); then
+        _zvm_ret=1
+        TRY_BLOCK_ERROR=0
+      fi
+      ZVM_EXTENSION_CURRENT=
+    }
+    if (( _zvm_ret )); then
+      ZVM_EXTENSION_STATUS[$_zvm_name]="failed (status $_zvm_ret)"
+      print -u2 -r -- "zsh-vi-mode: extension '$_zvm_name' failed to set up" \
+        "(status $_zvm_ret)"
+    else
+      ZVM_EXTENSION_STATUS[$_zvm_name]=ok
+    fi
+  done
+  return 0
+}
+
+# Extensions added after init (e.g. sourced after zsh-vi-mode with
+# ZVM_INIT_MODE=sourcing), at the next prompt
+function zvm_load_later_extensions() {
+  (( ZVM_EXTENSIONS_DONE < $#ZVM_EXTENSIONS )) && zvm_load_extensions
+  return 0
+}
+
 # Initialize vi-mode for widgets, keybindings, etc.
 function zvm_init() {
   # Check if it has been initialized
@@ -7499,6 +7766,11 @@ function zvm_init() {
   # The hooks may bind keys themselves
   unset ZVM_OWN_HANDLER_KEYS
 
+  # The extensions, over zvm's defaults (and under the user's bindings,
+  # bound again next)
+  zvm_load_extensions
+  precmd_functions+=(zvm_load_later_extensions)
+
   # Bind again the other plugins' and the user's keys (see above; those
   # of vicmd join the lazy keybindings, after zvm's own)
   reply=("${saved_bindings[@]}")
@@ -7525,6 +7797,8 @@ function zvm_exec_commands() {
   # "commands": that would hide zsh's $commands table, and such a
   # plugin couldn't even load add-zle-hook-widget.
   local _zvm_name="zvm_${1}_commands"
+  # (for zvm_record_definition: what a hook binds is the user's)
+  local _zvm_hook=$1
   local -a _zvm_cmds=(${(P)_zvm_name})
   local _zvm_cmd
 
@@ -7723,6 +7997,28 @@ function zvm_system_report() {
   done
   local hooks=${(j:, :)items:-none}
 
+  # Extensions: status, where from, and what they define and replaced
+  local -a extensions
+  local -A counted
+  local rec
+  for rec in ${(v)ZVM_DEFINED_BY}; do
+    n=${rec%%$'\t'*}
+    (( counted[$n]++ ))
+  done
+  for n in ${(ko)ZVM_EXTENSION_STATUS}; do
+    v=${${(M)ZVM_EXTENSIONS:#$n *}[1]}
+    v="$n ${${(z)v}[2]}: ${ZVM_EXTENSION_STATUS[$n]}"
+    (( counted[$n] )) && v+=", ${counted[$n]} definitions"
+    [[ -n ${ZVM_EXTENSION_SOURCES[$n]} ]] &&
+      v+=" (${ZVM_EXTENSION_SOURCES[$n]/#$home/~})"
+    extensions+=("  - $v")
+  done
+  (( counted[user] )) && extensions+=("  - user: ${counted[user]} definitions")
+  (( $#ZVM_CONFLICTS )) &&
+    extensions+=("  - conflicts: ${(j:; :)ZVM_CONFLICTS}")
+  (( $#ZVM_DISABLED_EXTENSIONS )) &&
+    extensions+=("  - disabled: ${(j:, :)ZVM_DISABLED_EXTENSIONS}")
+
   # The keymap zle starts with (viins unless something rebound it)
   zvm_bindkey_output -lL main
   local keymap=${${(z)REPLY}[3]:-unknown}
@@ -7780,6 +8076,12 @@ function zvm_system_report() {
   print -r - "- Main keymap: $keymap"
   print -r - "- System clipboard: $clipboard"
   print -r - "- Locale: ${locale:-not set}"
+  if (( $#extensions )); then
+    print -r - "- Extensions:"
+    print -rl - $extensions
+  else
+    print -r - "- Extensions: none"
+  fi
   print -r - "- Loaded from: ${ZVM_SOURCE_FILE/#$home/~}"
 }
 
