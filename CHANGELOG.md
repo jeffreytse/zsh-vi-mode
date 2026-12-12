@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/jeffreytse/zsh-vi-mode/compare/v0.13.0...v0.14.0) (2026-12-12)
+
+
+### ✨ Features
+
+* let users define their own : commands ([#462](https://github.com/jeffreytse/zsh-vi-mode/issues/462)) ([1158444](https://github.com/jeffreytse/zsh-vi-mode/commit/1158444e2fddc1d09d09b446b1df6b1a6128c585))
+
 ## [0.13.0](https://github.com/jeffreytse/zsh-vi-mode/compare/v0.12.0...v0.13.0) (2026-12-11)
 
 
