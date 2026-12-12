@@ -688,9 +688,6 @@ function zvm_async() {
   # (it tells its PID first, to be cancelled; then the status and the
   # output, at once when the command ends)
   exec {ZVM_ASYNC_FD}< <(
-    # (the signals an interactive shell ignores stay ignored in what it
-    # runs: let the job be cancelled)
-    trap - TERM INT QUIT
     print -r -- ${sysparams[pid]:-0}
     local out
     out=$("$@" </dev/null 2>/dev/null)
@@ -728,14 +725,15 @@ function zvm_async_cancel() {
     # the job may have no process group of its own (e.g. zsh 5.3)
     zvm_async_kill $pid
     # (and its process group, when it has one)
-    kill -TERM -$pid 2>/dev/null
+    kill -HUP -$pid 2>/dev/null
   fi
   zle -F $fd 2>/dev/null
   exec {fd}<&-
 }
 
 # Kill a process and the processes it started, theirs first (they would
-# go to init once their parent is gone)
+# go to init once their parent is gone). HUP first: TERM, which an
+# interactive shell ignores, may stay ignored in what it runs (zsh 5.3)
 function zvm_async_kill() {
   local child
   if (( ${+commands[pgrep]} )); then
@@ -743,6 +741,7 @@ function zvm_async_kill() {
       zvm_async_kill $child
     done
   fi
+  kill -HUP $1 2>/dev/null
   kill -TERM $1 2>/dev/null
 }
 
