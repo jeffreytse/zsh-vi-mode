@@ -8,3 +8,7 @@ description: "Load zsh-vi-mode extensions, write your own, and find out which on
 For users who install extensions, and for authors writing them.
 
 <!--@include: ../../README.md#extensions-->
+
+## Slow commands in the background
+
+<!--@include: ../../README.md#async-->

@@ -1180,6 +1180,54 @@ zvm_define_command Upper upper_lines
 
 <!-- #endregion custom-commands -->
 
+Slow commands in the background
+--------
+<!-- #region async -->
+
+A widget or command calling a slow program (an AI tool, a network
+request, a big `git` command) would freeze typing until it ends.
+`zvm_async` runs it in the background instead, and calls you back:
+
+```zsh
+zvm_async <callback> <command> [args...]
+```
+
+The command (a program, or a function of yours) runs with no input and
+its errors discarded. When it ends, the callback function runs like a
+widget, with the command's output in `REPLY` and its exit status as `$1`:
+it can change `BUFFER` and `CURSOR` (one `u` undoes it) or show a message
+with `zle -M`. You can go on typing meanwhile. One job runs at a time:
+starting another, `zvm_async_cancel`, or leaving the line (Enter,
+`Ctrl-C`) cancels it.
+
+For example, `gA` in normal mode asks an AI tool to fix the command line
+(any command reading a prompt on its input works: `llm`, `ollama run
+llama3`, `claude -p`...). The answer replaces the line for you to check:
+never run what a tool returns without reading it.
+
+```zsh
+function ai_fix() {
+  zle -M "Asking the AI..."
+  zvm_async ai_fix_done ai_fix_ask "$BUFFER"
+}
+function ai_fix_ask() {
+  print -r -- "Fix this zsh command. Answer with the command only: $1" | llm
+}
+function ai_fix_done() {
+  if (( $1 )); then
+    zle -M "The AI failed (status $1)"
+    return
+  fi
+  BUFFER=$REPLY
+  CURSOR=$#BUFFER
+  zle -M ""
+}
+zvm_define_widget ai_fix
+zvm_bindkey vicmd gA ai_fix
+```
+
+<!-- #endregion async -->
+
 Extensions
 --------
 <!-- #region extensions -->

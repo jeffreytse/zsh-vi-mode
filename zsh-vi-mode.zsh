@@ -663,6 +663,72 @@ function zvm_define_command() {
   ZVM_EX_USER_COMMANDS[$1]=$2
 }
 
+# Run a command in the background, without blocking the line editor (a
+# slow tool, an AI one...), then call back with what it printed:
+#   zvm_async <callback> <command> [args...]
+# The command (maybe a function) runs in a subshell, its input from
+# /dev/null and its errors discarded. Once it ends, the callback function
+# runs as a widget, with the command's output (without its trailing
+# newlines) in REPLY and its exit status as $1: it can change BUFFER and
+# CURSOR (one change, which one u undoes) or show a message (zle -M).
+# Put a result in the line for the user to run, never run it for them.
+# One job at a time: starting another one, zvm_async_cancel, or the line
+# ending (Enter, Ctrl-C: at the latest when the next line starts) cancels
+# it, with its processes, and its callback isn't called.
+typeset -g ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+function zvm_async() {
+  if (( $# < 2 )); then
+    print -u2 -r -- "usage: zvm_async <callback> <command> [args...]"
+    return 2
+  fi
+  zvm_async_cancel
+  ZVM_ASYNC_CALLBACK=$1
+  shift
+  zmodload -F zsh/system p:sysparams 2>/dev/null
+  # (it tells its PID first, to be cancelled; then the status and the
+  # output, at once when the command ends)
+  exec {ZVM_ASYNC_FD}< <(
+    print -r -- ${sysparams[pid]:-0}
+    local out
+    out=$("$@" </dev/null 2>/dev/null)
+    print -rn -- "$?"$'\n'"$out"
+  )
+  read -r ZVM_ASYNC_PID <&$ZVM_ASYNC_FD
+  (( ${+widgets[zvm_async_done]} )) || zle -N zvm_async_done
+  zle -F -w $ZVM_ASYNC_FD zvm_async_done
+}
+
+# The end of the zvm_async job (a widget zle runs when its output comes)
+function zvm_async_done() {
+  local fd=$1 data= callback=$ZVM_ASYNC_CALLBACK
+  zle -F $fd
+  # (to the end: the job writes it all at once)
+  read -r -d '' -u $fd data
+  exec {fd}<&-
+  ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+  # Nothing: the job was killed
+  [[ -n $data ]] || return 0
+  local -i status_=${data%%$'\n'*}
+  local REPLY=${data#*$'\n'}
+  [[ $data == *$'\n'* ]] || REPLY=
+  $callback $status_
+  zle -R
+}
+
+# Cancel the zvm_async job, if any: its callback won't be called
+function zvm_async_cancel() {
+  [[ -n $ZVM_ASYNC_FD ]] || return 0
+  zle -F $ZVM_ASYNC_FD 2>/dev/null
+  exec {ZVM_ASYNC_FD}<&-
+  if (( ZVM_ASYNC_PID )); then
+    # (its process group, with the command's own processes, when it has
+    # one: in an interactive shell, with job control)
+    kill -TERM -$ZVM_ASYNC_PID 2>/dev/null ||
+      kill -TERM $ZVM_ASYNC_PID 2>/dev/null
+  fi
+  ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+}
+
 # Define widget function
 function zvm_define_widget() {
   local widget=$1
@@ -7306,6 +7372,9 @@ function zvm_keep_pre_redraw_hook_last() {
 
 # Start every prompt in the correct vi mode
 function zvm_zle-line-init() {
+  # A background job of the line before (Ctrl-C doesn't run
+  # zle-line-finish) is of no use any more
+  [[ -n $ZVM_ASYNC_FD ]] && zvm_async_cancel
   zvm_keep_pre_redraw_hook_last
   ZVM_CHANGE_INSERT=false
   ZVM_VISUAL_BLOCK_INSERT=() ZVM_VISUAL_BLOCK_CURSOR=-1
@@ -7339,6 +7408,10 @@ function zvm_zle-line-init() {
 
 # Restore the user default cursor style after prompt finish
 function zvm_zle-line-finish() {
+  # A background job for this line is of no use any more (see
+  # zvm_zle-line-init too)
+  [[ -n $ZVM_ASYNC_FD ]] && zvm_async_cancel
+
   # When we start a program (e.g. vim, bash, etc.) from the
   # command line, the cursor style is inherited by other
   # programs, so that we need to reset the cursor style to
