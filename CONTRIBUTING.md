@@ -102,7 +102,10 @@ request on its own. To start a release, run the workflow by hand
 titled `chore(master): release X.Y.Z` with:
 
 - the next version, worked out from the `feat` and `fix` commits since the
-  last release;
+  last release, or the one given in the workflow's **version** field (for
+  example `1.0.0`; `gh workflow run release-please.yml -f version=1.0.0`),
+  which adds an empty `chore: release X.Y.Z` commit with a `Release-As`
+  footer to `master`;
 - the new section of `CHANGELOG.md`, listing those commits;
 - the bump of `ZVM_VERSION` in `zsh-vi-mode.zsh` (the line marked
   `x-release-please-version`).
@@ -138,9 +141,8 @@ The packages follow the release on their own:
 - **AUR** (`zsh-vi-mode`): the same workflow updates the PKGBUILD, builds
   the package to check it, and pushes. It needs the `AUR_SSH_PRIVATE_KEY`
   secret, the private half of an SSH key added to an AUR maintainer's
-  account. If that step fails, fix the cause and publish the version again
-  with the **Publish to the AUR** workflow (Actions → Publish to the AUR →
-  Run workflow, or `gh workflow run aur.yml -f version=X.Y.Z`).
+  account. If that step fails, fix the cause and re-run the failed job of
+  that workflow run (Re-run failed jobs).
 - **Homebrew** and **nixpkgs**: their bots notice the new tag and open the
   update themselves, usually within a day or two.
 - **Guix** has no bot: send an update patch to Guix if it falls behind.
