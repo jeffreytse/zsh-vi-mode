@@ -728,7 +728,7 @@ function zvm_async_cancel() {
     # the job may have no process group of its own (e.g. zsh 5.3)
     zvm_async_kill $pid
     # (and its process group, when it has one)
-    kill -HUP -$pid 2>/dev/null
+    ( kill -HUP -$pid ) 2>/dev/null
   fi
   zle -F $fd 2>/dev/null
   exec {fd}<&-
@@ -744,13 +744,10 @@ function zvm_async_kill() {
       zvm_async_kill $child
     done
   fi
-  if [[ $ZVM_DEBUG == true ]]; then
-    local err
-    err=$(kill -HUP $1 2>&1; print "hup=$?"; kill -TERM $1 2>&1; print "term=$?"; /bin/kill -TERM $1 2>&1; print "bin=$?")
-    zvm_debug_log "async: killed $1: ${(f)err}; trap: $(trap)"
-  fi
-  kill -HUP $1 2>/dev/null
-  kill -TERM $1 2>/dev/null
+  # (from a subshell: zsh 5.3's kill doesn't reach these processes from
+  # the shell that started them)
+  ( kill -HUP $1; kill -TERM $1 ) 2>/dev/null
+  zvm_debug_log "async: killed $1"
 }
 
 # Define widget function
