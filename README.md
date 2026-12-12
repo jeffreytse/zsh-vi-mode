@@ -1247,6 +1247,20 @@ zvm_whence :Upper       # a : command
 
 or, in normal mode, `:verbose gA` and `:verbose :Upper`.
 
+To see what each key you type runs, turn on the key trace, then read the
+log (each line has the time, the shell's PID, the mode, the keymap, the
+keys, the widget and who defined it, and, for keys zsh-vi-mode reads
+itself, the time they took):
+
+```zsh
+ZVM_DEBUG=true                       # ZVM_DEBUG_FILE=... for another file
+tail -f ${TMPDIR:-/tmp}/zvm-debug.log
+```
+
+An extension can write to it too, with `zvm_debug_log <message>` (only
+while `ZVM_DEBUG` is on), and the time each extension took to set up is
+logged.
+
 To find an extension causing a problem, turn them off: all of them first,
 then half of them, and so on:
 
