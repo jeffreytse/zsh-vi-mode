@@ -267,6 +267,11 @@
 # don't warn when an extension replaces a key or a : command another
 # extension or the user defined (default is false)
 #
+# ZVM_EXTENSIONS_DIR
+# the directory extensions are loaded from: its *.zsh files and its
+# <name>/*.plugin.zsh (default is $XDG_CONFIG_HOME/zsh-vi-mode/extensions,
+# or ~/.config/zsh-vi-mode/extensions; empty for none)
+#
 
 # Avoid sourcing plugin multiple times. Sourced again (e.g. by
 # `source ~/.zshrc`), the rest of the .zshrc may have switched to the
@@ -496,8 +501,11 @@ ZVM_URL_REGEX="${ZVM_URL_SCHEME}${ZVM_URL_HOST}${ZVM_URL_PATH}"
 # Set the escape key timeout (default is 0.03 seconds)
 : ${ZVM_ESCAPE_KEYTIMEOUT:=0.03}
 
-# Warn when an extension replaces a key or command (default is true)
+# Don't warn when an extension replaces a key or command (default is false)
 : ${ZVM_QUIET_CONFLICTS:=false}
+
+# The extensions directory
+: ${ZVM_EXTENSIONS_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/zsh-vi-mode/extensions}
 
 # Set keybindings mode (default is true)
 # The lazy keybindings will post the keybindings of vicmd and visual
@@ -7383,6 +7391,59 @@ function zvm_load_extensions() {
   return 0
 }
 
+# Source the extensions in ZVM_EXTENSIONS_DIR, in name order: a local one
+# as a file (<dir>/name.zsh), a cloned one as a directory
+# (<dir>/name/*.plugin.zsh). A name starting with _ or . is skipped (to
+# park one), as is one in ZVM_DISABLED_EXTENSIONS. A file not adding
+# itself to ZVM_EXTENSIONS is registered under its name (version
+# "local"): what it defines is set up as it is sourced, as that name.
+# A file failing (an error, or its last command failing) is reported.
+function zvm_source_extensions_dir() {
+  [[ -n $ZVM_EXTENSIONS_DIR && -d $ZVM_EXTENSIONS_DIR ]] || return 0
+  # (locals here are seen by the files sourced: unusual names)
+  local _zvm_file _zvm_name
+  local -i _zvm_count _zvm_error
+  for _zvm_file in $ZVM_EXTENSIONS_DIR/[^_.]*.zsh(N-.) \
+    $ZVM_EXTENSIONS_DIR/[^_.]*/*.plugin.zsh(N-.); do
+    _zvm_name=${${_zvm_file#$ZVM_EXTENSIONS_DIR/}%%(/*|.zsh)}
+    [[ -z ${ZVM_EXTENSION_STATUS[$_zvm_name]} ]] || continue
+    if (( ${ZVM_DISABLED_EXTENSIONS[(Ie)$_zvm_name]} ||
+      ${ZVM_DISABLED_EXTENSIONS[(Ie)all]} )); then
+      ZVM_EXTENSION_STATUS[$_zvm_name]=disabled
+      ZVM_EXTENSIONS+=("$_zvm_name local")
+      continue
+    fi
+
+    _zvm_count=$#ZVM_EXTENSIONS
+    ZVM_EXTENSION_CURRENT=$_zvm_name
+    {
+      # An error in the file ends it and the rest of this block (without
+      # setting TRY_BLOCK_ERROR), not zvm_init: then the status isn't
+      # stored. A file whose last command fails fails too.
+      _zvm_error=1
+      source $_zvm_file
+      _zvm_error=$?
+    } always {
+      (( TRY_BLOCK_ERROR )) && _zvm_error=1
+      TRY_BLOCK_ERROR=0
+      ZVM_EXTENSION_CURRENT=
+    }
+
+    if (( _zvm_error )); then
+      ZVM_EXTENSION_STATUS[$_zvm_name]="failed (status $_zvm_error)"
+      ZVM_EXTENSIONS+=("$_zvm_name local")
+      print -u2 -r -- "zsh-vi-mode: extension '$_zvm_name' failed to load" \
+        "(status $_zvm_error, $_zvm_file)"
+    elif (( $#ZVM_EXTENSIONS == _zvm_count )); then
+      # (it set itself up as it was sourced)
+      ZVM_EXTENSION_STATUS[$_zvm_name]=ok
+      ZVM_EXTENSION_SOURCES[$_zvm_name]=${_zvm_file:A}
+      ZVM_EXTENSIONS+=("$_zvm_name local")
+    fi
+  done
+  return 0
+}
+
 # Extensions added after init (e.g. sourced after zsh-vi-mode with
 # ZVM_INIT_MODE=sourcing), at the next prompt
 function zvm_load_later_extensions() {
@@ -7768,6 +7829,7 @@ function zvm_init() {
 
   # The extensions, over zvm's defaults (and under the user's bindings,
   # bound again next)
+  zvm_source_extensions_dir
   zvm_load_extensions
   precmd_functions+=(zvm_load_later_extensions)
 
@@ -8018,6 +8080,8 @@ function zvm_system_report() {
     extensions+=("  - conflicts: ${(j:; :)ZVM_CONFLICTS}")
   (( $#ZVM_DISABLED_EXTENSIONS )) &&
     extensions+=("  - disabled: ${(j:, :)ZVM_DISABLED_EXTENSIONS}")
+  [[ -n $ZVM_EXTENSIONS_DIR && -d $ZVM_EXTENSIONS_DIR ]] &&
+    extensions+=("  - directory: ${ZVM_EXTENSIONS_DIR/#$home/~}")
 
   # The keymap zle starts with (viins unless something rebound it)
   zvm_bindkey_output -lL main
