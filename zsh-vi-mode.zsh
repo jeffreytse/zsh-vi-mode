@@ -696,6 +696,7 @@ function zvm_async() {
   read -r ZVM_ASYNC_PID <&$ZVM_ASYNC_FD
   (( ${+widgets[zvm_async_done]} )) || zle -N zvm_async_done
   zle -F -w $ZVM_ASYNC_FD zvm_async_done
+  zvm_debug_log "async: started $* (fd $ZVM_ASYNC_FD, pid $ZVM_ASYNC_PID)"
 }
 
 # The end of the zvm_async job (a widget zle runs when its output comes)
@@ -704,6 +705,7 @@ function zvm_async_done() {
   zle -F $fd
   # (to the end: the job writes it all at once)
   read -r -d '' -u $fd data
+  zvm_debug_log "async: done (fd $fd${2:+, $2}, ${#data} bytes)"
   exec {fd}<&-
   ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
   # Nothing: the job was killed
@@ -720,6 +722,7 @@ function zvm_async_cancel() {
   [[ -n $ZVM_ASYNC_FD ]] || return 0
   local fd=$ZVM_ASYNC_FD pid=$ZVM_ASYNC_PID
   ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+  zvm_debug_log "async: cancelled (fd $fd, pid $pid)"
   if (( pid )); then
     # Its processes (the command's own too), found by their parents, as
     # the job may have no process group of its own (e.g. zsh 5.3)
