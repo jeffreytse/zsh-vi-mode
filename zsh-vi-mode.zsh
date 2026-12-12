@@ -416,6 +416,9 @@ typeset -ga ZVM_DOUBLE_ESCAPE
 # The command lines run with `:`, and the lines of the last visual
 # selection (its '< and '>)
 typeset -ga ZVM_EX_HISTORY ZVM_EX_VISUAL
+
+# The user commands of `:` (zvm_define_command): name -> function
+typeset -gA ZVM_EX_USER_COMMANDS
 zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
 
 # The last change, for . to do again: the keys of its command (without
@@ -585,6 +588,26 @@ function zvm_widget_wrapper() {
   $func "${@:4}"
   [[ $retval -eq 0 ]] && retval=$?
   return $retval
+}
+
+# Define a command of `:` (Ex command), as Vim's :command. The name starts
+# with an uppercase letter, so it never clashes with a built-in command.
+# The function runs as part of the widget (it can change BUFFER and
+# CURSOR, and show a message with zle -M) and gets:
+#   $@                         the arguments, split as the shell does
+#   ZVM_EX_ARGS                the arguments as typed
+#   ZVM_EX_LINE1, ZVM_EX_LINE2 the range, line numbers from 1 (the
+#                              current line when none is given)
+#   ZVM_EX_RANGED              1 when a range was given
+#   ZVM_EX_BANG                true for :Name!, else false
+function zvm_define_command() {
+  setopt localoptions extendedglob
+  if [[ $# -ne 2 || $1 != [[:upper:]][[:alnum:]]# || -z $2 ]]; then
+    print -u2 "zvm_define_command: usage: zvm_define_command <Name> <function>" \
+      "(the name starts with an uppercase letter, then letters and digits)"
+    return 1
+  fi
+  ZVM_EX_USER_COMMANDS[$1]=$2
 }
 
 # Define widget function
@@ -4268,10 +4291,11 @@ function zvm_ex_run() {
   local -i count=$#lines cur l1 l2 ret ranged=0
   zvm_ex_line_of $CURSOR; cur=$REPLY
 
-  # Any widget, by its name (e.g. :backward-kill-word)
+  # Any widget, by its name (e.g. :backward-kill-word), unless a user
+  # command has that name
   name=${cmd%%[[:space:]]*}
   if [[ $name != (w|write|wq|x|xit|r|read|s|substitute|q|quit)(|!) ]] &&
-    (( $+widgets[$name] )); then
+    (( $+widgets[$name] && ! $+ZVM_EX_USER_COMMANDS[${name%!}] )); then
     zle $name -- ${(z)${cmd:$#name}}
     return
   fi
@@ -4293,7 +4317,9 @@ function zvm_ex_run() {
     fi
   fi
   cmd=${cmd##[[:space:]]#}
-  name=${(M)cmd##[[:alpha:]]#}
+  # (a user command starts with an uppercase letter and may have digits)
+  name=${(M)cmd##[[:upper:]][[:alnum:]]#}
+  [[ -n $name ]] || name=${(M)cmd##[[:alpha:]]#}
   cmd=${cmd:$#name}
   if [[ $cmd == '!'* && $name != (s|substitute) ]]; then
     force=true cmd=${cmd:1}
@@ -4325,7 +4351,37 @@ function zvm_ex_run() {
     esac
   fi
 
+  # A user command (zvm_define_command): its function gets the arguments,
+  # split as the shell does, and the range, bang and raw arguments
+  if [[ -n $name && -n ${ZVM_EX_USER_COMMANDS[$name]} ]]; then
+    local func=${ZVM_EX_USER_COMMANDS[$name]}
+    if (( ! $+functions[$func] )); then
+      zle -M "E117: Unknown function: $func (for :$name)"
+      return 1
+    fi
+    local ZVM_EX_ARGS=$arg ZVM_EX_BANG=$force
+    local -i ZVM_EX_LINE1=$l1 ZVM_EX_LINE2=$l2 ZVM_EX_RANGED=$ranged
+    local -a args
+    # (no arguments: none, not one empty one)
+    [[ -n ${arg//[[:space:]]/} ]] && args=("${(@Q)${(z)arg}}")
+    $func "${args[@]}"
+    return
+  fi
+
   case $name in
+    command)
+      # The user commands, with the functions they run
+      local -a list
+      local n
+      for n in ${(ko)ZVM_EX_USER_COMMANDS}; do
+        [[ $n == ${arg}* ]] && list+=("$n  ${ZVM_EX_USER_COMMANDS[$n]}")
+      done
+      if (( $#list )); then
+        zle -M "${(pj:\n:)list}"
+      else
+        zle -M "No user-defined commands found"
+      fi
+      ;;
     '')
       # :{N} goes to the line
       zvm_ex_goto_line $l2 "${lines[@]}"

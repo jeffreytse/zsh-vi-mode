@@ -895,6 +895,9 @@ In `Normal mode`, `:` opens a command line, as Vim's Ex commands:
 - Any other name runs the widget of that name (e.g.
   `:backward-kill-word`), as Zsh's `execute-named-cmd` did on `:`.
 
+You can also add commands of your own (see Custom commands); `:command`
+lists them.
+
 On the command line, `Enter` runs it, `Esc` or `Ctrl-C` cancel it,
 `Backspace`, `Ctrl-W` and `Ctrl-U` delete, and `Up` and `Down` go through
 the command lines run before (those starting with what was typed).
@@ -1132,6 +1135,50 @@ bindkey -M visual 'a/' select_around_slash
 ```
 
 <!-- #endregion custom-widgets -->
+
+Custom commands
+--------
+<!-- #region custom-commands -->
+
+You can add your own commands to the `:` command line, as Vim's
+`:command` does. The name starts with an uppercase letter (then letters
+and digits), so it never clashes with a built-in command:
+
+```zsh
+zvm_define_command <Name> <function>
+```
+
+The function runs on the command line being edited: it can change
+`BUFFER` and `CURSOR`, and show a message with `zle -M`. It gets:
+
+- `$@`: the arguments, split as the shell does (`:Name a "b c"` gives `a`
+  and `b c`)
+- `ZVM_EX_ARGS`: the arguments as typed
+- `ZVM_EX_LINE1`, `ZVM_EX_LINE2`: the range, as line numbers from 1; the
+  current line when none is given
+- `ZVM_EX_RANGED`: `1` when a range was given
+- `ZVM_EX_BANG`: `true` for `:Name!`, else `false`
+
+A range works as for the built-in commands (`:2,3Name`, `:%Name`, and
+`:'<,'>Name` from visual mode). `:command` lists your commands, and
+`:command Up` those starting with `Up`.
+
+For example, `:Upper` uppercases the current line, or the lines of a
+range:
+
+```zsh
+function upper_lines() {
+  local -a lines=("${(@f)BUFFER}")
+  local -i i
+  for (( i = ZVM_EX_LINE1; i <= ZVM_EX_LINE2; i++ )); do
+    lines[i]=${(U)lines[i]}
+  done
+  BUFFER=${(F)lines}
+}
+zvm_define_command Upper upper_lines
+```
+
+<!-- #endregion custom-commands -->
 
 Vi Mode Indicator
 --------

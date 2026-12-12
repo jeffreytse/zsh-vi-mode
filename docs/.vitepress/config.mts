@@ -132,7 +132,7 @@ export default defineConfig({
           { text: 'Customize the cursor', link: '/how-to/custom-cursor-style' },
           { text: 'Customize highlighting', link: '/how-to/highlight-behavior' },
           { text: 'Run commands after init', link: '/how-to/execute-extra-commands' },
-          { text: 'Add widgets and keys', link: '/how-to/custom-widgets' },
+          { text: 'Add widgets, keys and commands', link: '/how-to/custom-widgets' },
           { text: 'Troubleshooting', link: '/how-to/troubleshooting' },
         ],
       },
