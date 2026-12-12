@@ -80,6 +80,7 @@ test_cancel_kills_the_job() {
   if kill -0 $pid 2>/dev/null; then
     # (what is left, to see why)
     print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$pid '$1 == p || $2 == p')"
+    [[ -r /proc/$pid/status ]] && print -r -- "$(grep -E '^Sig(Blk|Ign|Cgt)' /proc/$pid/status)"
   fi
   assert_false kill -0 $pid 2>/dev/null
   # (nor the command it ran)
