@@ -6,19 +6,15 @@ name: release-please
 # the Conventional Commits since the last release), its CHANGELOG.md entry
 # and the bump of ZVM_VERSION. Nothing opens one on its own. Merging that
 # pull request (a push to master) tags the release and publishes it on
-# GitHub, then updates the AUR package.
+# GitHub, then updates the AUR package (aur.yml).
 # Homebrew and nixpkgs pick up the new tag with their own bots.
 # See CONTRIBUTING.md.
 
 on:
   push:
     branches: [master]
-  # (opens or updates the release pull request, unless aur_version is given)
+  # (opens or updates the release pull request)
   workflow_dispatch:
-    inputs:
-      aur_version:
-        description: Publish this released version (e.g. 0.13.0) to the AUR again
-        required: false
 
 permissions:
   contents: write
@@ -46,7 +42,7 @@ jobs:
           manifest-file: .release-please-manifest.json
           # A push only publishes a release pull request just merged: the
           # pull request itself is opened by hand, when releasing
-          skip-github-pull-request: ${{ github.event_name == 'push' || inputs.aur_version != '' }}
+          skip-github-pull-request: ${{ github.event_name == 'push' }}
 
   # Rewrites the new release's notes in the style of the earlier releases
   # (.github/scripts/release_notes.py); then polish the introduction and
@@ -74,68 +70,12 @@ jobs:
   # the checksum in its PKGBUILD, regenerates .SRCINFO, builds the package to
   # check it, and pushes. Needs the AUR_SSH_PRIVATE_KEY secret: the private
   # key of an SSH key added to a maintainer's AUR account.
+  # The AUR package (aur.yml, which can also be run by hand to publish a
+  # version again)
   aur:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true' || inputs.aur_version != ''
-    runs-on: ubuntu-latest
-    container: archlinux:base-devel
-    permissions: {}
-    env:
-      VERSION: ${{ needs.release-please.outputs.version || inputs.aur_version }}
-      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-    steps:
-      - name: Check inputs
-        run: |
-          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then
-            echo "::error::Add the AUR_SSH_PRIVATE_KEY secret to publish to the AUR."
-            exit 1
-          fi
-          if ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
-            echo "::error::Not a version: $VERSION"
-            exit 1
-          fi
-
-      - name: Install tools
-        run: |
-          pacman -Syu --disable-sandbox --noconfirm --needed git openssh pacman-contrib zsh
-          useradd --create-home builder
-
-      - name: Set up SSH for the AUR
-        run: |
-          # In a container job $HOME is /github/home, but ssh only looks in
-          # the user's home from /etc/passwd (/root): pass the files to it.
-          dir="$HOME/.ssh"
-          install -d -m 700 "$dir"
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$dir/aur"
-          chmod 600 "$dir/aur"
-          # The AUR's published host key (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
-          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > "$dir/known_hosts"
-          echo "GIT_SSH_COMMAND=ssh -i $dir/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
-
-      - name: Update the PKGBUILD
-        run: |
-          git config --global --add safe.directory '*'
-          git clone ssh://aur@aur.archlinux.org/zsh-vi-mode.git aur
-          cd aur
-          if grep -qx "pkgver=$VERSION" PKGBUILD; then
-            echo "The AUR package is already at $VERSION."
-            echo "SKIP=1" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          sed -i -e "s/^pkgver=.*/pkgver=$VERSION/" -e 's/^pkgrel=.*/pkgrel=1/' PKGBUILD
-          chown -R builder: .
-          # makepkg refuses to run as root.
-          runuser -u builder -- updpkgsums
-          runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
-          runuser -u builder -- makepkg --force --noconfirm
-          git diff
-
-      - name: Push to the AUR
-        if: env.SKIP != '1'
-        working-directory: aur
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add PKGBUILD .SRCINFO
-          git commit -m "release: v$VERSION"
-          git push origin HEAD:master
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/aur.yml
+    with:
+      version: ${{ needs.release-please.outputs.version }}
+    secrets: inherit
