@@ -1598,6 +1598,15 @@ highlighting plugin, in their own `region` style:
 ZVM_VI_HIGHLIGHT_ENABLED=false
 ```
 
+To briefly highlight the text you yank (`yiw`, `yy`, `y` in visual mode,
+...), as Neovim's `vim.hl.on_yank()` does, set how long it stays, in
+seconds (default `0`, off). The highlight also goes at your next change,
+and it uses the highlight colours above:
+
+```zsh
+ZVM_VI_HIGHLIGHT_YANK_DURATION=0.2
+```
+
 <!-- #endregion highlight-behavior -->
 
 Command Line Initial Mode
