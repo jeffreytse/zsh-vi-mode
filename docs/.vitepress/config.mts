@@ -40,6 +40,7 @@ const readmeLinks: Record<string, string> = {
   '#man-page': '/how-to/man-page',
   '#readkey-engine': '/reference/configuration#readkey-engine',
   '#lazy-keybindings': '/reference/configuration#lazy-keybindings',
+  '#configuration-function': '/reference/configuration',
   'CONTRIBUTING.md': '/contributing',
   'CODE_OF_CONDUCT.md': `${repo}/blob/master/CODE_OF_CONDUCT.md`,
   'SECURITY.md': `${repo}/blob/master/SECURITY.md`,
@@ -119,6 +120,7 @@ export default defineConfig({
           { text: 'Getting Started', link: '/guide/getting-started' },
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Why ZVM?', link: '/guide/why-zvm' },
+          { text: 'Extending zsh-vi-mode', link: '/guide/extending' },
         ],
       },
       {
@@ -145,6 +147,7 @@ export default defineConfig({
           { text: 'Increment and Decrement', link: '/reference/increment-decrement' },
           { text: 'Command Line (:)', link: '/reference/command-line' },
           { text: 'Configuration', link: '/reference/configuration' },
+          { text: 'Public API', link: '/reference/api' },
         ],
       },
     ],

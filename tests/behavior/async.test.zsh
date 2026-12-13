@@ -100,13 +100,13 @@ test_another_job_cancels_the_first() {
 
 test_the_line_ending_cancels_it() {
   zs_reset 'abc' 3 i
-  # (long enough for a slow machine to start the next line first)
-  zs_eval 'got=; zvm_async msg_cb slow_fn 2; pid=$ZVM_ASYNC_PID'
+  # (a job outliving any slow machine's new line)
+  zs_eval 'got=; zvm_async msg_cb slow_fn 30; pid=$ZVM_ASYNC_PID'
   local pid=${zs_v[pid]}
+  assert_true kill -0 $pid
   zs_reset 'next line' 9 i
   zs_sleep 0.3
   assert_false kill -0 $pid 2>/dev/null
-  zs_sleep 2
   zs_eval ':'
   assert_eq "${zs_v[got]}" '' "no callback on the new line"
 }

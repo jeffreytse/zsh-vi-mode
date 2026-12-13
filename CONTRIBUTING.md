@@ -55,11 +55,14 @@ checks loading and key handling stay within their timing budgets.
 
 - **Zsh 5.3 compatibility.** Avoid syntax newer than Zsh 5.3. CI catches
   most of it.
-- **The public API is what people put in their zshrc.** That covers
-  `zvm_define_widget`, `zvm_bindkey`, the `zvm_*_commands` hook arrays and
-  the `ZVM_*` options. Changing how any of them behaves breaks someone's
-  config, so keep them compatible and covered by tests
-  (`tests/behavior/api.test.zsh`, `hooks.test.zsh`).
+- **The public API is what people's zshrc and extensions rely on.** It is
+  listed in the README's "Public API" section (the functions, the
+  variables, the hooks and the documented `ZVM_*` options), and
+  `tests/behavior/public-api.test.zsh` checks each item (with
+  `api.test.zsh` and `hooks.test.zsh`). A change that breaks one needs a
+  `!` commit (`feat!: ...`), released in a major version; removing one is
+  deprecated first, with a warning, for at least one minor release. Add
+  what you make public to that list and to the test.
 - **Both readkey engines.** Behaviour tests run on both NEX and ZLE. If a
   change only applies to one, say so in the test.
 - **Other plugins.** The functions run from `zvm_*_commands` can see the
