@@ -635,17 +635,29 @@ function zvm_version() {
   echo -e "$ZVM_DESCRIPTION"
 }
 
-# The widget wrapper
+# The widget wrapper: zvm_widget_wrapper <raw function> <zvm's function>
+# <true when zvm's function calls the raw one itself> <true to run zvm's
+# function first> [args...]
 function zvm_widget_wrapper() {
   local rawfunc=$1;
   local func=$2;
   local called=$3;
+  local first=$4;
   local -i retval=0
+  if $first; then
+    $func "${@:5}"
+    retval=$?
+    if ! $called; then
+      $rawfunc "${@:5}"
+      [[ $retval -eq 0 ]] && retval=$?
+    fi
+    return $retval
+  fi
   if ! $called; then
-    $rawfunc "${@:4}"
+    $rawfunc "${@:5}"
     retval=$?
   fi
-  $func "${@:4}"
+  $func "${@:5}"
   [[ $retval -eq 0 ]] && retval=$?
   return $retval
 }
@@ -800,7 +812,13 @@ function zvm_define_widget() {
     local called=false
     [[ ${functions[$func]} == *"\$rawfunc"* ]] && { called=true }
 
-    eval "$wrapper() { zvm_widget_wrapper $rawfunc $func $called \"\$@\" }"
+    # (zle-line-init: zvm's part first, so the line starts in its mode
+    # even when the other one edits the whole line itself, as transient
+    # prompts do with recursive-edit)
+    local first=false
+    [[ $widget == zle-line-init ]] && first=true
+
+    eval "$wrapper() { zvm_widget_wrapper $rawfunc $func $called $first \"\$@\" }"
     func=$wrapper
   fi
 
@@ -7117,11 +7135,16 @@ function zvm_reset_prompt() {
     return
   fi
   local -i retval=0
-  if [[ -z "$rawfunc" ]]; then
+  # The reset-prompt zvm wrapped, from its wrapper (zvm_widget_wrapper).
+  # Not wrapped, a rawfunc seen here is that of another wrapper running
+  # (e.g. zle-line-init's, while it selects the mode).
+  local raw=$rawfunc
+  [[ ${widgets[reset-prompt]} == user:zvm_reset-prompt-wrapper ]] || raw=
+  if [[ -z "$raw" ]]; then
     zle .reset-prompt -- "$@"
     retval=$?
   else
-    $rawfunc -- "$@"
+    $raw -- "$@"
     retval=$?
   fi
   return $retval

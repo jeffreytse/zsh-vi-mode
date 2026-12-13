@@ -131,6 +131,39 @@ test_zvm_defaults_without_other_bindings() {
   assert_eq "$zs_buffer" 'bc' "^R: redo"
 }
 
+# A zle-line-init of another plugin that edits the whole line itself, as
+# transient prompts do (oh-my-posh before 29.28.0): zvm's part of the hook
+# runs first, so the line starts in the mode zvm says it's in (#309)
+TRANSIENT_PROMPT='tp_line_init() {
+  # (zvm resetting the prompt calls it with --)
+  [[ $1 == -- ]] && (( ++tp_as_reset_prompt ))
+  [[ $CONTEXT == start ]] || return 0
+  zle .recursive-edit
+  local -i ret=$?
+  (( ret )) && { zle .send-break; return ret }
+  zle .accept-line
+}
+zle -N zle-line-init tp_line_init'
+
+test_line_init_of_a_transient_prompt() {
+  ZS_DUMP_VARS=(tp_as_reset_prompt)
+  zs_start 'ZVM_LINE_INIT_MODE=' 'typeset -gi tp_as_reset_prompt=0' "$TRANSIENT_PROMPT" || return
+  zs_reset 'true' 4 i
+  zs_keys '<Esc>'
+  zs_send $'\r'
+  zs_sleep 0.5
+  zs_dump
+  assert_eq "$zs_mode" n "the last mode"
+  assert_eq "$zs_keymap" vicmd "the keymap of that mode"
+  zs_keys 'ia'
+  assert_eq "$zs_buffer" a
+  assert_eq "$zs_mode" i
+  zs_keys '<Esc>'
+  assert_eq "$zs_mode" n "Esc still leaves insert mode"
+  assert_eq "$zs_keymap" vicmd
+  assert_eq "${zs_v[tp_as_reset_prompt]}" 0 "not run in place of reset-prompt"
+}
+
 test_user_widget_in_normal_mode_after_lazy_bindings() {
   zs_start 'my_widget() { BUFFER=custom }; zle -N my_widget' \
     'zvm_after_lazy_keybindings_commands+=("bindkey -M vicmd \"gz\" my_widget")' || return
