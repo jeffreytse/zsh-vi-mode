@@ -49,3 +49,5 @@ keybindings, and around each change of vi mode: see
 Name your functions and widgets after your extension (`myext_...`), never
 `zvm_...`, which belongs to zsh-vi-mode, and use only the
 [public API](/reference/api).
+
+Then share it: see [Extensions](/extensions).

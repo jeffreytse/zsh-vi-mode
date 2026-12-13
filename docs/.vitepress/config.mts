@@ -103,6 +103,7 @@ export default defineConfig({
       { text: 'Guide', link: '/guide/getting-started', activeMatch: '/guide/' },
       { text: 'How-to', link: '/how-to/custom-escape-key', activeMatch: '/how-to/' },
       { text: 'Reference', link: '/reference/keybindings', activeMatch: '/reference/' },
+      { text: 'Extensions', link: '/extensions' },
       { text: 'Contributing', link: '/contributing' },
       {
         text: `v${version}`,
@@ -121,6 +122,7 @@ export default defineConfig({
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Why ZVM?', link: '/guide/why-zvm' },
           { text: 'Extending zsh-vi-mode', link: '/guide/extending' },
+          { text: 'Extensions', link: '/extensions' },
         ],
       },
       {
