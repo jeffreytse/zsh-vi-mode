@@ -6,7 +6,7 @@ source $ZT_ROOT/tests/lib/session.zsh
 
 setup_file() {
   ZS_DUMP_VARS=(got pid)
-  zs_start 'got=; pid=' \
+  zs_start 'got=; pid=' 'ZVM_DEBUG=true' 'ZVM_DEBUG_FILE=$ZT_DIR/debug.log' \
     'put_cb() { got="$1:$REPLY"; BUFFER=$REPLY; CURSOR=$#BUFFER }' \
     'msg_cb() { got="$1:$REPLY" }' \
     'slow_fn() { sleep ${1:-0.3}; print -r -- "slow $1" }'
@@ -31,6 +31,8 @@ ends() {
   done
   if running $1; then
     print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$1 '$1 == p || $2 == p')"
+    # (TEMPORARY: the async log)
+    print -r -- "$(grep -E 'async|\^C|line' $ZS_DIR/debug.log | tail -8)"
     return 1
   fi
 }
