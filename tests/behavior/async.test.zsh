@@ -75,7 +75,12 @@ test_cancel_kills_the_job() {
   assert_true test -n "$pid"
   assert_true kill -0 $pid
   zs_eval 'zvm_async_cancel 2>$ZT_DIR/cancel.err'
-  zs_sleep 0.3
+  # (gone soon, however slow the machine)
+  local -F until=$(( EPOCHREALTIME + 3 ))
+  while { kill -0 $pid || pgrep -f "sleep $secs" } >/dev/null 2>&1 &&
+    (( EPOCHREALTIME < until )); do
+    zs_sleep 0.05
+  done
   assert_eq "$(<$ZS_DIR/cancel.err)" '' "no error"
   if kill -0 $pid 2>/dev/null; then
     # (what is left, to see why)
@@ -105,7 +110,11 @@ test_the_line_ending_cancels_it() {
   local pid=${zs_v[pid]}
   assert_true kill -0 $pid
   zs_reset 'next line' 9 i
-  zs_sleep 0.3
+  # (gone soon, however slow the machine)
+  local -F until=$(( EPOCHREALTIME + 3 ))
+  while kill -0 $pid 2>/dev/null && (( EPOCHREALTIME < until )); do
+    zs_sleep 0.05
+  done
   assert_false kill -0 $pid 2>/dev/null
   zs_eval ':'
   assert_eq "${zs_v[got]}" '' "no callback on the new line"
