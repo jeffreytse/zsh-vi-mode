@@ -2559,6 +2559,19 @@ function zvm_default_handler() {
     ZVM_KEYS=${extra_keys}
     return
   fi
+  # Esc read together with the keys typed after it (fast typing, a slow
+  # machine, a terminal sending them at once) in visual mode: leave
+  # visual mode, then handle those keys in normal mode, as in insert mode
+  if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) ]]; then
+    local rest=$keys
+    [[ $ZVM_MODE != $ZVM_MODE_VISUAL_BLOCK ]] && rest=${rest#[vV]}
+    if [[ $rest == $'\e'?* ]]; then
+      zvm_exit_visual_mode false
+      zvm_reset_prompt
+      ZVM_KEYS=${rest:1}${extra_keys}
+      return
+    fi
+  fi
   case $REPLY in
     '^['|$ZVM_VI_INSERT_ESCAPE_BINDKEY)
       local zvm_insert_keys=
