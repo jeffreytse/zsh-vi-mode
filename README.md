@@ -1440,6 +1440,31 @@ function zvm_after_select_vi_mode() {
 }
 ```
 
+For example, to show the mode in the prompt, which helps when the
+terminal doesn't change the cursor shape (e.g. PuTTY), set a variable
+from the hook and show it in `PROMPT` or `RPROMPT`. The prompt is
+redrawn on each mode change:
+
+```zsh
+setopt prompt_subst
+RPROMPT='${VI_MODE_INDICATOR}'
+
+function zvm_after_select_vi_mode() {
+  case $ZVM_MODE in
+    $ZVM_MODE_NORMAL) VI_MODE_INDICATOR='%F{green}NORMAL%f';;
+    $ZVM_MODE_INSERT) VI_MODE_INDICATOR='%F{blue}INSERT%f';;
+    $ZVM_MODE_VISUAL) VI_MODE_INDICATOR='%F{yellow}VISUAL%f';;
+    $ZVM_MODE_VISUAL_LINE) VI_MODE_INDICATOR='%F{yellow}V-LINE%f';;
+    $ZVM_MODE_VISUAL_BLOCK) VI_MODE_INDICATOR='%F{yellow}V-BLOCK%f';;
+    $ZVM_MODE_REPLACE) VI_MODE_INDICATOR='%F{red}REPLACE%f';;
+  esac
+}
+```
+
+With a theme or prompt framework that sets `RPROMPT` itself (e.g. an
+Oh My Zsh theme), add the indicator to its prompt after it is loaded,
+e.g. `RPROMPT='${VI_MODE_INDICATOR} '$RPROMPT`.
+
 #### Starship
 
 [Starship](https://starship.rs) tells insert and normal mode apart
