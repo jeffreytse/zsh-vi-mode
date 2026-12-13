@@ -685,6 +685,10 @@ function zvm_async() {
   ZVM_ASYNC_CALLBACK=$1
   shift
   zmodload -F zsh/system p:sysparams 2>/dev/null
+  # Not a job of its own (MONITOR): its own process group could take the
+  # terminal for a moment, and a Ctrl-C then would go to it instead of
+  # the shell, which would neither abandon the line nor cancel the job
+  setopt localoptions nomonitor
   # (it tells its PID first, to be cancelled; then the status and the
   # output, at once when the command ends)
   exec {ZVM_ASYNC_FD}< <(
@@ -7405,7 +7409,7 @@ function zvm_keep_pre_redraw_hook_last() {
 # Start every prompt in the correct vi mode
 function zvm_zle-line-init() {
   # A background job of the line before (Ctrl-C doesn't run
-  # zle-line-finish) is of no use any more (see zvm_init's precmd too)
+  # zle-line-finish) is of no use any more
   [[ -n $ZVM_ASYNC_FD ]] && zvm_async_cancel
   zvm_keep_pre_redraw_hook_last
   ZVM_CHANGE_INSERT=false
@@ -7996,10 +8000,6 @@ function zvm_init() {
   zvm_source_extensions_dir
   zvm_load_extensions
   precmd_functions+=(zvm_load_later_extensions)
-  # A background job of the line before is of no use any more. Before
-  # each prompt, after Ctrl-C too: zle-line-init can miss it then (the
-  # interrupt can still be pending when it starts)
-  precmd_functions+=(zvm_async_cancel)
 
   # Bind again the other plugins' and the user's keys (see above; those
   # of vicmd join the lazy keybindings, after zvm's own)

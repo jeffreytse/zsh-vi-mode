@@ -6,7 +6,7 @@ source $ZT_ROOT/tests/lib/session.zsh
 
 setup_file() {
   ZS_DUMP_VARS=(got pid)
-  zs_start 'got=; pid=' 'ZVM_DEBUG=true' 'ZVM_DEBUG_FILE=$ZT_DIR/debug.log' \
+  zs_start 'got=; pid=' \
     'put_cb() { got="$1:$REPLY"; BUFFER=$REPLY; CURSOR=$#BUFFER }' \
     'msg_cb() { got="$1:$REPLY" }' \
     'slow_fn() { sleep ${1:-0.3}; print -r -- "slow $1" }'
@@ -31,8 +31,6 @@ ends() {
   done
   if running $1; then
     print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$1 '$1 == p || $2 == p')"
-    # (TEMPORARY: the async log)
-    print -r -- "$(grep -E 'async|\^C|line' $ZS_DIR/debug.log | tail -8)"
     return 1
   fi
 }
@@ -68,12 +66,13 @@ test_status_and_functions() {
 
 test_typing_goes_on_while_it_runs() {
   zs_reset '' 0 i
-  zs_eval 'got=; zvm_async msg_cb slow_fn 0.5'
+  # (long enough for typing on a busy machine)
+  zs_eval 'got=; zvm_async msg_cb slow_fn 2'
   zs_keys 'echo hi'
   assert_eq "$zs_buffer" 'echo hi' "typed while the job runs"
   assert_eq "${zs_v[got]}" '' "not done yet"
   wait_got
-  assert_eq "${zs_v[got]}" '0:slow 0.5'
+  assert_eq "${zs_v[got]}" '0:slow 2'
   assert_eq "$zs_buffer" 'echo hi' "the line is kept"
 }
 
