@@ -37,6 +37,12 @@ Please report the following information as possible as you can:
 - ZVM version: 0.x.x
 -->
 
+<!-- TIP: If you use extensions, start a shell with them off first
+(`ZVM_DISABLED_EXTENSIONS=(all)` in your zshrc). If that fixes it, turn
+them back on half at a time to find the one at fault, and report it to
+that extension's author. `zvm_whence <keymap> <keys>` shows which
+extension or file defined a key. -->
+
 ## Configuration
 
 <!--

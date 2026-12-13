@@ -1319,6 +1319,80 @@ ZVM_DISABLED_EXTENSIONS=(my-ext)     # or some, by name
 
 <!-- #endregion extensions -->
 
+Keyword switch handlers
+--------
+<!-- #region keyword-switch-handlers -->
+
+`Ctrl-A` and `Ctrl-X` in normal mode switch the keyword under the cursor
+(numbers, `true`/`false`, `&&`/`||`, weekdays, months...). Each kind of
+keyword is a handler in the `zvm_switch_keyword_handlers` array, tried in
+order. Add your own:
+
+```zsh
+# A handler gets the word under the cursor and "true" (Ctrl-A) or
+# "false" (Ctrl-X). When it handles the word, it prints the replacement
+# (no spaces), then where the replaced part starts and ends in the word.
+function my_switch_env() {
+  local word=$1 increase=$2
+  local -a envs=(dev staging prod)
+  local -i i=${envs[(Ie)$word]}
+  (( i )) || return
+  if $increase; then (( i = i % 3 + 1 )); else (( i = (i + 1) % 3 + 1 )); fi
+  print -r -- $envs[i] 0 $#word
+}
+zvm_switch_keyword_handlers+=(my_switch_env)
+```
+
+With it, `Ctrl-A` on `deploy --to dev` gives `deploy --to staging`.
+
+<!-- #endregion keyword-switch-handlers -->
+
+Public API
+--------
+<!-- #region public-api -->
+
+These are the functions, variables and hooks extensions and your
+configuration can rely on. They follow [Semantic Versioning](https://semver.org):
+they only change in a breaking way in a major release, and something
+going away is deprecated, with a warning, for at least one minor release
+first. Anything else (other `zvm_*` functions and `ZVM_*` variables) is
+internal and may change in any release. The tests check each of them.
+
+Functions:
+
+| Function | Use |
+| --- | --- |
+| `zvm_define_widget <widget> [function]` | define a widget (wrapping an existing one of the same name) |
+| `zvm_bindkey <keymap> <keys> <widget> [args]` | bind keys in `viins`, `vicmd`, `visual` or `viopp` |
+| `zvm_define_command <Name> <function>` | add a `:` command |
+| `zvm_async <callback> <command> [args...]`, `zvm_async_cancel` | run a command in the background |
+| `zvm_whence <keymap> <keys>`, `zvm_whence :<Name>` | show what a key or command runs, and who defined it |
+| `zvm_debug_log <message>` | write to the debug log, when `ZVM_DEBUG` is on |
+| `zvm_select_vi_mode <mode> [reset-prompt]` | switch the vi mode (one of the `ZVM_MODE_*` values) |
+| `zvm_version`, `zvm_system_report` | show the version, and the report for an issue |
+
+Variables:
+
+| Variable | Use |
+| --- | --- |
+| `ZVM_MODE` | the current vi mode: `ZVM_MODE_NORMAL`, `ZVM_MODE_INSERT`, `ZVM_MODE_VISUAL`, `ZVM_MODE_VISUAL_LINE`, `ZVM_MODE_VISUAL_BLOCK` or `ZVM_MODE_REPLACE` |
+| `ZVM_VERSION` | the version of zsh-vi-mode |
+| `ZVM_EXTENSIONS`, `ZVM_EXTENSION_STATUS` | the extensions (`"name version setup [min-version]"`), and their status |
+| `ZVM_DISABLED_EXTENSIONS`, `ZVM_EXTENSIONS_DIR`, `ZVM_QUIET_CONFLICTS` | which extensions load, from where, and conflict warnings |
+| `ZVM_DEBUG`, `ZVM_DEBUG_FILE` | the key trace |
+| `zvm_switch_keyword_handlers` | the `Ctrl-A`/`Ctrl-X` handlers |
+| the options documented in [Configuration](#configuration-function) | settings |
+
+Hooks, each a function you define or an array of commands:
+
+| Function | Array | Runs |
+| --- | --- | --- |
+| `zvm_before_init`, `zvm_after_init` | `zvm_before_init_commands`, `zvm_after_init_commands` | when zsh-vi-mode starts |
+| `zvm_before_lazy_keybindings`, `zvm_after_lazy_keybindings` | `zvm_before_lazy_keybindings_commands`, `zvm_after_lazy_keybindings_commands` | around the normal mode keybindings, the first time normal mode is entered |
+| `zvm_before_select_vi_mode`, `zvm_after_select_vi_mode` | `zvm_before_select_vi_mode_commands`, `zvm_after_select_vi_mode_commands` | around each change of vi mode |
+
+<!-- #endregion public-api -->
+
 Vi Mode Indicator
 --------
 <!-- #region vi-mode-indicator -->
