@@ -685,9 +685,17 @@ function zvm_async() {
   ZVM_ASYNC_CALLBACK=$1
   shift
   zmodload -F zsh/system p:sysparams 2>/dev/null
+  # Not a job of its own (MONITOR): its own process group could take the
+  # terminal for a moment, and a Ctrl-C then would go to it instead of
+  # the shell, which would neither abandon the line nor cancel the job
+  setopt localoptions nomonitor
   # (it tells its PID first, to be cancelled; then the status and the
   # output, at once when the command ends)
   exec {ZVM_ASYNC_FD}< <(
+    # Cancelled (TERM), it ends its processes itself, those started after
+    # the cancel found them too, and at once, not after its command
+    setopt trapsasync
+    trap 'zvm_async_kill_children; exit 143' TERM
     print -r -- ${sysparams[pid]:-0}
     local out
     out=$("$@" </dev/null 2>/dev/null)
@@ -735,6 +743,16 @@ function zvm_async_cancel() {
   fi
   zle -F $fd 2>/dev/null
   exec {fd}<&-
+}
+
+# Kill the processes this (sub)shell started (see zvm_async)
+function zvm_async_kill_children() {
+  local -a reply=()
+  zvm_async_processes ${sysparams[pid]:-0}
+  reply=(${reply[1,-2]})
+  (( $#reply )) || return 0
+  local kill=${commands[kill]:-kill}
+  $kill -TERM $reply 2>/dev/null || kill -TERM $reply 2>/dev/null
 }
 
 # A process and the processes it started, theirs first, in reply
@@ -2558,6 +2576,19 @@ function zvm_default_handler() {
     zvm_reset_prompt
     ZVM_KEYS=${extra_keys}
     return
+  fi
+  # Esc read together with the keys typed after it (fast typing, a slow
+  # machine, a terminal sending them at once) in visual mode: leave
+  # visual mode, then handle those keys in normal mode, as in insert mode
+  if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) ]]; then
+    local rest=$keys
+    [[ $ZVM_MODE != $ZVM_MODE_VISUAL_BLOCK ]] && rest=${rest#[vV]}
+    if [[ $rest == $'\e'?* ]]; then
+      zvm_exit_visual_mode false
+      zvm_reset_prompt
+      ZVM_KEYS=${rest:1}${extra_keys}
+      return
+    fi
   fi
   case $REPLY in
     '^['|$ZVM_VI_INSERT_ESCAPE_BINDKEY)

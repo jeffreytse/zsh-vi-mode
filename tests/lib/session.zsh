@@ -278,11 +278,20 @@ zs_reset() {
   zs_mark
   zpty -wn ZT $'\x03'
   # (generous: a busy CI machine can take a while to redraw)
-  local until=$(( EPOCHREALTIME + 3 )) now=$lines
+  local until=$(( EPOCHREALTIME + 3 )) resend=$(( EPOCHREALTIME + 1 ))
+  local now=$lines
   while (( now <= lines )) && (( EPOCHREALTIME < until )); do
     zs_wait 0.01
     zs_drain
     [[ -f $ZS_DIR/lines ]] && now=$(<$ZS_DIR/lines)
+    # zle can miss a ^C that comes just before it waits for input (more
+    # likely while it also watches a zle -F file descriptor), until the
+    # next key; send it again. (An extra one only abandons the new,
+    # still empty line.)
+    if (( now <= lines && EPOCHREALTIME > resend )); then
+      zpty -wn ZT $'\x03'
+      resend=$(( EPOCHREALTIME + 1 ))
+    fi
   done
   # HISTNO=$HISTCMD: start from the newest history line, even if the
   # line before was a recalled history entry

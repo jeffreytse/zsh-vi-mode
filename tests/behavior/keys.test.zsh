@@ -314,3 +314,25 @@ test_custom_insert_escape_key_of_punctuation() {
   zs_stop
   setup_file
 }
+
+test_esc_and_next_key_at_once_in_visual_mode() {
+  # Esc read together with the next key (typed fast, a slow machine):
+  # leave visual mode, then run that key in normal mode, as zle does
+  zs_reset $'abcd\nef' 1 n
+  zs_keys 'v'
+  raw $'\ex'
+  assert_eq "$zs_buffer:$zs_mode:$zs_cursor" $'acd\nef:n:1' "v, Esc x"
+  zs_reset $'abcd\nef' 1 n
+  zs_keys 'V'
+  raw $'\ex'
+  assert_eq "$zs_buffer:$zs_mode:$zs_cursor" $'acd\nef:n:1' "V, Esc x"
+  zs_reset $'abcd\nef' 1 n
+  zs_keys '<C-v>$'
+  raw $'\ex'
+  assert_eq "$zs_buffer:$zs_mode:$zs_cursor" $'abc\nef:n:2' "Ctrl-V, Esc x"
+  zs_reset $'abcd\nef' 1 n
+  zs_keys '<C-v>$'
+  # (Esc and the state read)
+  zs_send $'\e'; zs_dump
+  assert_eq "$zs_mode" n "Ctrl-V, Esc"
+}
