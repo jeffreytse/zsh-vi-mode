@@ -17,6 +17,24 @@ teardown_file() {
   zs_stop
 }
 
+# Whether a process runs: killed but not reaped yet (a zombie) it doesn't
+running() {
+  kill -0 $1 2>/dev/null && [[ $(ps -o stat= -p $1 2>/dev/null) != Z* ]]
+}
+
+# Wait up to 3 seconds (a slow machine) for a process to end; show it if
+# it doesn't, to see why
+ends() {
+  local -F until=$(( EPOCHREALTIME + 3 ))
+  while running $1 && (( EPOCHREALTIME < until )); do
+    zs_sleep 0.05
+  done
+  if running $1; then
+    print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$1 '$1 == p || $2 == p')"
+    return 1
+  fi
+}
+
 # Read the state until the callback ran (got set), at most 5 seconds
 wait_got() {
   local -F until=$(( EPOCHREALTIME + 5 ))
@@ -75,18 +93,8 @@ test_cancel_kills_the_job() {
   assert_true test -n "$pid"
   assert_true kill -0 $pid
   zs_eval 'zvm_async_cancel 2>$ZT_DIR/cancel.err'
-  # (gone soon, however slow the machine)
-  local -F until=$(( EPOCHREALTIME + 3 ))
-  while { kill -0 $pid || pgrep -f "sleep $secs" } >/dev/null 2>&1 &&
-    (( EPOCHREALTIME < until )); do
-    zs_sleep 0.05
-  done
+  assert_true ends $pid
   assert_eq "$(<$ZS_DIR/cancel.err)" '' "no error"
-  if kill -0 $pid 2>/dev/null; then
-    # (what is left, to see why)
-    print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$pid '$1 == p || $2 == p')"
-  fi
-  assert_false kill -0 $pid 2>/dev/null
   # (nor the command it ran)
   assert_false pgrep -f "sleep $secs"
   zs_eval ':'
@@ -110,12 +118,7 @@ test_the_line_ending_cancels_it() {
   local pid=${zs_v[pid]}
   assert_true kill -0 $pid
   zs_reset 'next line' 9 i
-  # (gone soon, however slow the machine)
-  local -F until=$(( EPOCHREALTIME + 3 ))
-  while kill -0 $pid 2>/dev/null && (( EPOCHREALTIME < until )); do
-    zs_sleep 0.05
-  done
-  assert_false kill -0 $pid 2>/dev/null
+  assert_true ends $pid
   zs_eval ':'
   assert_eq "${zs_v[got]}" '' "no callback on the new line"
 }
