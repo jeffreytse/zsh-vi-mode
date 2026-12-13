@@ -37,6 +37,22 @@ test_sr() {
   assert_eq "$zs_buffer" 'f[a b]'
 }
 
+test_operators_use_zvm_handler() {
+  # (y, d and c were left bound to zle's own operators: classic surround's
+  # ys, ds and cs routed them through zvm by chance, sa, sd and sr don't)
+  zs_reset 'foo bar' 0 n
+  zs_keys 'ciw'
+  assert_eq "$zs_buffer" ' bar'
+  assert_eq "$zs_mode" i "ciw"
+  zs_keys '<Esc>'
+  zs_reset $'one\ntwo\n\nthree' 0 n
+  zs_keys 'yip'
+  assert_eq "$zs_cutbuffer" $'one\ntwo\n' "yip"
+  zs_reset $'one\ntwo\n\nthree' 0 n
+  zs_keys 'dip'
+  assert_eq "$zs_buffer" $'\nthree' "dip"
+}
+
 test_s_alone_still_substitutes() {
   zs_reset 'abc' 1 n
   zs_keys 'sX<Esc>'
