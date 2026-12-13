@@ -692,6 +692,10 @@ function zvm_async() {
   # (it tells its PID first, to be cancelled; then the status and the
   # output, at once when the command ends)
   exec {ZVM_ASYNC_FD}< <(
+    # Cancelled (TERM), it ends its processes itself, those started after
+    # the cancel found them too, and at once, not after its command
+    setopt trapsasync
+    trap 'zvm_async_kill_children; exit 143' TERM
     print -r -- ${sysparams[pid]:-0}
     local out
     out=$("$@" </dev/null 2>/dev/null)
@@ -739,6 +743,16 @@ function zvm_async_cancel() {
   fi
   zle -F $fd 2>/dev/null
   exec {fd}<&-
+}
+
+# Kill the processes this (sub)shell started (see zvm_async)
+function zvm_async_kill_children() {
+  local -a reply=()
+  zvm_async_processes ${sysparams[pid]:-0}
+  reply=(${reply[1,-2]})
+  (( $#reply )) || return 0
+  local kill=${commands[kill]:-kill}
+  $kill -TERM $reply 2>/dev/null || kill -TERM $reply 2>/dev/null
 }
 
 # A process and the processes it started, theirs first, in reply
