@@ -79,6 +79,11 @@
 # ZVM_VI_HIGHLIGHT_EXTRASTYLE:
 # the behavior of highlight extra style (i.e. bold, underline) in vi mode
 #
+# ZVM_VI_HIGHLIGHT_YANK_DURATION:
+# highlight the text just yanked for this many seconds, e.g. 0.2 (default
+# is 0, off). The highlight also goes at the next change, as the one of
+# the text put does
+#
 # For example:
 #   ZVM_VI_HIGHLIGHT_FOREGROUND=green           # Color name
 #   ZVM_VI_HIGHLIGHT_FOREGROUND=#008800         # Hex value
@@ -362,6 +367,8 @@ fi
 # when the user configured the region style themselves)
 ZVM_ZLE_HIGHLIGHT_REGION=
 ZVM_PUT_HIGHLIGHT_STATE=
+# The timer clearing the yank highlight (a file descriptor zle watches)
+ZVM_YANK_HIGHLIGHT_FD=
 
 # Default zvm readkey engines
 ZVM_READKEY_ENGINE_NEX='nex'
@@ -553,6 +560,7 @@ fi
 : ${ZVM_VI_HIGHLIGHT_BACKGROUND:=#cc0000}
 : ${ZVM_VI_HIGHLIGHT_FOREGROUND:=#eeeeee}
 : ${ZVM_VI_HIGHLIGHT_EXTRASTYLE:=default}
+: ${ZVM_VI_HIGHLIGHT_YANK_DURATION:=0}
 : ${ZVM_VI_EDITOR:=${EDITOR:-vim}}
 : ${ZVM_TMPDIR:=${TMPDIR:-/tmp}}
 
@@ -2304,12 +2312,38 @@ function zvm_vi_opp_case() {
 
 # Yank characters of the visual selection
 function zvm_vi_yank() {
+  local -a ranges=()
+  if (( ZVM_VI_HIGHLIGHT_YANK_DURATION > 0 )) && $ZVM_VI_HIGHLIGHT_ENABLED; then
+    local -a reply
+    zvm_selection_ranges
+    ranges=("${reply[@]}")
+  fi
   if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK ]]; then
     zvm_visual_block_cut yank
   else
     zvm_yank
   fi
   zvm_exit_visual_mode ${1:-true}
+  (( $#ranges )) && zvm_highlight_yank "${ranges[@]}"
+  return 0
+}
+
+# The ranges of the visual selection in reply, "start end" each: one,
+# or one for each line of a visual block
+function zvm_selection_ranges() {
+  if [[ $ZVM_MODE != $ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_selection_region
+    reply=("${reply[1]} ${reply[2]}")
+    return
+  fi
+  zvm_visual_block_region
+  local -a block=("${reply[@]}") ranges=()
+  local -i i
+  for ((i=3; i<$#block; i+=2)); do
+    zvm_visual_block_part ${block[1]} ${block[2]} ${block[i]} ${block[i+1]}
+    (( reply[2] > reply[1] )) && ranges+=("${reply[1]} ${reply[2]}")
+  done
+  reply=("${ranges[@]}")
 }
 
 # Put cutbuffer after the cursor
@@ -6257,19 +6291,67 @@ function zvm_sync_zle_highlight_region() {
 # Highlight the text just put (p/P). Like the native vi put, the
 # highlight only lasts until the next change (cursor, buffer or mode).
 function zvm_highlight_put() {
+  # (in place of a yank highlight)
+  [[ $ZVM_PUT_HIGHLIGHT_STATE == yank:* ]] && zvm_clear_put_highlight force
   zvm_highlight custom $1 $2
   ZVM_PUT_HIGHLIGHT_STATE="$ZVM_MODE:$CURSOR:$BUFFER"
+}
+
+# Highlight the text just yanked: zvm_highlight_yank <"start end"...>.
+# It goes at the next change, as the put highlight does, or after
+# ZVM_VI_HIGHLIGHT_YANK_DURATION seconds
+function zvm_highlight_yank() {
+  zvm_highlight ranges "$@"
+  # (the state is taken once the widget is done, see
+  # zvm_clear_put_highlight: the widget may still move the cursor)
+  ZVM_PUT_HIGHLIGHT_STATE=yank:pending
+  zvm_yank_highlight_timer_stop
+  zmodload zsh/zselect 2>/dev/null || return 0
+  local -i cs=$(( ZVM_VI_HIGHLIGHT_YANK_DURATION * 100 ))
+  (( cs > 0 )) || cs=1
+  # A file descriptor that becomes readable (end of file) when the time
+  # is up, without an external command (zselect waits). Not a job of its
+  # own (see zvm_async)
+  setopt localoptions nomonitor
+  exec {ZVM_YANK_HIGHLIGHT_FD}< <(zselect -t $cs)
+  (( ${+widgets[zvm_yank_highlight_timeout]} )) ||
+    zle -N zvm_yank_highlight_timeout
+  zle -F -w $ZVM_YANK_HIGHLIGHT_FD zvm_yank_highlight_timeout
+}
+
+# Stop the timer of the yank highlight, if any
+function zvm_yank_highlight_timer_stop() {
+  [[ -n $ZVM_YANK_HIGHLIGHT_FD ]] || return 0
+  local fd=$ZVM_YANK_HIGHLIGHT_FD
+  ZVM_YANK_HIGHLIGHT_FD=
+  zle -F $fd 2>/dev/null
+  exec {fd}<&-
+}
+
+# The time of the yank highlight is up (a widget zle runs then): clear
+# it, unless something else (e.g. a put) is highlighted since
+function zvm_yank_highlight_timeout() {
+  zvm_yank_highlight_timer_stop
+  [[ $ZVM_PUT_HIGHLIGHT_STATE == yank:* ]] || return 0
+  zvm_clear_put_highlight force
+  zle -R
 }
 
 # Clear the put highlight once anything changed since the put, or
 # always with "force"
 function zvm_clear_put_highlight() {
   [[ -z $ZVM_PUT_HIGHLIGHT_STATE ]] && return
+  # (a yank highlight: changes count from the end of the yank widget)
+  if [[ $ZVM_PUT_HIGHLIGHT_STATE == yank:pending && $1 != force ]]; then
+    ZVM_PUT_HIGHLIGHT_STATE="yank:$ZVM_MODE:$CURSOR:$BUFFER"
+    return
+  fi
   if [[ $1 != force &&
-    $ZVM_PUT_HIGHLIGHT_STATE == "$ZVM_MODE:$CURSOR:$BUFFER" ]]; then
+    ${ZVM_PUT_HIGHLIGHT_STATE#yank:} == "$ZVM_MODE:$CURSOR:$BUFFER" ]]; then
     return
   fi
   ZVM_PUT_HIGHLIGHT_STATE=
+  zvm_yank_highlight_timer_stop
   zvm_highlight clear noredraw
 }
 
@@ -6333,6 +6415,16 @@ function zvm_highlight() {
       zvm_highlight_style "$5" "$4" "$6"
       region=("${ZVM_REGION_HIGHLIGHT[@]}")
       region+=("$bpos $epos $REPLY${ZVM_REGION_HIGHLIGHT_MEMO:+ $ZVM_REGION_HIGHLIGHT_MEMO}")
+      redraw=true
+      ;;
+    ranges)
+      # zvm_highlight ranges <"start end"...>, in the highlight style
+      $ZVM_VI_HIGHLIGHT_ENABLED || return
+      local REPLY= range=
+      zvm_highlight_style
+      for range in "${@:2}"; do
+        region+=("$range $REPLY${ZVM_REGION_HIGHLIGHT_MEMO:+ $ZVM_REGION_HIGHLIGHT_MEMO}")
+      done
       redraw=true
       ;;
     clear)

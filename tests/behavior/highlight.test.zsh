@@ -168,3 +168,90 @@ test_highlighting_turned_off_later() {
   zs_stop
   setup_file
 }
+
+test_yank_not_highlighted_by_default() {
+  zs_reset 'foo bar' 0 n
+  zs_keys 'yiw'
+  zvm_entries
+  assert_eq "$#reply" 0
+}
+
+# A session with ZVM_VI_HIGHLIGHT_YANK_DURATION (#312)
+start_yank_highlight() {
+  zs_stop
+  zs_start 'ZVM_VI_HIGHLIGHT_BACKGROUND=red' 'ZVM_VI_HIGHLIGHT_FOREGROUND=white' \
+    "ZVM_VI_HIGHLIGHT_YANK_DURATION=${1:-0.5}"
+}
+
+test_yank_highlight_goes_after_the_duration() {
+  start_yank_highlight || return
+  zs_reset 'foo bar baz' 5 n
+  zs_keys 'yiw'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '4 7 fg=white,bg=red'"$ZS_MEMO" "the word yanked"
+  assert_eq "$zs_cursor" 4
+  assert_eq "$zs_cutbuffer" 'bar'
+  # (no key typed: the timer clears it while zle waits)
+  zs_sleep 0.8
+  zs_dump
+  zvm_entries
+  assert_eq "$#reply" 0 "gone after the duration"
+  zs_stop
+  setup_file
+}
+
+test_yank_highlight_goes_at_the_next_change() {
+  start_yank_highlight 5 || return
+  zs_reset 'foo bar baz' 0 n
+  zs_keys 'yw'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '0 4 fg=white,bg=red'"$ZS_MEMO"
+  zs_keys 'l'
+  zvm_entries
+  assert_eq "$#reply" 0 "gone after a move"
+  zs_stop
+  setup_file
+}
+
+test_yank_highlight_of_lines_and_visual_modes() {
+  start_yank_highlight 5 || return
+  zs_reset $'one\ntwo\nthree' 5 n
+  zs_keys 'yy'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '4 7 fg=white,bg=red'"$ZS_MEMO" "yy"
+  assert_eq "$zs_cursor" 5 "yy keeps the cursor"
+  zs_reset 'abcdef' 1 n
+  zs_keys 'vlly'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '1 4 fg=white,bg=red'"$ZS_MEMO" "v y"
+  zs_reset $'abcd\nefgh' 1 n
+  zs_keys '<C-v>jly'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" "1 3 fg=white,bg=red$ZS_MEMO|6 8 fg=white,bg=red$ZS_MEMO" "block y"
+  zs_stop
+  setup_file
+}
+
+test_put_after_yank_highlights_only_the_put() {
+  start_yank_highlight 5 || return
+  zs_reset 'foo bar' 0 n
+  zs_keys 'yiwP'
+  assert_eq "$zs_buffer" 'foofoo bar'
+  zvm_entries
+  assert_eq "${(j:|:)reply}" '0 3 fg=white,bg=red'"$ZS_MEMO"
+  zs_stop
+  setup_file
+}
+
+test_yank_highlight_follows_highlighting_off() {
+  zs_stop
+  zs_start 'ZVM_VI_HIGHLIGHT_ENABLED=false' 'ZVM_VI_HIGHLIGHT_YANK_DURATION=5' || return
+  zs_reset 'foo bar' 0 n
+  zs_keys 'yiw'
+  zvm_entries
+  [[ -n $ZS_MEMO ]] || reply=()
+  assert_eq "$#reply" 0
+  assert_eq "$zs_cutbuffer" 'foo'
+  zs_stop
+  setup_file
+}
