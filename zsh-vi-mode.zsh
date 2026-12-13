@@ -7910,6 +7910,9 @@ function zvm_init() {
       exit_oppend_mode_widget=zvm_readkeys_handler
       exit_insert_mode_widget=zvm_readkeys_handler
       exit_visual_mode_widget=zvm_readkeys_handler
+      # (the classic surround keys ys, ds and cs also send y, d and c to
+      # the handler, but s-prefix's don't)
+      default_handler_widget=zvm_readkeys_handler
       ;;
     $ZVM_READKEY_ENGINE_ZLE)
       exit_insert_mode_widget=zvm_exit_insert_mode
