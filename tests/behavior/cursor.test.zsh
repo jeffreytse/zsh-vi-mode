@@ -119,3 +119,18 @@ test_gnu_screen_uses_dcs_passthrough() {
   zs_stop
   setup_file
 }
+
+test_cursor_sequence_not_written_by_another_echo() {
+  # An echo of the user's or another plugin's (a function, or the echo
+  # command): -ne and the escapes came out as text, "-ne \e[6 q" (#297)
+  zs_stop
+  ZS_TERM=xterm-256color
+  zs_start 'echo() { command echo "$@"; }' || return
+  zs_reset 'abc' 0 n
+  zs_mark
+  zs_keys 'i'
+  assert_contains "$ZS_OUT" "$BEAM"
+  assert_not_contains "$ZS_OUT" '-ne'
+  zs_stop
+  setup_file
+}
