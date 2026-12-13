@@ -7405,7 +7405,7 @@ function zvm_keep_pre_redraw_hook_last() {
 # Start every prompt in the correct vi mode
 function zvm_zle-line-init() {
   # A background job of the line before (Ctrl-C doesn't run
-  # zle-line-finish) is of no use any more
+  # zle-line-finish) is of no use any more (see zvm_init's precmd too)
   [[ -n $ZVM_ASYNC_FD ]] && zvm_async_cancel
   zvm_keep_pre_redraw_hook_last
   ZVM_CHANGE_INSERT=false
@@ -7996,6 +7996,10 @@ function zvm_init() {
   zvm_source_extensions_dir
   zvm_load_extensions
   precmd_functions+=(zvm_load_later_extensions)
+  # A background job of the line before is of no use any more. Before
+  # each prompt, after Ctrl-C too: zle-line-init can miss it then (the
+  # interrupt can still be pending when it starts)
+  precmd_functions+=(zvm_async_cancel)
 
   # Bind again the other plugins' and the user's keys (see above; those
   # of vicmd join the lazy keybindings, after zvm's own)
