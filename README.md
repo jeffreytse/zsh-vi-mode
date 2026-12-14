@@ -633,7 +633,10 @@ Auto-detection (first match wins, same order as Neovim's clipboard provider):
 - Windows: `win32yank.exe`, `putclip`/`getclip` (Cygwin), `clip.exe` and
   `powershell.exe Get-Clipboard` (WSL), `clip` and `powershell` (Cygwin, MSYS2)
 - Termux: `termux-clipboard-set` and `termux-clipboard-get`
-- tmux (`$TMUX` set): `tmux load-buffer` and `tmux save-buffer`
+- tmate or tmux (`$TMUX` set): their paste buffer, with `load-buffer` and
+  `save-buffer`. This needs no X or Wayland, so it works on a server or a
+  console. tmux 3.2 or later also passes the buffer to and from the system
+  clipboard, when its `set-clipboard` option allows it.
 
 Only installed programs are detected, not shell functions or aliases of these
 names. To use a function of your own, name it in the override below.
@@ -647,6 +650,16 @@ ZVM_CLIPBOARD_PASTE_CMD='xclip -selection clipboard -o'
 
 One of them can be set alone: it's kept, and the other is detected (or left
 unset, which only turns off that half, e.g. copying with no paste command).
+
+To always use tmux's paste buffer, even where another tool is found (e.g. to
+share it with tmux's copy mode):
+
+```zsh
+ZVM_CLIPBOARD_COPY_CMD='tmux load-buffer -'
+ZVM_CLIPBOARD_PASTE_CMD='tmux save-buffer -'
+```
+
+With tmate, use `tmate` in place of `tmux`.
 
 Keybindings:
 

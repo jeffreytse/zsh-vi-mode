@@ -227,7 +227,8 @@
 # If you don't set these two commands, the plugin will try to detect them
 # automatically for you, in the same order as Neovim: pbcopy, wl-copy,
 # waycopy (Wayland), xsel, xclip (X11), lemonade, doitclient, win32yank,
-# putclip, clip (WSL, Cygwin), termux-clipboard-set and tmux. One set alone
+# putclip, clip (WSL, Cygwin), termux-clipboard-set, tmate and tmux (their
+# buffer, e.g. on a system without X or Wayland). One set alone
 # is kept, and the other detected.
 #
 # ZVM_CLIPBOARD_USE_OSC52
@@ -7507,16 +7508,27 @@ function zvm_clipboard_detect() {
     zvm_exist_program termux-clipboard-get; then
     copy='termux-clipboard-set'
     paste='termux-clipboard-get'
+  elif [[ -n $TMUX ]] && zvm_exist_program tmate &&
+    { [[ ${TMUX%%,*} == */tmate-* ]] || ! zvm_exist_program tmux }; then
+    # tmate (a fork of tmux, with a socket of its own): its buffer
+    copy='tmate load-buffer -'
+    paste='tmate save-buffer -'
   elif [[ -n $TMUX ]] && zvm_exist_program tmux; then
-    # tmux >= 3.2 can also forward the buffer to the system clipboard
+    # tmux >= 3.2 can also forward the buffer to the system clipboard,
+    # and fetch the system clipboard into it before pasting; older ones
+    # use the buffer alone (they have no load-buffer -w nor
+    # refresh-client -l)
     local version=${${(s: :)$(tmux -V 2>/dev/null)}[2]}
     if autoload -Uz is-at-least &&
       is-at-least 3.2 ${version//[^0-9.]/}; then
       copy='tmux load-buffer -w -'
+      # (the buffer as it is when the clipboard can't be fetched, e.g. no
+      # client attached)
+      paste='tmux refresh-client -l && sleep 0.05; tmux save-buffer -'
     else
       copy='tmux load-buffer -'
+      paste='tmux save-buffer -'
     fi
-    paste='tmux refresh-client -l && sleep 0.05 && tmux save-buffer -'
   fi
 
   # A command the user set alone is kept (#349)

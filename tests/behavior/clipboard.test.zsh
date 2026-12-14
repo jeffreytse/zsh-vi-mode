@@ -268,3 +268,34 @@ test_osc52_is_written_to_the_terminal() {
   zs_stop
   setup_file
 }
+
+# A real tmux server's paste buffer, detected inside tmux when no other
+# tool is found (e.g. no X or Wayland): yanks go to it and gp pastes it,
+# also when the system clipboard can't be fetched (no client attached)
+test_tmux_buffer_is_the_clipboard() {
+  (( ${+commands[tmux]} )) || { skip "tmux is not installed"; return }
+  local sock pid
+  local -a tm=(tmux -L zvm-clip-$$ -f /dev/null)
+  $tm new-session -d -s t || { skip "cannot start tmux"; return }
+  sock=$($tm display -p '#{socket_path}') pid=$($tm display -p '#{pid}')
+  zs_stop
+  ZS_ENV=(TMUX=$sock,$pid,0)
+  # (only tmux to find: no pbcopy, xclip...; made once the session's
+  # directory exists, before the first yank detects the commands)
+  zs_start 'ZVM_SYSTEM_CLIPBOARD_ENABLED=true' 'PATH=$ZT_DIR/only-tmux:/bin' || {
+    ZS_ENV=(); $tm kill-server; command rm -f -- $sock; return
+  }
+  mkdir -p $ZS_DIR/only-tmux && ln -s ${commands[tmux]} $ZS_DIR/only-tmux/tmux
+  zs_reset 'echo from-zvm' 0 n
+  zs_keys 'yiw'
+  assert_eq "$($tm save-buffer -)" 'echo' 'yiw goes to the buffer'
+  $tm set-buffer 'from-tmux'
+  zs_reset 'x ' 1 n
+  zs_keys 'gp'
+  assert_eq "$zs_buffer" 'x from-tmux' 'gp pastes the buffer'
+  zs_stop
+  ZS_ENV=()
+  $tm kill-server
+  command rm -f -- $sock
+  setup_file
+}
