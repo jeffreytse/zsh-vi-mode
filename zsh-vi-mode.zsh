@@ -7206,7 +7206,10 @@ function zvm_set_cursor() {
     return
   fi
 
-  echo -ne "$1"
+  # (zsh's own print, which interprets the escapes as echo -e: an echo
+  # function or alias of the user's or another plugin's, or the echo
+  # command, would write "-ne" and the escapes as text)
+  builtin print -n -- "$1"
 }
 
 # Get the escape sequence of cursor style
