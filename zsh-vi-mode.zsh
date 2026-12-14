@@ -1153,6 +1153,12 @@ function zvm_readkeys() {
       # ZVM_KEYTIMEOUT, as Vim does for a mapping, then run the binding
       # matched last (the keys after it are typed again)
       read -t $ZVM_KEYTIMEOUT -k 1 key || break
+    elif [[ $keys == $'\e'* ]]; then
+      # Esc read with keys that only start escape sequences (e.g. Esc [
+      # of alt-[, or of Esc and [ read together on a busy machine): Esc
+      # and those keys, as when no binding starts with them, not keys
+      # to wait for the rest of
+      break
     else
       # The rest of an operator (e.g. ci then "): wait for it
       zvm_enter_oppend_mode
