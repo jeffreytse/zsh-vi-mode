@@ -406,6 +406,15 @@ Movement
 - `gk`  : [count] rows up on the screen, through a long line that wraps
 - `K`   : Open the man page of the command under the cursor, at its option (see [Man Page](#man-page))
 
+After an operator (`c`, `d`, `y`, `g~`, `gu`, `gU`...), typing `v`, `V` or
+`ctrl-v` before the motion forces it, as in Vim (`:help o_v`):
+
+- `v` : Characterwise: an exclusive motion becomes inclusive and an
+  inclusive one exclusive, a linewise one exclusive (`dvb` deletes the
+  word before the cursor and the character under it)
+- `V` : Linewise (`dVw` deletes the whole line)
+- `ctrl-v` : Blockwise, from the cursor to where the motion goes
+  (`d<ctrl-v>j` deletes the column of the cursor on this line and the next)
 
 <!-- #endregion movement -->
 
