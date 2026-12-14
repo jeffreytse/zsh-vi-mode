@@ -115,6 +115,21 @@ test_escape_then_o_or_bracket_typed_by_hand() {
   assert_eq "$zs_mode" n
 }
 
+test_escape_and_start_of_key_code_together() {
+  # Esc+[ or Esc+O arriving together (alt-[, alt-O, or Esc and the next
+  # key read together on a busy machine) only start key codes: leave
+  # insert mode, then [ or O, rather than wait for more keys
+  zs_reset 'abc' 3 i
+  raw $'\e['
+  assert_eq "$zs_mode" n
+  zs_keys 'x'
+  assert_eq "$zs_buffer" 'ab' "keys after it run in normal mode"
+  zs_reset 'abc' 3 i
+  raw $'\eO'
+  assert_eq "$zs_buffer" $'\nabc' "O opens a line above"
+  assert_eq "$zs_mode" i
+}
+
 test_count_insert_with_escape_and_key_together() {
   # The copies of 3aX are typed before the key that came with Esc
   zs_reset 'ab' 0 n
