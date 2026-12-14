@@ -3225,11 +3225,14 @@ function zvm_motion() {
       fi
       ;;
     [fFtT]?)
-      local -A widgets=(f vi-find-next-char t vi-find-next-char-skip
+      # (not named widgets: a local would hide zle's $widgets from the
+      # widget called, and a wrapper of it, as zsh-autosuggestions', that
+      # looks up the original widget there would find none and do nothing)
+      local -A finds=(f vi-find-next-char t vi-find-next-char-skip
         F vi-find-prev-char T vi-find-prev-char-skip)
       # zle's own find, so that ; and , repeat it (it reads the character)
       zle -U -- "${motion[2]}"
-      zle ${widgets[${motion[1]}]} -n $count || return 1
+      zle ${finds[${motion[1]}]} -n $count || return 1
       ;;
     ';'|',')
       if [[ $motion == ';' ]]; then
