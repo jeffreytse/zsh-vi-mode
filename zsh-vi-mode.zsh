@@ -986,6 +986,39 @@ function zvm_escape_sequence_complete() {
   esac
 }
 
+# Whether the keys are a whole key code a terminal sends for a key (not
+# an alt-chord, Esc and a key): a CSI (Esc [, parameters, a final
+# character, as for alt-left: Esc [ 1 ; 3 D), the Linux console's F1-F5
+# (Esc [ [ and a letter) or an SS3 (Esc O and a capital letter, as for F1)
+function zvm_is_key_code() {
+  setopt localoptions extendedglob
+  local csi=$'\e\\[[0-9:;<=>?]#[ -/]#[@-~]'
+  [[ $1 == ${~csi} || $1 == $'\e[['[A-Za-z] || $1 == $'\eO'[A-Z] ]]
+}
+
+# A key code nothing is bound to (e.g. alt-left or ctrl-left, when not
+# bound) does nothing, rather than run as Esc and the keys after it,
+# which in normal mode would be commands (Esc [ 1 ; 3 D: D deletes to
+# the end of the line; #288). With the NEX engine zvm_readkeys runs it
+# for such a key code; with the ZLE engine it is bound to Esc [ and Esc
+# O, the start of every one, and reads the rest: what isn't a key code
+# (Esc typed before [ or O) runs as Esc and the keys after it.
+function zvm_key_code() {
+  local keys=${ZVM_KEYS:-$KEYS} k widget
+  while ! zvm_escape_sequence_complete "$keys"; do
+    read -t $ZVM_ESCAPE_KEYTIMEOUT -k 1 k || break
+    keys+=$k
+  done
+  zvm_is_key_code "$keys" && return 0
+  zle -U -- "${keys:1}"
+  local -a words
+  zvm_bindkey_output -M $KEYMAP -- $'\e'
+  words=(${(z)REPLY})
+  widget=${words[-1]}
+  [[ -n $widget && $widget != (undefined-key|zvm_key_code) ]] && zle $widget
+  return 0
+}
+
 # A lone Esc doesn't wait for more keys (see zvm_readkeys), so a binding
 # of Esc Esc (e.g. oh-my-zsh's sudo plugin) would only run for two Escs
 # arriving at once. As zle and Vim do after waiting for it, an Esc within
@@ -1090,8 +1123,15 @@ function zvm_readkeys() {
       result=("${retval[@]}")
     fi
 
-    # No binding starts with the keys: the last key isn't part of one
-    (( $#result )) || break
+    # No binding starts with the keys: the last key isn't part of one.
+    # A terminal's key code that came alone does nothing (see
+    # zvm_key_code)
+    if (( ! $#result )); then
+      if [[ $keys == "$key" ]] && zvm_is_key_code "$keys"; then
+        key=; widget=zvm_key_code
+      fi
+      break
+    fi
 
     key=
     if [[ ${result[1]} == "$keys" ]]; then
@@ -7898,6 +7938,7 @@ function zvm_init() {
   zvm_define_widget zvm_visual_exchange_corners
   zvm_define_widget zvm_vi_end_of_line
   zvm_define_widget zvm_double_escape
+  zvm_define_widget zvm_key_code
   zvm_define_widget zvm_open_line_below
   zvm_define_widget zvm_open_line_above
   zvm_define_widget zvm_insert_bol
@@ -8115,6 +8156,12 @@ function zvm_init() {
       exit_insert_mode_widget=zvm_exit_insert_mode
       exit_visual_mode_widget=zvm_exit_visual_mode
       default_handler_widget=zvm_default_handler
+      # Key codes nothing is bound to (see zvm_key_code)
+      local km
+      for km in viins vicmd visual; do
+        zvm_bindkey $km '^[[' zvm_key_code
+        zvm_bindkey $km '^[O' zvm_key_code
+      done
       ;;
   esac
 

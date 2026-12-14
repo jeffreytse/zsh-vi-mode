@@ -71,6 +71,50 @@ test_escape_and_unbound_key_together() {
   assert_eq "$zs_cursor" 0
 }
 
+# A key code no binding takes (e.g. alt-left: Esc [ 1 ; 3 D) does
+# nothing: it isn't Esc and then commands of normal mode (D would delete
+# to the end of the line) (#288)
+test_unbound_key_codes_do_nothing() {
+  local seq mode
+  for mode in i n; do
+    for seq in $'\e[1;3D' $'\e[1;3C' $'\e[1;3B' $'\e[1;5D' $'\e[1;5C' \
+      $'\e[3;5~' $'\e[15~' $'\eOP' $'\e[[A'; do
+      zs_reset 'abc def' 4 $mode
+      raw "$seq"
+      assert_eq "$zs_buffer" 'abc def' "${(V)seq} in mode $mode"
+      assert_eq "$zs_mode" $mode "${(V)seq} keeps mode $mode"
+      assert_eq "$zs_cursor" 4 "${(V)seq} in mode $mode doesn't move"
+    done
+  done
+}
+
+test_bound_key_code_still_runs() {
+  zs_reset 'abc def' 4 i
+  zs_eval 'bindkey -M viins "^[[1;5D" my_mark'
+  raw $'\e[1;5D'
+  zs_eval 'bindkey -M viins -r "^[[1;5D"'
+  assert_eq "$zs_buffer" 'abc def <mark>'
+  assert_eq "$zs_mode" i
+}
+
+test_escape_then_o_or_bracket_typed_by_hand() {
+  # Esc, then O a moment later, still opens a line above (with the ZLE
+  # engine, Esc O starts every SS3 key code, which zvm reads)
+  zs_reset 'abc' 3 i
+  zs_send $'\e'
+  zs_sleep 0.1
+  zs_keys 'Ox'
+  assert_eq "$zs_buffer" $'x\nabc'
+  assert_eq "$zs_mode" i
+  # Esc, then [ a moment later: leaves insert mode
+  zs_reset 'abc' 3 i
+  zs_send $'\e'
+  zs_sleep 0.1
+  raw '['
+  assert_eq "$zs_buffer" 'abc'
+  assert_eq "$zs_mode" n
+}
+
 test_count_insert_with_escape_and_key_together() {
   # The copies of 3aX are typed before the key that came with Esc
   zs_reset 'ab' 0 n

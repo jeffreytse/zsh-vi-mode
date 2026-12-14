@@ -980,6 +980,18 @@ The ZLE engine can't tell a standalone escape apart from the escape
 sequences of arrow keys and bracketed paste any sooner, so it waits for
 the whole `ZVM_KEYTIMEOUT` before leaving insert mode.
 
+A key code that nothing is bound to, such as `alt-left` (`^[[1;3D`) or
+`ctrl-right` (`^[[1;5C`), does nothing in either engine. An alt-chord the
+terminal sends as escape and then a key (e.g. `alt-b` as `^[b`, or
+`alt-left` as `^[^[[D` when iTerm2's option key sends `Esc+`) is escape
+followed by that key, as in Vim: it leaves insert mode. Bind it to give it
+a use of its own:
+
+```zsh
+bindkey -M viins '^[b' backward-word
+bindkey -M viins '^[[1;5D' backward-word
+```
+
 <!-- #endregion readkey-engine -->
 
 Configuration Function
