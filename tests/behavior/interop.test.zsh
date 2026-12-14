@@ -394,6 +394,28 @@ test_autosuggestion_accepted_at_end_of_line() {
   assert_eq "$zs_buffer" 'echo hello world' "<C-e> accepts"
 }
 
+# An operator with f, t, F or T moves with zle's find widgets, which
+# zsh-autosuggestions wraps: the wrapper looks the original widget up in
+# $widgets, so zvm mustn't hide it behind a local of that name (#480)
+test_operator_find_motions_with_autosuggestions() {
+  start_with_autosuggestions || return
+  zs_reset 'xecho foo bar' 0 n
+  zs_keys 'df '
+  assert_eq "$zs_buffer" 'foo bar' 'df<Space>'
+  zs_reset 'xecho foo bar' 0 n
+  zs_keys 'dt '
+  assert_eq "$zs_buffer" ' foo bar' 'dt<Space>'
+  zs_reset 'xecho foo bar' 0 n
+  zs_keys 'cfoX<Esc>'
+  assert_eq "$zs_buffer" 'X foo bar' 'cfo'
+  zs_reset 'xecho foo bar' 12 n
+  zs_keys 'dFo'
+  assert_eq "$zs_buffer" 'xecho for' 'dFo'
+  zs_reset 'xecho foo bar' 0 n
+  zs_keys 'd2fo'
+  assert_eq "$zs_buffer" 'o bar' 'd2fo'
+}
+
 # check_append_with_suggestion  -- A with a suggestion shown appends to
 # what was typed: the suggestion stays, the cursor after the last
 # character typed (#356)
