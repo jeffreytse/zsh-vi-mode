@@ -1,0 +1,84 @@
+# v, V and CTRL-V between an operator and its motion force the motion
+# characterwise, linewise or blockwise (:help o_v, #293). Neovim gives the
+# expectations (make fixtures).
+
+# --- v: an exclusive motion becomes inclusive ---
+dvb 29 sudo apt-install idontwantthis
+dvb 8 abc def ghi
+dvb 0 abc def ghi
+dvw 4 abc def ghi
+dv2w 4 abc def ghi
+d2vw 4 abc def ghi
+dvh 2 abc\nxyz
+dvl 1 abc\nxyz
+dv0 4 abc def ghi
+dv^ 4 abc def ghi
+dvFd 8 abc def ghi
+dvth 4 abc def ghi
+dv/g<CR> 4 abc def ghi
+dvw 2   abc def\nxyz uvw
+
+# --- v: an inclusive motion becomes exclusive ---
+dve 4 abc def ghi
+dvfh 4 abc def ghi
+dvtg 4 abc def ghi
+dv$ 4 abc def ghi
+dv$ 10 abc def ghi
+dv% 2 a (b) c
+gUvw 4 abc def ghi
+cvwX<Esc> 4 abc def ghi
+
+# --- v at the end of a line: l and w stop at the last character ---
+dvl 2 abc\nxyz
+dvl 10 abc def ghi
+dvw 4 abc def\nxyz uvw
+dvw 4 abc d\nxyz
+dv3w 0 abc\n  def\nxyz
+dve 0 a\nx yz
+dve 2   a\nx yz
+
+# --- v: a linewise motion becomes exclusive ---
+dvj 4 abc def\nxyz uvw
+dvk 12 abc def\nxyz uvw
+dvj 5 abc\ndef\nxyz
+dvd 5 abc\ndef\nxyz
+dv_ 5 abc\ndef\nxyz
+dv2_ 5 abc\ndef\nxyz
+dv+ 5 abc\ndef\nxyz
+dvG 0 abc\ndef\nxyz
+dvgg 1 abc\ndef\nxyz
+
+# --- V: linewise ---
+dVw 4 abc def ghi
+dVl 4 abc def\nxyz uvw
+dVe 5 abc\ndef\nxyz
+
+# --- CTRL-V: blockwise ---
+d<C-v>j 4 abc def\nxyz uvw
+d<C-v>e 4 abc def\nxyz uvw
+d<C-v>h 5 abc def\nxyz uvw
+d<C-v>k 12 abc def\nxyz uvw
+y<C-v>jP 4 abc def\nxyz uvw
+c<C-v>jX<Esc> 4 abc def\nxyz uvw
+gU<C-v>j 4 abc def\nxyz uvw
+
+# --- The last one typed counts; counts around them multiply ---
+dvvw 4 abc def ghi
+dvVw 4 abc def ghi
+d<C-v>vw 0 a b c d e f g h i j k l m n
+d2v3w 0 a b c d e f g h i j k l m n
+2dv3w 0 a b c d e f g h i j k l m n
+d2v0 0 a b c d e f g h i j k l m n
+
+# --- Text objects ---
+dviw 4 abc def ghi
+dvaw 4 abc def ghi
+dvi( 4 a (bcd) e
+dva( 4 a (bcd) e
+dVi( 5 x\na (b\nc) e\ny
+dvip 5 x\na (b\nc) e\ny
+d<C-v>i( 5 x\na (b\nc) e\ny
+
+# --- Repeat ---
+dvw. 4 abc def ghi
+d<C-v>j. 4 abc def\nxyz uvw

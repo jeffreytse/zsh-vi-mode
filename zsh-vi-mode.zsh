@@ -3406,15 +3406,19 @@ function zvm_search() {
 
 # The range an operator works on with a motion:
 #   zvm_operator_range <operator> <motion> <count> [<count given>]
+#     [<force: v, V or CTRL-V>]
 # reply=(start end type cursor) in the caller's reply: the text from
 # start up to end (not included), whole lines when the type is linewise,
-# and where the motion moved the cursor. The cursor itself doesn't move.
+# a block from the cursor to where the motion went when it is block, and
+# where the motion moved the cursor. The cursor itself doesn't move.
 # Returns 1 when the motion fails; a range that covers nothing (e.g. $ on
-# an empty line) has the same start and end.
+# an empty line) has the same start and end. A force makes the motion
+# characterwise (v: linewise becomes exclusive, and exclusive and
+# inclusive swap), linewise (V) or blockwise (CTRL-V), as in Vim.
 function zvm_operator_range() {
   local op=$1 motion=$2
   local -i count=$3 start=$CURSOR end
-  local given=${4:-true} type REPLY
+  local given=${4:-true} force=$5 type REPLY
   local -i size=$#BUFFER
 
   # cw and cW in a word change up to its end, as ce and cE do, but a
@@ -3438,26 +3442,51 @@ function zvm_operator_range() {
       end=$CURSOR
       CURSOR=$start
     fi
-    reply=($start $(( end + 1 )) inclusive $end)
-    return 0
+    type=inclusive
+  else
+    # Word motions may end past the last character: give them room (it
+    # also keeps zsh-autosuggestions' suggestion out of their way)
+    local room=false
+    [[ $motion == (w|W|e|E|b|B|ge|gE) ]] && room=true
+    $room && BUFFER+=$'\0'
+    zvm_motion "$motion" $count $given
+    local -i ok=$?
+    type=$REPLY end=$CURSOR
+    $room && BUFFER[-1]=''
+    CURSOR=$start
+    (( ok == 0 )) || return 1
+    (( end > size )) && end=size
   fi
-
-  # Word motions may end past the last character: give them room (it
-  # also keeps zsh-autosuggestions' suggestion out of their way)
-  local room=false
-  [[ $motion == (w|W|e|E|b|B|ge|gE) ]] && room=true
-  $room && BUFFER+=$'\0'
-  zvm_motion "$motion" $count $given
-  local -i ok=$?
-  type=$REPLY end=$CURSOR
-  $room && BUFFER[-1]=''
-  CURSOR=$start
-  (( ok == 0 )) || return 1
-  (( end > size )) && end=size
 
   local -i from=start to=end
   (( end < start )) && from=end to=start
   local nl=$'\n'
+
+  # w and W over the end of a line stop at the end of the last word moved
+  # over, not at the first one of the next line
+  if [[ $type == exclusive && $motion == [wW] &&
+    ${BUFFER:$from:$((to-from))} == *$nl* ]]; then
+    local moved=${BUFFER:$from:$((to-from))}
+    local rest=${moved##*$nl}
+    [[ -z ${rest//[[:blank:]]/} ]] && (( to -= $#rest + 1 ))
+  fi
+
+  case $force in
+    v)
+      if [[ $type != exclusive ]]; then
+        type=exclusive
+      elif (( to > from )) && [[ ${BUFFER:$((to-1)):1} != $nl ]] &&
+        { (( to == size )) || [[ ${BUFFER:$to:1} == $nl ]] }; then
+        # (an exclusive end at the end of a line, as l and w get there,
+        # is the last character, inclusive, to Vim: now left out)
+        (( to-- ))
+      else
+        type=inclusive
+      fi
+      ;;
+    V) type=linewise;;
+    $'\x16') type=block;;
+  esac
 
   case $type in
     inclusive)
@@ -3465,13 +3494,6 @@ function zvm_operator_range() {
       (( to > size )) && to=size
       ;;
     exclusive)
-      # w and W over the end of a line stop at the end of the last word
-      # moved over, not at the first one of the next line
-      if [[ $motion == [wW] && ${BUFFER:$from:$((to-from))} == *$nl* ]]; then
-        local moved=${BUFFER:$from:$((to-from))}
-        local rest=${moved##*$nl}
-        [[ -z ${rest//[[:blank:]]/} ]] && (( to -= $#rest + 1 ))
-      fi
       # Ending at the start of a line, the range ends with the line
       # before; starting at or before its first non-blank character too,
       # it takes whole lines
@@ -3520,6 +3542,15 @@ function zvm_operator_apply() {
     $ZVM_RANGE_SELECT_ONLY && return 1
     (( to > from )) && (( to-- ))
     zvm_shift_lines $op $from $to
+    return 0
+  fi
+
+  # A block from the cursor to where the motion went (CTRL-V)
+  if [[ $type == block ]]; then
+    zvm_select_vi_mode $ZVM_MODE_VISUAL_BLOCK false
+    MARK=$start CURSOR=$end
+    $ZVM_RANGE_SELECT_ONLY && return 0
+    zvm_operator_selection $op
     return 0
   fi
 
@@ -3747,26 +3778,44 @@ function zvm_range_more() {
 }
 
 # Read the keys of an operator: zvm_range_read <keys typed so far>, with
-# reply=(operator count rest widget) in the caller's reply: the operator
-# (c, d, y, g~, gu, gU, >, <, or v and V in visual mode), the count typed
-# after it, the rest (a motion or a text object, not yet with the
-# character of f, t, F and T or the text of / and ?) and a widget bound
+# reply=(operator count rest widget force) in the caller's reply: the
+# operator (c, d, y, g~, gu, gU, >, <, or v and V in visual mode), the
+# count typed after it, the rest (a motion or a text object, not yet with
+# the character of f, t, F and T or the text of / and ?), a widget bound
 # to the rest in operator pending mode by a user or a plugin (e.g.
-# vi-motions). Returns 1 when the keys are cancelled (Esc).
+# vi-motions), and v, V or CTRL-V when typed before the motion to force
+# it characterwise, linewise or blockwise (Vim's o_v, o_V and o_CTRL-V).
+# Returns 1 when the keys are cancelled (Esc).
 function zvm_range_read() {
-  local keys=$1 op typed REPLY=
-  local -i oplen=1
+  local keys=$1 op typed force= num REPLY=
+  local ctrl_v=$'\x16'
+  local -i oplen=1 at product=1 counted=0
   zvm_enter_oppend_mode false
   [[ $keys == g* ]] && oplen=2
   while (( $#keys <= oplen )); do zvm_range_more; done
   op=${keys:0:$oplen}
 
-  # A count (not starting with 0, which is a motion), then what it counts
-  while [[ ${keys:$oplen} == [1-9]* && ${keys:$oplen} != *[^0-9]* ]]; do
-    zvm_range_more
+  # A count (not starting with 0, which is a motion), then what it counts.
+  # v, V or CTRL-V may come before the motion (the last one typed
+  # counts), with a count before and after them: the counts multiply.
+  at=oplen
+  while true; do
+    while [[ ${keys:$at} == [1-9]* && ${keys:$at} != *[^0-9]* ]]; do
+      zvm_range_more
+    done
+    if [[ ${keys:$at} == [1-9]* ]]; then
+      num=${${keys:$at}%%[^0-9]*}
+      (( product *= num, counted = 1, at += $#num ))
+    fi
+    [[ $op == [vV] ]] && break
+    (( $#keys > at )) || zvm_range_more
+    [[ ${keys:$at:1} == [vV$ctrl_v] ]] || break
+    force=${keys:$at:1}
+    (( at++ ))
+    (( $#keys > at )) || zvm_range_more
   done
-  [[ ${keys:$oplen} == [1-9]* ]] && typed=${${keys:$oplen}%%[^0-9]*}
-  local rest=${keys:$((oplen+$#typed))}
+  (( counted )) && typed=$product
+  local rest=${keys:$at}
 
   # A motion or text object bound by a user or a plugin: read on while
   # the keys only start such bindings
@@ -3790,7 +3839,7 @@ function zvm_range_read() {
   local escaped=$REPLY
   local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
   [[ $escaped =~ $escape_pattern ]] && return 1
-  reply=($op "$typed" "$rest" "$widget")
+  reply=($op "$typed" "$rest" "$widget" "$force")
 }
 
 # The range of a text object at the cursor, in the caller's reply as
@@ -3867,6 +3916,7 @@ function zvm_range_handler() {
   local -a reply
   zvm_range_read "$1" || return $ZVM_RANGE_HANDLER_RET_CANCEL
   local op=${reply[1]} typed=${reply[2]} rest=${reply[3]} widget=${reply[4]}
+  local force=${reply[5]}
 
   if [[ $op == [vV] ]]; then
     zvm_range_visual "$op$typed$rest" $leading
@@ -3896,11 +3946,37 @@ function zvm_range_handler() {
   if [[ $rest == [ia]? ]]; then
     zvm_range_object ${rest[1]} "${rest[2]}" $count ||
       return $ZVM_RANGE_HANDLER_RET_CANCEL
-    zvm_operator_apply $op ${reply[1]} ${reply[2]} ${reply[3]} ${reply[1]} ||
+    local -i from=${reply[1]} to=${reply[2]}
+    local type=${reply[3]}
+    # Forced characterwise, a linewise object ends at the start of its
+    # last line and an inclusive one leaves its last character out;
+    # linewise or blockwise, it takes its lines or the block from its
+    # first character to its last
+    case $force in
+      v)
+        if [[ $type == linewise ]]; then
+          zvm_line_at $to
+          to=${reply[1]}
+        else
+          (( to > from )) && (( to-- ))
+        fi
+        type=exclusive
+        ;;
+      V) type=linewise;;
+      $'\x16')
+        type=block
+        CURSOR=$from
+        (( to > from )) && (( to-- ))
+        ;;
+    esac
+    # (where the "motion" went: the block's other corner, else the start)
+    local -i went=$from
+    [[ $type == block ]] && went=$to
+    zvm_operator_apply $op $from $to $type $went ||
       return $ZVM_RANGE_HANDLER_RET_CANCEL
     $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
     [[ $op != y ]] &&
-      zvm_record_change "${${given:#false}:+$count}" "$op$rest" $insert
+      zvm_record_change "${${given:#false}:+$count}" "$op$force$rest" $insert
     return $ZVM_RANGE_HANDLER_RET_OK
   fi
 
@@ -3948,13 +4024,13 @@ function zvm_range_handler() {
     motion+=$key
   fi
 
-  zvm_operator_motion $op "${motion%$'\r'}" $count $given ||
+  zvm_operator_motion $op "${motion%$'\r'}" $count $given "$force" ||
     return $ZVM_RANGE_HANDLER_RET_CANCEL
   $ZVM_RANGE_SELECT_ONLY && return $ZVM_RANGE_HANDLER_RET_OK
   if [[ $op != y ]]; then
-    local changed=$op$motion
-    [[ $motion == _ ]] && changed=$op$op
-    [[ $op == g? && $motion == _ ]] && changed=$op${op[2]}
+    local changed=$op$force$motion
+    [[ $motion == _ ]] && changed=$op$force$op
+    [[ $op == g? && $motion == _ ]] && changed=$op$force${op[2]}
     zvm_record_change "${${given:#false}:+$count}" "$changed" $insert
   fi
   return $ZVM_RANGE_HANDLER_RET_OK
