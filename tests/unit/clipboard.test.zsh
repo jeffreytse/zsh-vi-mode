@@ -126,10 +126,53 @@ test_tmux_new_enough_forwards_to_system_clipboard() {
 }
 
 test_tmux_old_version() {
+  # (no load-buffer -w nor refresh-client -l before 3.2: the buffer alone)
   stub tmux 'echo "tmux 3.1c"'
   TMUX=/tmp/tmux-1/default,1,0
   detect
-  assert_eq "${REPLY%% |*}" "tmux load-buffer -"
+  assert_eq "$REPLY" "tmux load-buffer - | tmux save-buffer -"
+}
+
+test_tmux_new_enough_fetches_system_clipboard_to_paste() {
+  stub tmux 'echo "tmux 3.4"'
+  TMUX=/tmp/tmux-1/default,1,0
+  detect
+  assert_eq "${REPLY#*| }" "tmux refresh-client -l && sleep 0.05; tmux save-buffer -"
+}
+
+test_tmate_by_its_socket() {
+  stub tmate; stub tmux 'echo "tmux 3.4"'
+  TMUX=/tmp/tmate-1000/abc,12,0
+  detect
+  assert_eq "$REPLY" "tmate load-buffer - | tmate save-buffer -"
+}
+
+test_tmate_without_tmux() {
+  stub tmate
+  TMUX=/run/user/1000/sock,12,0
+  detect
+  assert_eq "$REPLY" "tmate load-buffer - | tmate save-buffer -"
+}
+
+test_tmux_over_tmate_in_a_tmux_session() {
+  stub tmate; stub tmux 'echo "tmux 3.1c"'
+  TMUX=/tmp/tmux-1/default,1,0
+  detect
+  assert_eq "$REPLY" "tmux load-buffer - | tmux save-buffer -"
+}
+
+test_tmate_needs_TMUX() {
+  stub tmate
+  detect
+  assert_eq "$REPLY" " | "
+}
+
+test_tmux_buffer_without_x_or_wayland() {
+  # X and Wayland tools without a display aren't used: tmux's buffer is
+  stub xclip; stub wl-copy; stub wl-paste; stub tmux 'echo "tmux 3.1c"'
+  TMUX=/tmp/tmux-1/default,1,0
+  detect
+  assert_eq "$REPLY" "tmux load-buffer - | tmux save-buffer -"
 }
 
 test_tmux_needs_TMUX() {
