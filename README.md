@@ -359,6 +359,21 @@ History
 - `/`        : Search backward in history
 - `n`        : Repeat the last `/`
 
+`alt-.` (insert the last word, as in Zsh's emacs mode) isn't bound by
+default: the terminal sends it as escape and then `.`, which is how Vim
+users leave insert mode and repeat the last change. To use it, bind it in
+your `.zshrc`, in insert mode and, appending after the cursor, in normal
+mode:
+
+```zsh
+bindkey -M viins '\e.' insert-last-word
+
+function append-last-word() { (( ++CURSOR )); zle insert-last-word }
+zle -N append-last-word
+bindkey -M vicmd '\e.' append-last-word
+```
+
+Pressing it again inserts the last word of an earlier command instead.
 
 <!-- #endregion history -->
 
