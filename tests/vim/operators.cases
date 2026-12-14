@@ -59,6 +59,11 @@ cfoX<Esc> 0 hello world
 ctoX<Esc> 0 hello world
 cwX<Esc> 3 foo   bar
 clX<Esc> 1 abc
+# A count changes that many characters (#282)
+2clX<Esc> 0 fd "hello world"
+c2lX<Esc> 0 fd "hello world"
+2sX<Esc> 0 fd "hello world"
+2clX<Esc>0. 0 fd "hello world"
 
 # --- Yank -----------------------------------------------------------------
 yw 0 foo bar
