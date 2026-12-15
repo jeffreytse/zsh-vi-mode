@@ -536,7 +536,7 @@ check_mode_prompt() {
   assert_prompt a INS
   # The change operator enters insert mode after its motion
   local keys
-  for keys in cw ciw cc 'c$' vc; do
+  for keys in cw cW ce cE ciw cc C 'c$' 'c^' vc; do
     assert_prompt $'\e' NRM
     assert_prompt $keys INS
   done
