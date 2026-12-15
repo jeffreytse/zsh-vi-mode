@@ -32,6 +32,34 @@ test_old_zsh_gets_256_colors() {
   assert_eq "$REPLY" 'fg=231,bg=160,bold'
 }
 
+test_empty_colours_are_left_out() {
+  ZVM_HIGHLIGHT_TRUE_COLOR=true
+  ZVM_VI_HIGHLIGHT_FOREGROUND= ZVM_VI_HIGHLIGHT_BACKGROUND='#4e4e4e'
+  ZVM_VI_HIGHLIGHT_EXTRASTYLE=default
+  zvm_highlight_style
+  assert_eq "$REPLY" 'bg=#4e4e4e' "no foreground: the text keeps its colour"
+  ZVM_VI_HIGHLIGHT_EXTRASTYLE=bold
+  zvm_highlight_style
+  assert_eq "$REPLY" 'bg=#4e4e4e,bold' "with an extra style"
+  ZVM_VI_HIGHLIGHT_FOREGROUND=white ZVM_VI_HIGHLIGHT_BACKGROUND=
+  ZVM_VI_HIGHLIGHT_EXTRASTYLE=default
+  zvm_highlight_style
+  assert_eq "$REPLY" 'fg=white' "no background"
+  ZVM_VI_HIGHLIGHT_FOREGROUND=
+  zvm_highlight_style
+  assert_eq "$REPLY" standout "nothing at all still shows the selection"
+  ZVM_HIGHLIGHT_TRUE_COLOR=false ZVM_VI_HIGHLIGHT_BACKGROUND='#4e4e4e'
+  zvm_highlight_style
+  assert_eq "$REPLY" 'bg=59' "256 colours, the empty foreground left out"
+}
+
+test_default_colours() {
+  local out=$(zsh -f -c 'source $1; print -r -- "[$ZVM_VI_HIGHLIGHT_FOREGROUND] [$ZVM_VI_HIGHLIGHT_BACKGROUND]"' _ $ZT_PLUGIN)
+  assert_eq "$out" '[] [#4e4e4e]' "no foreground of its own, a neutral gray"
+  out=$(ZVM_VI_HIGHLIGHT_FOREGROUND= zsh -f -c 'source $1; print -r -- "[$ZVM_VI_HIGHLIGHT_FOREGROUND]"' _ $ZT_PLUGIN)
+  assert_eq "$out" '[]' "an empty foreground set before loading stays empty"
+}
+
 test_true_color_detected_from_zsh_version() {
   autoload -Uz is-at-least
   if is-at-least 5.7; then

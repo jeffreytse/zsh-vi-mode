@@ -178,9 +178,9 @@ test_user_widget_in_normal_mode_after_lazy_bindings() {
 if [[ -n $ZS_MEMO ]]; then
   ZVM_ENTRY="*${(b)ZS_MEMO}"
 elif is-at-least 5.7; then
-  ZVM_ENTRY="*${(b):-fg=#eeeeee,bg=#cc0000}"
+  ZVM_ENTRY="*${(b):-bg=#4e4e4e}"
 else
-  ZVM_ENTRY='*fg=231,bg=160'
+  ZVM_ENTRY='*bg=59'
 fi
 zsh_entries() {
   reply=(${zs_region_highlight:#$~ZVM_ENTRY})
@@ -203,9 +203,9 @@ painted_entries() {
 
 # zvm's default selection colours (256 colours before zsh 5.7)
 if is-at-least 5.7; then
-  ZVM_COLOURS="fg=#eeeeee,bg=#cc0000"
+  ZVM_COLOURS="bg=#4e4e4e"
 else
-  ZVM_COLOURS='fg=231,bg=160'
+  ZVM_COLOURS='bg=59'
 fi
 
 # assert_selection_on_top <start> <end>  -- the selection is drawn on top

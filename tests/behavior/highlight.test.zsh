@@ -255,3 +255,19 @@ test_yank_highlight_follows_highlighting_off() {
   zs_stop
   setup_file
 }
+
+# The default highlight: a neutral gray, keeping the text's own colour
+test_default_highlight_is_gray_without_a_foreground() {
+  zs_stop
+  zs_start || return
+  zs_reset 'abc' 0 n
+  zs_keys 'vl'
+  zvm_entries
+  local style='bg=#4e4e4e'
+  is-at-least 5.7 || style='bg=59'
+  assert_eq "${(j:|:)reply}" "0 2 $style$ZS_MEMO"
+  zs_eval 'print -r -- ${zle_highlight[(r)region:*]} > $ZT_DIR/region'
+  assert_eq "$(<$ZS_DIR/region)" "region:$style"
+  zs_stop
+  setup_file
+}

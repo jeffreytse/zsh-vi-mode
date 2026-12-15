@@ -1646,6 +1646,11 @@ and `ZVM_VI_HIGHLIGHT_EXTRASTYLE` to change the highlight behaviors (
 surrounds, visual-line, etc.), the color value could be _a color name_ or
 _a hex color value_.
 
+By default the highlight is a neutral gray background (`#4e4e4e`) with
+no text color of its own, so the text keeps its colors, including those
+of a syntax highlighting plugin. An empty `ZVM_VI_HIGHLIGHT_FOREGROUND`
+(the default) means exactly that.
+
 For example:
 
 ```zsh
@@ -1654,6 +1659,14 @@ ZVM_VI_HIGHLIGHT_FOREGROUND=#008800           # Hex value
 ZVM_VI_HIGHLIGHT_BACKGROUND=red               # Color name
 ZVM_VI_HIGHLIGHT_BACKGROUND=#ff0000           # Hex value
 ZVM_VI_HIGHLIGHT_EXTRASTYLE=bold,underline    # bold and underline
+ZVM_VI_HIGHLIGHT_BACKGROUND=#d0d0d0           # For a light terminal theme
+```
+
+To bring back the white-on-red highlight of versions before 0.14.0:
+
+```zsh
+ZVM_VI_HIGHLIGHT_FOREGROUND=#eeeeee
+ZVM_VI_HIGHLIGHT_BACKGROUND=#cc0000
 ```
 
 The visual selection style is also applied as the `region` style of
