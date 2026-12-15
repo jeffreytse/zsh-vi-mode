@@ -502,6 +502,14 @@ It follows [vim-surround](https://github.com/tpope/vim-surround):
 - `sd"`   : Delete `"`
 - `sr"'`  : Change `"` to `'`
 
+The prefix can be another key than `s` with `ZVM_VI_SURROUND_PREFIX`, to keep
+`s` substituting as in Vim, e.g. `gs` for `gsa`, `gsd` and `gsr`:
+
+```zsh
+ZVM_VI_SURROUND_BINDKEY=s-prefix
+ZVM_VI_SURROUND_PREFIX=gs
+```
+
 The surround can be:
 
 - A closing bracket `)` `]` `}` `>` (or the aliases `b` `r` `B` `a`): no space
