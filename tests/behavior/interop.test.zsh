@@ -164,6 +164,34 @@ test_line_init_of_a_transient_prompt() {
   assert_eq "${zs_v[tp_as_reset_prompt]}" 0 "not run in place of reset-prompt"
 }
 
+# Line hooks whose function has the widget's own name, as Oh My Zsh's
+# lib/key-bindings.zsh defines them: they put the terminal in keypad mode
+# (smkx), which its arrow key bindings (terminfo's kcuu1, ESC O A) are
+# for: without it the terminal sends ESC [ A for Up, and zsh's plain
+# history runs instead of Oh My Zsh's prefix search. zvm wraps them
+# rather than replace them (#266).
+OMZ_KEYPAD='typeset -gi omz_smkx=0 omz_rmkx=0
+function zle-line-init() { (( ++omz_smkx )) }
+function zle-line-finish() { (( ++omz_rmkx )) }
+zle -N zle-line-init; zle -N zle-line-finish
+'
+
+test_own_named_line_hooks_of_another_plugin_still_run() {
+  ZS_DUMP_VARS=(omz_smkx omz_rmkx)
+  zs_start "$OMZ_KEYPAD" || return
+  zs_send $'true\r'
+  zs_settle
+  zs_dump
+  (( ${zs_v[omz_smkx]} >= 2 ))
+  assert_eq $? 0 "its zle-line-init runs at each line (${zs_v[omz_smkx]})"
+  (( ${zs_v[omz_rmkx]} >= 1 ))
+  assert_eq $? 0 "its zle-line-finish runs (${zs_v[omz_rmkx]})"
+  zs_reset 'true' 4 i
+  zs_keys '<Esc>'
+  assert_eq "$zs_mode" n "zvm's own part runs too"
+  zs_stop
+}
+
 test_user_widget_in_normal_mode_after_lazy_bindings() {
   zs_start 'my_widget() { BUFFER=custom }; zle -N my_widget' \
     'zvm_after_lazy_keybindings_commands+=("bindkey -M vicmd \"gz\" my_widget")' || return
