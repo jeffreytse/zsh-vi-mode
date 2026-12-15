@@ -113,6 +113,10 @@
 #   sd"   Delete "
 #   sr"'  Change " to '
 #
+# ZVM_VI_SURROUND_PREFIX
+# the prefix of the 's-prefix' mode keys (default is 's'), e.g. 'gs' for
+# gsa, gsd and gsr, leaving s to substitute as in Vim
+#
 # How to select surround text object?
 #   vi"   Select the text object inside the quotes
 #   va(   Select the text object including the brackets
@@ -565,6 +569,7 @@ fi
 
 : ${ZVM_VI_INSERT_MODE_LEGACY_UNDO:=false}
 : ${ZVM_VI_SURROUND_BINDKEY:=classic}
+: ${ZVM_VI_SURROUND_PREFIX:=s}
 : ${ZVM_VI_HIGHLIGHT_ENABLED:=true}
 : ${ZVM_VI_HIGHLIGHT_BACKGROUND:=#4e4e4e}
 : ${ZVM_VI_HIGHLIGHT_FOREGROUND=}
@@ -5148,6 +5153,15 @@ function zvm_parse_surround_keys() {
   fi
   local action=
   local surround=
+  # Keys under another prefix than s (ZVM_VI_SURROUND_PREFIX), read as s
+  local p=$ZVM_VI_SURROUND_PREFIX
+  if [[ $ZVM_VI_SURROUND_BINDKEY == s-prefix && -n $p && $p != s ]]; then
+    if [[ $keys == "$p"[dra]* ]]; then
+      keys=s${keys:$#p}
+    elif [[ $keys == [vV]"$p"a* ]]; then
+      keys=${keys:0:1}s${keys:$(( $#p + 1 ))}
+    fi
+  fi
   case "${keys}" in
     [vV]S*) action=S; surround=${keys:2};;
     [vV]sa*) action=a; surround=${keys:3};;
@@ -8276,10 +8290,11 @@ function zvm_init() {
 
   # Surround key bindings, the surrounds are read by the widgets
   if [[ $ZVM_VI_SURROUND_BINDKEY == 's-prefix' ]]; then
-    zvm_bindkey vicmd  'sd' zvm_change_surround
-    zvm_bindkey vicmd  'sr' zvm_change_surround
-    zvm_bindkey vicmd  'sa' zvm_surround_operator
-    zvm_bindkey visual 'sa' zvm_change_surround
+    local sp=${ZVM_VI_SURROUND_PREFIX:-s}
+    zvm_bindkey vicmd  "${sp}d" zvm_change_surround
+    zvm_bindkey vicmd  "${sp}r" zvm_change_surround
+    zvm_bindkey vicmd  "${sp}a" zvm_surround_operator
+    zvm_bindkey visual "${sp}a" zvm_change_surround
   else
     zvm_bindkey vicmd  'ds' zvm_change_surround
     zvm_bindkey vicmd  'cs' zvm_change_surround
