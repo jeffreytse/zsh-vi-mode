@@ -1633,8 +1633,8 @@ zvm_config() {
   local icur=$(zvm_cursor_style $ZVM_INSERT_MODE_CURSOR)
 
   # Append your custom color for your cursor
-  ZVM_INSERT_MODE_CURSOR=$icur'\e\e]12;red\a'
-  ZVM_NORMAL_MODE_CURSOR=$ncur'\e\e]12;#008800\a'
+  ZVM_INSERT_MODE_CURSOR=$icur'\e]12;red\a'
+  ZVM_NORMAL_MODE_CURSOR=$ncur'\e]12;#008800\a'
 }
 ```
 

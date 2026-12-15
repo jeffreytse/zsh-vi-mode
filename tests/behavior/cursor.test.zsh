@@ -65,21 +65,33 @@ test_custom_mode_cursors() {
   setup_file
 }
 
-test_custom_cursor_colour() {
+check_custom_cursor_colour() {
   zs_stop
-  # The README recipe: shape sequence plus an OSC 12 cursor colour
+  # Shape sequence plus an OSC 12 cursor colour, with one ESC before the
+  # OSC: kitty drops it after two (#248)
   zs_start 'zvm_config() {' \
     '  local icur=$(zvm_cursor_style $ZVM_CURSOR_BEAM)' \
-    '  ZVM_INSERT_MODE_CURSOR=$icur"\\e\\e]12;red\\a"' \
+    "  ZVM_INSERT_MODE_CURSOR=\$icur'$1]12;red\\a'" \
     '}' || return
   zs_reset 'abc' 0 n
   zs_mark
   zs_keys 'i'
-  assert_contains "$ZS_OUT" $'\e[6 q\e\e]12;red\a' "shape and colour"
+  assert_contains "$ZS_OUT" $'\e[6 q\e]12;red\a' "shape and colour"
+  assert_not_contains "$ZS_OUT" $'\e\e]' "one ESC before the OSC"
   zs_run 'true'
-  assert_contains "$ZS_OUT" $'\e[0 q\e\e]112\a' "colour reset before running a command"
+  assert_contains "$ZS_OUT" $'\e[0 q\e]112\a' "colour reset before running a command"
   zs_stop
   setup_file
+}
+
+test_custom_cursor_colour() {
+  # The README recipe
+  check_custom_cursor_colour '\e'
+}
+
+test_custom_cursor_colour_with_the_old_doubled_esc() {
+  # As the README recipe had it until #248
+  check_custom_cursor_colour '\e\e'
 }
 
 test_disabled() {

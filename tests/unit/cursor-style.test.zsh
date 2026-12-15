@@ -45,14 +45,23 @@ test_uses_ZVM_TERM_by_default() {
 
 test_custom_sequence_passes_through() {
   # A user-built sequence (e.g. shape + cursor colour) is emitted as is
-  local custom='\e[6 q\e\e]12;red\a'
-  assert_eq "$(zvm_cursor_style $custom xterm)" $'\e[6 q\e\e]12;red\a'
+  local custom='\e[6 q\e]12;red\a'
+  assert_eq "$(zvm_cursor_style $custom xterm)" $'\e[6 q\e]12;red\a'
+}
+
+test_doubled_esc_before_an_osc_is_sent_once() {
+  # The README recipe used to double the ESC (\e\e]12;...), which kitty
+  # drops as an unknown escape (#248)
+  assert_eq "$(zvm_cursor_style '\e[6 q\e\e]12;red\a' xterm)" $'\e[6 q\e]12;red\a' \
+    "written as \\e"
+  assert_eq "$(zvm_cursor_style $'\e[6 q\e\e]12;red\a' xterm)" $'\e[6 q\e]12;red\a' \
+    "as ESC characters"
 }
 
 test_default_shape_resets_cursor_colour_when_mode_sets_one() {
   ZVM_MODE=$ZVM_MODE_INSERT
-  ZVM_INSERT_MODE_CURSOR='\e[6 q\e\e]12;red\a'
-  assert_eq "$(zvm_cursor_style $ZVM_CURSOR_USER_DEFAULT xterm)" $'\e[0 q\e\e]112\a' \
+  ZVM_INSERT_MODE_CURSOR='\e[6 q\e]12;red\a'
+  assert_eq "$(zvm_cursor_style $ZVM_CURSOR_USER_DEFAULT xterm)" $'\e[0 q\e]112\a' \
     "user-default shape also resets the colour (OSC 112)"
 }
 
