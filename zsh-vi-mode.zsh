@@ -71,10 +71,13 @@
 # zle and highlighting plugins draw the selection in their own style
 #
 # ZVM_VI_HIGHLIGHT_FOREGROUND:
-# the behavior of highlight foreground (surrounds, visual-line, etc) in vi mode
+# the text colour of the highlight (selection, surrounds, text put, etc)
+# in vi mode (default is empty: the text keeps its own colour, so syntax
+# highlighting stays visible in a selection)
 #
 # ZVM_VI_HIGHLIGHT_BACKGROUND:
-# the behavior of highlight background (surrounds, visual-line, etc) in vi mode
+# the background colour of the highlight (selection, surrounds, text
+# put, etc) in vi mode (default is #4e4e4e, a neutral gray)
 #
 # ZVM_VI_HIGHLIGHT_EXTRASTYLE:
 # the behavior of highlight extra style (i.e. bold, underline) in vi mode
@@ -90,6 +93,7 @@
 #   ZVM_VI_HIGHLIGHT_BACKGROUND=red             # Color name
 #   ZVM_VI_HIGHLIGHT_BACKGROUND=#ff0000         # Hex value
 #   ZVM_VI_HIGHLIGHT_EXTRASTYLE=bold,underline  # bold and underline
+#   ZVM_VI_HIGHLIGHT_BACKGROUND=#d0d0d0         # For a light terminal theme
 #
 # The visual selection style is also used as the `region` style of
 # zle_highlight (unless you set one yourself), so that highlighting
@@ -562,8 +566,8 @@ fi
 : ${ZVM_VI_INSERT_MODE_LEGACY_UNDO:=false}
 : ${ZVM_VI_SURROUND_BINDKEY:=classic}
 : ${ZVM_VI_HIGHLIGHT_ENABLED:=true}
-: ${ZVM_VI_HIGHLIGHT_BACKGROUND:=#cc0000}
-: ${ZVM_VI_HIGHLIGHT_FOREGROUND:=#eeeeee}
+: ${ZVM_VI_HIGHLIGHT_BACKGROUND:=#4e4e4e}
+: ${ZVM_VI_HIGHLIGHT_FOREGROUND=}
 : ${ZVM_VI_HIGHLIGHT_EXTRASTYLE:=default}
 : ${ZVM_VI_HIGHLIGHT_YANK_DURATION:=0}
 : ${ZVM_VI_EDITOR:=${EDITOR:-vim}}
@@ -6410,7 +6414,7 @@ function zvm_256_color() {
   REPLY=$(( 16 + 36 * c[1] + 6 * c[2] + c[3] ))
 }
 
-# Build a highlight specification (e.g. "fg=#eeeeee,bg=#cc0000,bold")
+# Build a highlight specification (e.g. "bg=#4e4e4e" or "fg=white,bg=red,bold")
 # in REPLY from the given (or the configured) foreground, background
 # and extra style. The extra style `default` means no extra style; it is not a
 # valid zsh highlight attribute, and as such it would make zsh drop
@@ -6422,13 +6426,16 @@ function zvm_highlight_style() {
   # zsh < 5.7 has no #rrggbb colours and would drop the whole style
   # (the default colours are #rrggbb): use the nearest of 256 colours
   if ! $ZVM_HIGHLIGHT_TRUE_COLOR; then
-    zvm_256_color $fg; fg=$REPLY
-    zvm_256_color $bg; bg=$REPLY
+    [[ -n $fg ]] && { zvm_256_color $fg; fg=$REPLY }
+    [[ -n $bg ]] && { zvm_256_color $bg; bg=$REPLY }
   fi
-  REPLY="fg=$fg,bg=$bg"
-  if [[ -n $es && $es != default ]]; then
-    REPLY+=",$es"
-  fi
+  # An empty colour is left out, so the text keeps its own (the default
+  # foreground is empty: syntax highlighting stays visible in a selection)
+  local -a parts=(${fg:+fg=$fg} ${bg:+bg=$bg})
+  [[ -n $es && $es != default ]] && parts+=($es)
+  # Nothing at all would leave the selection invisible
+  (( $#parts )) || parts=(standout)
+  REPLY=${(j:,:)parts}
 }
 
 # Keep the `region` style of zle_highlight in sync with the visual
