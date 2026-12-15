@@ -469,12 +469,30 @@ test_append_at_end_of_line_with_autosuggestion() {
 
 test_append_at_end_of_line_with_autosuggestion_loaded_first() {
   # zsh-autosuggestions loaded before zvm and not rebinding its widgets
-  # later: it doesn't wrap zvm's, but wraps zle's vi-end-of-line
+  # by itself later: zvm has it wrap its own when it starts
   need_plugin $ZSH_AUTOSUGGESTIONS || return
   ZS_DUMP_VARS=(POSTDISPLAY)
   zs_start 'print -s "echo hello world"' 'ZSH_AUTOSUGGEST_MANUAL_REBIND=1' \
     "source ${(q)REPLY}/zsh-autosuggestions.zsh" || return
   check_append_with_suggestion
+}
+
+# zsh-autosuggestions loaded before zvm starts first and wraps the widgets
+# there are then, missing zvm's: the suggestion stayed after ctrl-u (zvm's
+# zvm_viins_undo) on the first line, or on every line when it doesn't
+# rebind by itself (#258)
+test_ctrl_u_clears_the_suggestion_with_autosuggestions_loaded_first() {
+  need_plugin $ZSH_AUTOSUGGESTIONS || return
+  ZS_DUMP_VARS=(POSTDISPLAY)
+  zs_start 'print -s "echo hello world"' 'ZSH_AUTOSUGGEST_MANUAL_REBIND=1' \
+    "source ${(q)REPLY}/zsh-autosuggestions.zsh" || return
+  zs_reset '' 0 i
+  type_until_suggested 'echo h' || return
+  assert_eq "${zs_v[POSTDISPLAY]}" 'ello world' "suggested"
+  zs_keys '<C-u>'
+  assert_eq "$zs_buffer" '' "ctrl-u deletes the line"
+  assert_eq "${zs_v[POSTDISPLAY]}" '' "and the suggestion"
+  assert_eq "${(j:|:)zs_region_highlight}" '' "and its highlight"
 }
 
 test_normal_mode_edits_with_autosuggestions() {
