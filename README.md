@@ -945,7 +945,11 @@ lists them.
 
 On the command line, `Enter` runs it, `Esc` or `Ctrl-C` cancel it,
 `Backspace`, `Ctrl-W` and `Ctrl-U` delete, and `Up` and `Down` go through
-the command lines run before (those starting with what was typed).
+the command lines run before (those starting with what was typed). As in
+Vim, `Ctrl-R` inserts the word under the cursor (`Ctrl-R Ctrl-W`), the
+`WORD` (`Ctrl-R Ctrl-A`) or a register (`Ctrl-R "`, `Ctrl-R a`, `Ctrl-R +`).
+E.g. to replace every `darkman` on the line, with the cursor on one:
+`:s/<C-r><C-w>/direnv/g`.
 
 <!-- #endregion command-line -->
 
