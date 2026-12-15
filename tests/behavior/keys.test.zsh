@@ -339,6 +339,32 @@ test_custom_insert_escape_key() {
   setup_file
 }
 
+test_escape_key_for_all_modes_leaves_normal_mode_keys_alone() {
+  # ZVM_VI_ESCAPE_BINDKEY=jj sets the escape key of operator-pending mode
+  # too, which was bound in normal mode: j waited for another j there,
+  # and jj did nothing (#240)
+  zs_stop
+  zs_start 'ZVM_VI_ESCAPE_BINDKEY=jj' || return
+  zs_reset $'a\nb\nc\nd' 0 n
+  zs_keys 'jj'
+  assert_eq "$zs_cursor:$zs_mode" 4:n "jj moves down twice"
+  # (nothing longer than j is bound in normal mode, so j doesn't wait)
+  zs_reset '' 0 i
+  zs_eval 'BUFFER=${(M)${(f)"$(bindkey -M vicmd)"}:#"jj"*}'
+  assert_eq "$zs_buffer" '' "jj isn't bound in normal mode"
+  zs_reset $'a\nb\nc\nd' 0 n
+  zs_keys 'dj'
+  assert_eq "${zs_buffer//$'\n'/|}" 'c|d' "dj"
+  zs_reset 'abc' 3 i
+  zs_keys 'jj'
+  assert_eq "$zs_buffer:$zs_mode" abc:n "jj still leaves insert mode"
+  zs_reset 'abc' 0 n
+  zs_keys 'vljj'
+  assert_eq "$zs_mode" n "and visual mode"
+  zs_stop
+  setup_file
+}
+
 test_count_insert_with_custom_escape_key() {
   zs_stop
   zs_start 'ZVM_VI_INSERT_ESCAPE_BINDKEY=jk' || return
