@@ -8332,6 +8332,16 @@ function zvm_init() {
   zvm_restore_user_bindings
 
   zvm_exec_commands 'after_init'
+
+  # zsh-autosuggestions wraps the widgets that exist when it starts, to
+  # update the suggestion after each one. Loaded before us, it started
+  # first (at this same prompt) and missed ours, so the suggestion stayed
+  # after e.g. ctrl-u: until the next prompt, when it wraps them again, or
+  # for good with ZSH_AUTOSUGGEST_MANUAL_REBIND (#258). Ask it to wrap
+  # them now, as its README says to after defining widgets.
+  if (( $+functions[_zsh_autosuggest_bind_widgets] )); then
+    _zsh_autosuggest_bind_widgets
+  fi
 }
 
 # Check if a command is existed
