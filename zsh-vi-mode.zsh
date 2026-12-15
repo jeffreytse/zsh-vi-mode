@@ -7447,9 +7447,16 @@ function zvm_cursor_sequence() {
     # `\e` and `\a` are not valid in a POSIX regex, and some regex
     # libraries (e.g. FreeBSD, Cygwin) refuse to compile them.
     if [[ $old_style =~ '\\e\][0-9]+;.+\\a' ]]; then
-      style=$style'\e\e]112\a'
+      style=$style'\e]112\a'
     fi
   fi
+
+  # An OSC after a doubled ESC, as the README's cursor colour recipe had
+  # it (`\e\e]12;red\a`): xterm and VTE start the sequence again at the
+  # second ESC, but kitty drops it as an unknown escape and the colour
+  # never shows (#248). Send one ESC.
+  style=${style//'\e\e]'/'\e]'}
+  style=${style//$'\e\e]'/$'\e]'}
 
   # GNU screen doesn't forward cursor style sequences to the outer
   # terminal, so pass them through in a DCS. Only do it in a real GNU
