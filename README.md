@@ -1087,8 +1087,10 @@ plugin's own, whatever the order they are loaded in:
   bindings (see [lazy keybindings](#lazy-keybindings)).
 
 Only widgets defined with `zle -N` are kept this way, not zle's builtin
-ones (e.g. a `bindkey '^R' history-incremental-search-backward` of your
-own), which this plugin binds itself.
+ones (e.g. a `bindkey -M viins '^R' history-incremental-search-backward`
+of your own), which this plugin binds itself. A plain `bindkey` to a
+builtin made after this plugin is sourced (e.g. `bindkey '^W'
+forward-word` below the line that loads it) is kept for insert mode too.
 
 To run something after the plugin has started (e.g. to bind a key over
 it), use these hooks, as below:

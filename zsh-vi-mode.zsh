@@ -1208,10 +1208,16 @@ function zvm_readkeys() {
 # them to reply as "<to keymap> <key> <widget>" or "<to keymap> -s <key>
 # <text>" (quoted). Only widgets defined with zle -N, not zvm's own nor
 # zle's builtins (also when another plugin, e.g. zsh-autosuggestions,
-# wraps one: a builtin has a .name copy), and not Esc alone.
+# wraps one: a builtin has a .name copy), and not Esc alone. In the emacs
+# keymap, also a builtin bound since zvm was sourced (see
+# ZVM_EMACS_BINDINGS_AT_LOAD), as `bindkey '^w' forward-word` after it.
 function zvm_save_user_bindings() {
   local from=$1 to=${2:-$1} line w REPLY
   local -a words
+  local -A at_load
+  if [[ $from == emacs ]] && (( ${+ZVM_EMACS_BINDINGS_AT_LOAD} )); then
+    for line in "${ZVM_EMACS_BINDINGS_AT_LOAD[@]}"; do at_load[$line]=1; done
+  fi
   zvm_bindkey_output -L -M $from
   for line in ${(f)REPLY}; do
     if [[ $line == 'bindkey -s '* ]]; then
@@ -1221,8 +1227,11 @@ function zvm_save_user_bindings() {
     fi
     [[ $line == 'bindkey -R '* ]] && continue
     w=${line##* }
-    [[ $w == zvm_* || ${widgets[$w]} != user:* ]] && continue
-    (( ${+widgets[.$w]} )) && continue
+    [[ $w == zvm_* || ${widgets[$w]} == undefined-key ]] && continue
+    if (( ! $#at_load || ${+at_load[$line]} )); then
+      [[ ${widgets[$w]} != user:* ]] && continue
+      (( ${+widgets[.$w]} )) && continue
+    fi
     words=(${(z)line})
     [[ ${(Q)words[-2]} == '^[' ]] && continue
     reply+=("$to ${words[-2]} $w")
@@ -8014,6 +8023,7 @@ function zvm_init() {
   zvm_save_user_bindings viins
   zvm_save_user_bindings vicmd
   local -a saved_bindings=("${reply[@]}")
+  unset ZVM_EMACS_BINDINGS_AT_LOAD
 
   # zvm's own bindings follow: let zvm_bindkey trust what it binds
   local -A ZVM_OWN_HANDLER_KEYS
@@ -8733,6 +8743,17 @@ fi
 : ${ZVM_VI_INSERT_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
 : ${ZVM_VI_VISUAL_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
 : ${ZVM_VI_OPPEND_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
+
+# The emacs keymap now, before the rest of the .zshrc: what is bound
+# there after this, until zvm starts, is the user's (or another plugin's)
+# and is kept for insert mode, a zle builtin too (#202)
+if [[ $ZVM_INIT_MODE != sourcing ]]; then
+  () {
+    local REPLY
+    zvm_bindkey_output -L -M emacs
+    typeset -ga ZVM_EMACS_BINDINGS_AT_LOAD=("${(f)REPLY}")
+  }
+fi
 
 # Initialize this plugin according to the mode
 case $ZVM_INIT_MODE in
