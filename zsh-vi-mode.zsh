@@ -4678,14 +4678,35 @@ function zvm_vi_man() {
 # A bare :w adds the lines to the history without running them. Anything
 # else runs the widget of that name, as zsh's execute-named-cmd does.
 
+# The word under or after the cursor on its line, in REPLY (empty when
+# none), as Vim's Ctrl-R Ctrl-W (a pattern of the word's characters:
+# [[:alnum:]_]) and Ctrl-R Ctrl-A ([^[:space:]]) insert it
+#   zvm_ex_cursor_word <pattern>
+function zvm_ex_cursor_word() {
+  local cls=$1 nl=$'\n'
+  local -i ls=$CURSOR le=$CURSOR i=$CURSOR s e
+  while (( ls > 0 )) && [[ ${BUFFER:$((ls-1)):1} != $nl ]]; do (( ls-- )); done
+  while (( le < $#BUFFER )) && [[ ${BUFFER:$le:1} != $nl ]]; do (( le++ )); done
+  while (( i < le )) && [[ ${BUFFER:$i:1} != ${~cls} ]]; do (( i++ )); done
+  REPLY=
+  (( i < le )) || return 1
+  s=$i e=$i
+  while (( s > ls )) && [[ ${BUFFER:$((s-1)):1} == ${~cls} ]]; do (( s-- )); done
+  while (( e < le )) && [[ ${BUFFER:$e:1} == ${~cls} ]]; do (( e++ )); done
+  REPLY=${BUFFER:$s:$((e-s))}
+}
+
 # Read the command line after `:` (starting with the given text): Enter
 # runs it, Esc, Ctrl-C (or Backspace on an empty line) cancel it, Up and
 # Down go through the command lines run before that start with what was
-# typed. The line in REPLY.
+# typed. Ctrl-R inserts a register (Ctrl-R ", Ctrl-R a...), the word under
+# the cursor (Ctrl-R Ctrl-W) or the WORD (Ctrl-R Ctrl-A), as in Vim. The
+# line in REPLY.
 #   zvm_ex_read [text]
 function zvm_ex_read() {
   setopt localoptions extendedglob
   local input=$1 typed=$1 key= k= i=
+  local ZVM_REGISTER= ZVM_REGISTER_USED=
   local -i hist=$(( $#ZVM_EX_HISTORY + 1 )) n
   while :; do
     # (zle -R: shown now, zle only writes it out when it redraws, and
@@ -4737,6 +4758,24 @@ function zvm_ex_read() {
       $'\x15') input=;;
       $'\x17') input=${input%%[^[:space:]]#[[:space:]]#};;
       $'\x16') read -k 1 k && input+=$k;;
+      $'\x12')
+        # (shown as Vim does while it waits for the register)
+        zle -M ":${input}\""
+        zle -R
+        read -k 1 k || return 1
+        REPLY=
+        case $k in
+          $'\x17') zvm_ex_cursor_word '[[:alnum:]_]';;
+          $'\x01') zvm_ex_cursor_word '[^[:space:]]';;
+          [[:alnum:]\"+*_-])
+            ZVM_REGISTER=${k:#\"}
+            zvm_register_content
+            # (no newline a line's text ends with: it would run the line)
+            REPLY=${REPLY%$'\n'}
+            ;;
+        esac
+        input+=$REPLY
+        ;;
       *) input+=$key;;
     esac
   done

@@ -247,6 +247,35 @@ test_editing_the_command_line() {
   assert_eq "$zs_buffer" 'bca' "Ctrl-W deletes the word before"
 }
 
+test_insert_the_word_under_the_cursor_or_a_register() {
+  # Ctrl-R as in Vim: replace every darkman on the line without typing it
+  # (#231)
+  local line='ln -sf ../syncthing/dotfiles/darkman .config/darkman'
+  zs_reset "$line" 30 n
+  ex 's/<C-r><C-w>/direnv/g'
+  assert_eq "$zs_buffer" 'ln -sf ../syncthing/dotfiles/direnv .config/direnv' \
+    "Ctrl-R Ctrl-W: the word under the cursor"
+  zs_reset 'one two' 3 n
+  ex 's/<C-r><C-w>/X/'
+  assert_eq "$zs_buffer" 'one X' "or the one after it"
+  zs_reset 'a ../x/y b' 3 n
+  ex 's#<C-r><C-a>#Z#'
+  assert_eq "$zs_buffer" 'a Z b' "Ctrl-R Ctrl-A: the WORD"
+  zs_reset "$line" 30 n
+  zs_keys 'yiw'
+  ex 's/<C-r>"/direnv/g'
+  assert_eq "$zs_buffer" 'ln -sf ../syncthing/dotfiles/direnv .config/direnv' \
+    'Ctrl-R ": the unnamed register'
+  zs_reset 'foo bar' 0 n
+  zs_keys '"qyiw'
+  ex 's/bar/<C-r>q/'
+  assert_eq "$zs_buffer" 'foo foo' "Ctrl-R q: a named register"
+  zs_reset 'foo bar' 0 n
+  zs_keys 'yy'
+  ex 's/bar/<C-r>"/'
+  assert_eq "$zs_buffer" 'foo foo bar' "a line, without its newline"
+}
+
 test_command_line_history() {
   zs_reset 'aaaa' 0 n
   ex 's/a/b/'
