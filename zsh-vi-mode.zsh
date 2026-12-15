@@ -557,11 +557,9 @@ fi
 # Operator pending mode cursor style (default is underscore)
 : ${ZVM_OPPEND_MODE_CURSOR:=$ZVM_CURSOR_UNDERLINE}
 
-# Set the vi escape key (default is ^[ => <ESC>)
+# Set the vi escape key (default is ^[ => <ESC>); the one of each mode
+# defaults to it after the config function (see the end of this file)
 : ${ZVM_VI_ESCAPE_BINDKEY:=^[}
-: ${ZVM_VI_INSERT_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
-: ${ZVM_VI_VISUAL_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
-: ${ZVM_VI_OPPEND_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
 
 # Set the line init mode (empty will keep the last mode)
 # you can also set it to others, such as $ZVM_MODE_INSERT.
@@ -8729,6 +8727,12 @@ fi
 if (( ${+functions[$ZVM_CONFIG_FUNC]} )); then
   $ZVM_CONFIG_FUNC
 fi
+
+# The escape key of each mode, by default the one set for all of them,
+# which the config function may have set (#214)
+: ${ZVM_VI_INSERT_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
+: ${ZVM_VI_VISUAL_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
+: ${ZVM_VI_OPPEND_ESCAPE_BINDKEY:=$ZVM_VI_ESCAPE_BINDKEY}
 
 # Initialize this plugin according to the mode
 case $ZVM_INIT_MODE in

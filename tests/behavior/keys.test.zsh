@@ -365,6 +365,24 @@ test_escape_key_for_all_modes_leaves_normal_mode_keys_alone() {
   setup_file
 }
 
+test_escape_key_for_all_modes_set_in_the_config_function() {
+  # The escape key of each mode came from ZVM_VI_ESCAPE_BINDKEY before
+  # zvm_config ran, so setting it there did nothing (#214)
+  zs_stop
+  zs_start 'function zvm_config { ZVM_VI_ESCAPE_BINDKEY=jk }' || return
+  zs_reset 'abc' 3 i
+  zs_keys 'jk'
+  assert_eq "$zs_buffer:$zs_mode" abc:n "jk leaves insert mode"
+  zs_reset 'abc' 0 n
+  zs_keys 'vljk'
+  assert_eq "$zs_mode" n "and visual mode"
+  zs_reset 'abc' 3 i
+  zs_keys '<Esc>'
+  assert_eq "$zs_mode" n "Esc still works"
+  zs_stop
+  setup_file
+}
+
 test_count_insert_with_custom_escape_key() {
   zs_stop
   zs_start 'ZVM_VI_INSERT_ESCAPE_BINDKEY=jk' || return
