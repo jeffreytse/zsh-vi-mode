@@ -444,6 +444,10 @@ typeset -g ZVM_ESCAPE_KEYMAP=
 typeset -gi ZVM_ESCAPE_CURSOR=0
 typeset -ga ZVM_DOUBLE_ESCAPE
 
+# The cursor and line the last ctrl-w of insert mode left, so the next
+# one adds to the same kill
+typeset -g ZVM_VIINS_KILL_WORD_LAST=
+
 # The command lines run with `:`, and the lines of the last visual
 # selection (its '< and '>)
 typeset -ga ZVM_EX_HISTORY ZVM_EX_VISUAL
@@ -1558,6 +1562,37 @@ function zvm_backward_kill_region() {
   BUFFER="${BUFFER:0:$bpos}${BUFFER:$epos}"
   CURSOR=$bpos
   zvm_store_cut kill
+}
+
+# Delete the word before the cursor in insert mode (ctrl-w), as Vim:
+# the blanks before the cursor, then a run of word characters or a run
+# of other ones (punctuation), never across a line; at the start of a
+# line, the line break alone. The text goes to the kill ring, as zle's
+# own kills, for ctrl-y; one ctrl-w right after another adds to the
+# same kill (zle can't tell, since the readkey engine runs the widget)
+function zvm_viins_backward_kill_word() {
+  setopt localoptions extendedglob
+  local left=$LBUFFER nl=$'\n'
+  if [[ $left == *$nl ]]; then
+    left=${left%$nl}
+  else
+    left=${left%%[[:blank:]]#}
+    if [[ $left == *[[:alnum:]_] ]]; then
+      left=${left%%[[:alnum:]_]#}
+    elif [[ -n $left && $left != *$nl ]]; then
+      left=${left%%[^[:alnum:]_[:space:]]#}
+    fi
+  fi
+  (( $#left == CURSOR )) && return
+  local text=${LBUFFER:$#left}
+  if [[ $ZVM_VIINS_KILL_WORD_LAST == "$CURSOR:$BUFFER" ]]; then
+    CUTBUFFER=$text$CUTBUFFER
+  else
+    [[ -n $CUTBUFFER ]] && killring=("$CUTBUFFER" "${(@)killring[1,7]}")
+    CUTBUFFER=$text
+  fi
+  LBUFFER=$left
+  ZVM_VIINS_KILL_WORD_LAST="$CURSOR:$BUFFER"
 }
 
 # Remove all characters between the cursor position and the
@@ -7940,6 +7975,7 @@ function zvm_init() {
   zvm_define_widget zvm_forward_kill_line
   zvm_define_widget zvm_kill_line
   zvm_define_widget zvm_viins_undo
+  zvm_define_widget zvm_viins_backward_kill_word
   zvm_define_widget zvm_vi_undo
   zvm_define_widget zvm_vi_redo
   zvm_define_widget zvm_select_surround
@@ -8033,7 +8069,7 @@ function zvm_init() {
   zvm_bindkey viins '^B' backward-char
   zvm_bindkey viins '^F' forward-char
   zvm_bindkey viins '^K' zvm_forward_kill_line
-  zvm_bindkey viins '^W' backward-kill-word
+  zvm_bindkey viins '^W' zvm_viins_backward_kill_word
   zvm_bindkey viins '^U' zvm_viins_undo
   zvm_bindkey viins '^Y' yank
   zvm_bindkey viins '^_' undo

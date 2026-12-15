@@ -395,3 +395,17 @@ test_esc_and_next_key_at_once_in_visual_mode() {
   zs_send $'\e'; zs_dump
   assert_eq "$zs_mode" n "Ctrl-V, Esc"
 }
+
+# ctrl-w deletes words as Vim does (the cases in tests/vim/insert.cases),
+# and still into the kill ring, as zle's own kills: ctrl-y puts back the
+# text of consecutive ctrl-w together
+test_ctrl_w_kills_for_ctrl_y() {
+  zs_reset 'ls ~/ | grep' 12 i
+  zs_keys '<C-w><C-w>'
+  assert_eq "$zs_buffer" 'ls ~/ '
+  zs_keys '<C-y>'
+  assert_eq "$zs_buffer" 'ls ~/ | grep' 'ctrl-y'
+  zs_reset '' 0 i
+  zs_keys '<C-w>'
+  assert_eq "$zs_buffer" '' 'nothing before the cursor'
+}

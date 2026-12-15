@@ -24,6 +24,16 @@ o<Esc> 0 abc
 3oX<Esc> 0 a
 i<C-w><Esc> 11 foo bar baz
 a<C-w><Esc> 10 foo bar baz
+A<C-w><Esc> 0 ls ~/ | grep
+A<C-w><C-w><Esc> 0 ls ~/ | grep
+A<C-w><C-w><C-w><Esc> 0 ls ~/ | grep
+A<C-w><C-w><Esc> 0 foo.bar
+A<C-w><C-w><C-w><Esc> 0 x=$(pwd)
+A<C-w><C-w><Esc> 0 git commit -m "fix it"
+A<C-w><C-w><Esc> 0 cd ~/src/
+A<C-w><Esc> 4 abc\n  x  y
+A<C-w><C-w><Esc> 4 abc\ndef
+A<C-w><C-w><C-w><Esc> 4 abc\ndef
 i<C-h><Esc> 2 abc
 i<Left>X<Esc> 2 abc
 i<Right>X<Esc> 0 abc
