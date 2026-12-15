@@ -800,8 +800,7 @@ function zvm_define_widget() {
   local widget=$1
   local func=$2 || $1
   # The existing widget, without a subshell (zvm_init defines dozens of
-  # widgets): "user:<function>" for one defined with zle -N. As before,
-  # a widget whose function has its own name (zle -N foo) isn't wrapped.
+  # widgets): "user:<function>" for one defined with zle -N
   local current=${widgets[$widget]}
 
   # Join add-zle-hook-widget's dispatcher rather than wrap it: a wrapper that
@@ -811,8 +810,12 @@ function zvm_define_widget() {
     return
   fi
 
-  # Check if existing the same name
-  if [[ $current == user:* && $current != "user:${widget}" ]]; then
+  # Wrap another function bound to the widget, so it still runs. That
+  # includes one with the widget's own name, as Oh My Zsh's
+  # `zle-line-init() { echoti smkx }; zle -N zle-line-init`, which puts the
+  # terminal in the keypad mode its arrow key bindings are for (#266).
+  # Only our own function (the widget defined again) isn't wrapped.
+  if [[ $current == user:* && ${current#user:} != ${func:-$widget} ]]; then
     local rawfunc=${current#user:}
     local wrapper="zvm_${widget}-wrapper"
 
