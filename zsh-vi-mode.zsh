@@ -8250,8 +8250,13 @@ function zvm_init() {
       ;;
   esac
 
-  # Bind custom escape key
-  zvm_bindkey vicmd  "$ZVM_VI_OPPEND_ESCAPE_BINDKEY" $exit_oppend_mode_widget
+  # Bind custom escape key. Not one of more keys in normal mode, where an
+  # operator reads the key after it itself: there, as `jj` (from
+  # ZVM_VI_ESCAPE_BINDKEY), it made j wait for another j and jj do
+  # nothing instead of moving down twice (#240)
+  zvm_key_bytes "$ZVM_VI_OPPEND_ESCAPE_BINDKEY"
+  (( $#REPLY == 1 )) &&
+    zvm_bindkey vicmd "$ZVM_VI_OPPEND_ESCAPE_BINDKEY" $exit_oppend_mode_widget
   zvm_bindkey viins  "$ZVM_VI_INSERT_ESCAPE_BINDKEY" $exit_insert_mode_widget
   zvm_bindkey visual "$ZVM_VI_VISUAL_ESCAPE_BINDKEY" $exit_visual_mode_widget
 
