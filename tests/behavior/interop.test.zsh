@@ -192,6 +192,24 @@ test_own_named_line_hooks_of_another_plugin_still_run() {
   zs_stop
 }
 
+# Keys bound in the .zshrc after zvm is sourced, before it starts at the
+# first prompt: a plain `bindkey KEY widget` goes to the emacs keymap
+# then, and is kept for insert mode, to zle's builtins too (#202)
+test_builtin_widgets_bound_after_sourcing_apply_in_insert_mode() {
+  ZS_POST_SETUP=("bindkey '^o' forward-char" "bindkey '^w' forward-word")
+  zs_start || return
+  zs_reset 'abc def' 0 i
+  zs_keys '<C-o>X'
+  assert_eq "$zs_buffer" 'aXbc def' "^o forward-char"
+  zs_reset 'abc def' 0 i
+  zs_keys '<C-w>X'
+  assert_eq "$zs_buffer" 'abc Xdef' "^w forward-word, over zvm's own ^w"
+  zs_reset '' 0 i
+  zs_eval 'BUFFER=${$(bindkey -M viins "^T")#* }'
+  [[ $zs_buffer != transpose-chars ]]
+  assert_eq $? 0 "the emacs keymap's own bindings stay out ($zs_buffer)"
+}
+
 test_user_widget_in_normal_mode_after_lazy_bindings() {
   zs_start 'my_widget() { BUFFER=custom }; zle -N my_widget' \
     'zvm_after_lazy_keybindings_commands+=("bindkey -M vicmd \"gz\" my_widget")' || return

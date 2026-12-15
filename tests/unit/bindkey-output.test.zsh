@@ -11,12 +11,14 @@ teardown() {
 }
 
 # in_zsh <code before> -- runs zvm_bindkey_output on a binding in a new
-# zsh, REPLY = "<output>|<file made>|<fd>|<file mode>"
+# zsh, REPLY = "<output>|<file made>|<fd>|<file mode>". The code runs
+# before zvm is sourced, which already reads bindkey's output (the emacs
+# keymap at load)
 in_zsh() {
   REPLY=$(zsh -f -c "
     ZVM_INIT_MODE= ZVM_TMPDIR=$TMP
-    source ${(q)ZT_PLUGIN}
     $1
+    source ${(q)ZT_PLUGIN}
     bindkey -v; zle -N zvm_t true; bindkey -M vicmd 'Q' zvm_t
     zvm_bindkey_output -M vicmd Q
     out=\$REPLY
