@@ -28,6 +28,9 @@ source ${${(%):-%x}:A:h}/keys.zsh
 typeset -g ZS_DIR= ZS_OUT= ZS_LAST_OUT= ZS_FD=
 typeset -gF ZS_OUT_TIME=0 ZS_KEY_TIME=0
 typeset -gi ZS_SEQ=0
+# How many times the last zs_reset sent ^C again, and the last zs_dump ^T
+# again (shown when a test fails, see zt_fail_context)
+typeset -gi ZS_RESET_RESENT=0 ZS_DUMP_RESENT=0
 typeset -ga ZS_DUMP_VARS=() ZS_ENV=() ZS_POST_SETUP=()
 typeset -gA zs_v
 typeset -ga zs_region_highlight
@@ -238,6 +241,7 @@ zs_dump() {
     fi
     zs_wait 0.01
   done
+  ZS_DUMP_RESENT=$extra
   # On a busy machine the first ^T was only slow, not dropped, so the
   # extra ones are still queued. Wait for them to be answered: left in
   # the queue, they would sit ahead of the next keys the test sends and
@@ -276,6 +280,7 @@ zs_reset() {
   local lines=0
   [[ -f $ZS_DIR/lines ]] && lines=$(<$ZS_DIR/lines)
   zs_mark
+  ZS_RESET_RESENT=0
   zpty -wn ZT $'\x03'
   # (generous: a busy CI machine can take a while to redraw)
   local until=$(( EPOCHREALTIME + 3 )) resend=$(( EPOCHREALTIME + 1 ))
@@ -291,6 +296,7 @@ zs_reset() {
     if (( now <= lines && EPOCHREALTIME > resend )); then
       zpty -wn ZT $'\x03'
       resend=$(( EPOCHREALTIME + 1 ))
+      (( ZS_RESET_RESENT++ ))
     fi
   done
   # HISTNO=$HISTCMD: start from the newest history line, even if the
@@ -343,4 +349,15 @@ zs_wait_output() {
     zs_wait 0.01
     zs_drain
   done
+}
+
+# For zt_fail: the state last read from the session, in REPLY
+zt_fail_context() {
+  [[ -n $ZS_DIR ]] || return 1
+  local lines=?
+  [[ -f $ZS_DIR/lines ]] && lines=$(<$ZS_DIR/lines)
+  REPLY="session: buffer=${(q+)zs_buffer} cursor=$zs_cursor mode=$zs_mode"
+  REPLY+=" keymap=$zs_keymap region_highlight=${#zs_region_highlight}"
+  REPLY+=" | state #$zs_seq, prompt lines $lines,"
+  REPLY+=" ^C resent $ZS_RESET_RESENT, ^T resent $ZS_DUMP_RESENT"
 }
