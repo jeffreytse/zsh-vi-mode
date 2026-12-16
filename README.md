@@ -36,9 +36,19 @@
       alt="Function Coverage" />
   </a>
 
+  <a href="#-requirements">
+    <img src="https://img.shields.io/badge/zsh-%E2%89%A5%205.3-brightgreen?logo=gnu-bash&logoColor=white"
+      alt="Zsh 5.3 or later" />
+  </a>
+
   <a href="https://opensource.org/licenses/MIT">
     <img src="https://img.shields.io/badge/License-MIT-brightgreen.svg"
       alt="License: MIT" />
+  </a>
+
+  <a href="#-why-zvm">
+    <img src="https://img.shields.io/badge/made%20for-vimers-brightgreen?logo=vim&logoColor=white"
+      alt="Made for Vimers" />
   </a>
 
   <a href="https://liberapay.com/jeffreytse">
