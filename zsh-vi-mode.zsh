@@ -1706,6 +1706,33 @@ function zvm_open_line_above() {
   zvm_select_vi_mode $ZVM_MODE_INSERT
 }
 
+# Add [count] blank lines below ( ]<Space> ) or above ( [<Space> ) the
+# cursor line, staying in normal mode on the same text, as Neovim's
+# defaults (from vim-unimpaired)
+#   zvm_blank_line <below or above>
+function zvm_blank_line() {
+  local -i count=${NUMERIC:-1} i=$CURSOR
+  (( count > 0 )) || count=1
+  local lines=${(pl:$count::\n:)}
+  if [[ $1 == below ]]; then
+    for ((; i<$#BUFFER; i++)); do
+      [[ "${BUFFER[$((i+1))]}" == $'\n' ]] && break
+    done
+  else
+    for ((; i>0; i--)); do
+      [[ "${BUFFER[$i]}" == $'\n' ]] && break
+    done
+  fi
+  local -i cursor=$CURSOR
+  BUFFER=${BUFFER:0:$i}$lines${BUFFER:$i}
+  # (the text the cursor was on moves down when lines go above it)
+  [[ $1 == above ]] && (( cursor += count ))
+  CURSOR=$cursor
+  zvm_record_change "${NUMERIC:-}" "${ZVM_KEYS:-$KEYS}"
+}
+function zvm_blank_line_below() { zvm_blank_line below }
+function zvm_blank_line_above() { zvm_blank_line above }
+
 # Replace characters one by one (Replacing mode)
 function zvm_vi_replace() {
   if [[ $ZVM_MODE == $ZVM_MODE_NORMAL ]]; then
@@ -8073,6 +8100,8 @@ function zvm_init() {
   zvm_define_widget zvm_key_code
   zvm_define_widget zvm_open_line_below
   zvm_define_widget zvm_open_line_above
+  zvm_define_widget zvm_blank_line_below
+  zvm_define_widget zvm_blank_line_above
   zvm_define_widget zvm_insert_bol
   zvm_define_widget zvm_append_eol
   zvm_define_widget zvm_self_insert
@@ -8202,6 +8231,8 @@ function zvm_init() {
   zvm_bindkey visual '$' zvm_vi_end_of_line
   zvm_bindkey vicmd  'o' zvm_open_line_below
   zvm_bindkey vicmd  'O' zvm_open_line_above
+  zvm_bindkey vicmd  '] ' zvm_blank_line_below
+  zvm_bindkey vicmd  '[ ' zvm_blank_line_above
   zvm_bindkey vicmd  'r' zvm_vi_replace_chars
   zvm_bindkey vicmd  'R' zvm_vi_replace
   zvm_bindkey vicmd  's' zvm_vi_substitute

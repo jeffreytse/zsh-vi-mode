@@ -11,8 +11,10 @@ vim.o.showmode = false
 -- non-blank character instead of keeping the column
 vim.o.startofline = true
 -- Drop Neovim's default mappings (e.g. Y is y$ in Neovim, yy in Vim) before
--- plugins add their own
-vim.cmd("mapclear | mapclear! | tmapclear")
+-- plugins add their own, unless the case file asks for them (@nvim-defaults)
+if (os.getenv("ZT_NVIM_DEFAULTS") or "") == "" then
+  vim.cmd("mapclear | mapclear! | tmapclear")
+end
 -- vim-surround: don't re-indent with C rules, a shell line has none
 vim.g.surround_indent = 0
 
