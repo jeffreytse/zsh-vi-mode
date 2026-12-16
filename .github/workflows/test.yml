@@ -101,6 +101,44 @@ jobs:
           ZT_PERF_FACTOR: 2
         run: make perf
 
+  # Which functions of the plugin no test calls (tests/coverage.zsh): a
+  # report in the job summary, not a gate. On master, the number goes to
+  # the "badges" branch for the README's badge.
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y zsh tmux screen
+
+      - name: Coverage
+        # (the test jobs report failures: here only the number matters)
+        continue-on-error: true
+        env:
+          ZT_COVERAGE_BADGE: ${{ runner.temp }}/coverage.json
+        run: make coverage
+
+      - name: Publish the badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test -s "$RUNNER_TEMP/coverage.json"
+          mkdir "$RUNNER_TEMP/badges" && cd "$RUNNER_TEMP/badges"
+          git init -q -b badges
+          cp "$RUNNER_TEMP/coverage.json" .
+          git add coverage.json
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Coverage of ${GITHUB_SHA::7}"
+          # (one commit, replaced each time)
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges
+
   # The .expected files must be what the pinned Neovim (tests/vim/nvim.lock)
   # does with each case: catch fixtures written by hand or by another Neovim
   fixtures:
