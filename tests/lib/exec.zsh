@@ -28,7 +28,7 @@ zt_part() {
 }
 
 zt_reset_result() {
-  ZT_FAILED=0 ZT_DIAG=() ZT_SKIP_REASON= ZT_KNOWN_BUG=
+  ZT_FAILED=0 ZT_DIAG=() ZT_SKIP_REASON= ZT_KNOWN_BUG= ZT_CONTEXT_SHOWN=
 }
 
 zt_finish() {

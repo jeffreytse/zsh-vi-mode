@@ -13,6 +13,7 @@ typeset -gi ZT_FAILED=0
 typeset -g ZT_SKIP_REASON=
 typeset -g ZT_KNOWN_BUG=
 typeset -ga ZT_DIAG=()
+typeset -g ZT_CONTEXT_SHOWN=
 
 # Escape non-printable characters so failures are readable.
 zt_show() {
@@ -29,6 +30,14 @@ zt_show() {
 zt_fail() {
   ZT_FAILED=1
   ZT_DIAG+=("$*")
+  # What a library knows about the test's state (e.g. lib/session.zsh:
+  # the last state read from the session), to explain a failure that
+  # doesn't happen again (once per test)
+  if (( ${+functions[zt_fail_context]} )) && [[ -z $ZT_CONTEXT_SHOWN ]]; then
+    local REPLY=
+    zt_fail_context && [[ -n $REPLY ]] && ZT_DIAG+=("  $REPLY")
+    ZT_CONTEXT_SHOWN=1
+  fi
   return 1
 }
 
