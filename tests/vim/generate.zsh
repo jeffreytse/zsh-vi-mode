@@ -5,8 +5,9 @@
 # usage: zsh tests/vim/generate.zsh [file.cases...]   (default: all)
 #        zsh tests/vim/generate.zsh --check            (fail if out of date)
 #
-# Requires Neovim (nvim) on PATH. Cases with an @expect directive are
-# hand-written and skipped.
+# Uses the Neovim release pinned in tests/vim/nvim.lock (downloaded once
+# into tests/.deps), or $ZT_NVIM if set. Cases with an @expect directive
+# are hand-written and skipped.
 
 emulate -L zsh
 setopt extendedglob
@@ -14,7 +15,6 @@ setopt extendedglob
 local here=${0:A:h}
 source $here/../lib/cases.zsh
 
-(( ${+commands[nvim]} )) || { print -u2 "nvim is required to generate fixtures"; return 1 }
 
 local check=false
 [[ $1 == --check ]] && { check=true; shift }
@@ -35,8 +35,13 @@ zt_map_mode() {
 
 local -a tmo=()
 (( ${+commands[timeout]} )) && tmo=(timeout 10)
-local nvim_version=${${(f)"$(nvim --version)"}[1]}
 source $here/../lib/deps.zsh
+zt_nvim || { print -u2 "Neovim is required to generate fixtures"; return 1 }
+local nvim=$REPLY
+local nvim_version=${${(f)"$($nvim --version)"}[1]}
+local pinned=${${(M)${(f)"$(<$here/nvim.lock)"}:#version *}#version v}
+[[ $nvim_version == "NVIM v$pinned" ]] ||
+  print -u2 "warning: $nvim_version is not the pinned Neovim $pinned (tests/vim/nvim.lock)"
 
 # zt_vim_plugin <owner/repo>@<commit>  -- clone (once) and print the path
 zt_vim_plugin() {
@@ -60,7 +65,7 @@ for f in $files; do
       [[ -n ${ZC_EXPECT[i]} ]] && continue
       zt_decode "${ZC_RAW[i]}"
       res=$(ZT_BUFFER=$REPLY ZT_CURSOR=${ZC_CUR[i]} ZT_KEYS=${ZC_KEYS[i]} ZT_VIM_PLUGINS=${(j.:.)plugin_dirs} ZT_NVIM_DEFAULTS=$ZC_NVIM_DEFAULTS \
-        $tmo nvim --clean --headless -n -i NONE -l $here/nvim_case.lua 2>/dev/null)
+        $tmo $nvim --clean --headless -n -i NONE -l $here/nvim_case.lua 2>/dev/null)
       if [[ $res != <->$'\t'*'|' ]]; then
         print -u2 "${f:t}:${ZC_LNO[i]}: Neovim failed for: ${ZC_KEYS[i]} ${ZC_CUR[i]} ${ZC_RAW[i]}"
         continue

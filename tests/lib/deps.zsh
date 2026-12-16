@@ -37,3 +37,69 @@ zt_dep() {
   }
   REPLY=${dir:A}
 }
+
+#   zt_nvim
+#       set REPLY to the Neovim the Vim behaviour fixtures are generated
+#       with: $ZT_NVIM if set, else the release pinned in
+#       tests/vim/nvim.lock, downloaded once into tests/.deps/nvim/<version>
+#       and checked against its SHA-256 sum. Fails when offline or on a
+#       platform the lock has no build for.
+zt_nvim() {
+  setopt localoptions extendedglob
+  REPLY=
+  if [[ -n $ZT_NVIM ]]; then
+    REPLY=$ZT_NVIM
+    return 0
+  fi
+  local lock_file=${${(%):-%x}:A:h:h}/vim/nvim.lock
+  local -a lines=(${(f)"$(<$lock_file)"})
+  local version=${${(M)lines:#version *}#version }
+  local os arch
+  case $OSTYPE in
+    darwin*) os=macos;;
+    linux*)  os=linux;;
+    *) print -u2 "zt_nvim: no pinned Neovim for $OSTYPE; set ZT_NVIM"; return 1;;
+  esac
+  case $(uname -m) in
+    arm64|aarch64) arch=arm64;;
+    x86_64|amd64)  arch=x86_64;;
+    *) print -u2 "zt_nvim: no pinned Neovim for $(uname -m); set ZT_NVIM"; return 1;;
+  esac
+  local asset=nvim-$os-$arch.tar.gz
+  local sum=${${(M)lines:#[0-9a-f]## ##$asset}%% *}
+  [[ -n $version && -n $sum ]] || { print -u2 "zt_nvim: $asset not in ${lock_file:t}"; return 1 }
+  local dir=$ZT_DEPS/nvim/$version
+  local bin=$dir/nvim-$os-$arch/bin/nvim
+  if [[ ! -x $bin ]]; then
+    mkdir -p $dir
+    local lock=$dir.lock i
+    for (( i = 0; i < 600; i++ )); do
+      mkdir $lock 2>/dev/null && break
+      sleep 0.1
+    done
+    (( i < 600 )) || return 1
+    {
+      if [[ ! -x $bin ]]; then
+        local tgz=$dir/$asset
+        curl -fsSL -o $tgz \
+          "https://github.com/neovim/neovim/releases/download/$version/$asset" ||
+          { print -u2 "zt_nvim: cannot download $asset"; command rm -f $tgz; return 1 }
+        local got
+        if (( ${+commands[sha256sum]} )); then
+          got=${$(sha256sum $tgz)[1]}
+        else
+          got=${$(shasum -a 256 $tgz)[1]}
+        fi
+        if [[ $got != $sum ]]; then
+          print -u2 "zt_nvim: SHA-256 mismatch for $asset"
+          command rm -f $tgz
+          return 1
+        fi
+        tar -xzf $tgz -C $dir && command rm -f $tgz || return 1
+      fi
+    } always {
+      rmdir $lock 2>/dev/null
+    }
+  fi
+  [[ -x $bin ]] && REPLY=$bin
+}
