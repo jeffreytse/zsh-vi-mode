@@ -41,14 +41,14 @@
       alt="Zsh 5.3 or later" />
   </a>
 
-  <a href="#-why-zvm">
-    <img src="https://img.shields.io/badge/made%20for-vimers-brightgreen?logo=vim&logoColor=white"
-      alt="Made for Vimers" />
-  </a>
-
   <a href="https://opensource.org/licenses/MIT">
     <img src="https://img.shields.io/badge/License-MIT-brightgreen.svg"
       alt="License: MIT" />
+  </a>
+
+  <a href="#-why-zvm">
+    <img src="https://img.shields.io/badge/made%20for-vimers-brightgreen?logo=vim&logoColor=white"
+      alt="Made for Vimers" />
   </a>
 
   <a href="https://liberapay.com/jeffreytse">
