@@ -335,7 +335,7 @@ source $HOME/.zsh-vi-mode/zsh-vi-mode.plugin.zsh
 ## Packaging Status
 <!-- #region packaging-status -->
 
-[![Packaging status](https://repology.org/badge/vertical-allrepos/zsh-vi-mode.svg)](https://repology.org/project/zsh-vi-mode/versions)
+[![Packaging status](https://repology.org/badge/vertical-allrepos/zsh-vi-mode.svg?exclude_unsupported=1)](https://repology.org/project/zsh-vi-mode/versions)
 
 <!-- #endregion packaging-status -->
 
