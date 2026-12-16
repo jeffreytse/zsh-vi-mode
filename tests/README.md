@@ -11,6 +11,7 @@ make test ARGS="-v"       # list every test, and the known bugs
 zsh tests/run.zsh tests/behavior/keys.test.zsh   # a single file
 make test ARGS="-s 2/3"   # the 2nd of 3 shards, to split a run across machines
 make perf                 # timing budgets (not part of make test)
+make coverage             # the tests, then the functions none of them calls
 ```
 
 Requirements: Zsh 5.3+. tmux and GNU screen are optional: the terminal tests
@@ -154,6 +155,30 @@ Assertions (`lib/harness.zsh`): `assert_eq`, `assert_ne`, `assert_contains`,
 `assert_not_contains`, `assert_match` (zsh pattern), `assert_true cmd...`,
 `assert_false cmd...`, `zt_fail msg`, `skip reason`, `require_cmd name...`,
 `known_bug "why"`.
+
+## Function coverage (`make coverage`)
+
+`tests/coverage.zsh` runs the tests (with any runner options, e.g.
+`make coverage ARGS="tests/unit"`) and lists the functions of
+`zsh-vi-mode.zsh` that no test called, with their line:
+
+```
+Function coverage: 248 of 261 functions called (95.0%)
+Not called by any test:
+  zsh-vi-mode.zsh:852 zvm_keys
+  ...
+```
+
+The tests run on a copy of the plugin (as `ZT_PLUGIN`) whose functions each
+start by writing their name to a file, once a process: every shell that
+sources it records, subshells and the terminals of `tests/e2e` included.
+The call goes on the line of the function's `{`, so line numbers match the
+plugin's. It counts functions, not lines: a called function can still have
+untested branches.
+
+The number is for finding untested code, not a target: nothing fails on it.
+CI's `coverage` job puts the report in its summary, and on master writes the
+number to the `badges` branch for the README's badge.
 
 ## Terminals the tests can't run
 
