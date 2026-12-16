@@ -27,6 +27,11 @@ for dir in string.gmatch(os.getenv("ZT_VIM_PLUGINS") or "", "[^:]+") do
 end
 vim.o.shortmess = vim.o.shortmess .. "F"
 
+-- Ex commands of the case file (@nvim-cmd), one per line
+for cmd in string.gmatch(os.getenv("ZT_NVIM_CMDS") or "", "[^\n]+") do
+  vim.cmd(cmd)
+end
+
 -- Set the text without an undo entry, so `u` can't undo past it
 local lines = vim.split(buffer, "\n", { plain = true })
 vim.o.undolevels = -1

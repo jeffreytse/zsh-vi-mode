@@ -74,3 +74,7 @@ gg 8   abc\ndef\nghi
 % 3 (a [b] c)
 % 8 (a [b] c)
 % 0 x (y)
+
+# ge with a count goes as far as it can, as in Vim (zle's didn't move)
+3ge 1 1aaa
+2ge 2 1-baa  1

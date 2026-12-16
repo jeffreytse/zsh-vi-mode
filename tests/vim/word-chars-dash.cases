@@ -1,0 +1,15 @@
+# Custom word characters (ZVM_VI_WORD_CHARS, #196) with - added, so
+# foo-bar is one word, checked against Neovim with the same 'iskeyword'.
+@setup ZVM_VI_WORD_CHARS='[:alnum:]_-'
+@nvim-cmd set iskeyword=@,48-57,_,-
+
+w 0 git foo-bar --baz
+2w 0 git foo-bar --baz
+3w 0 git foo-bar --baz
+e 4 git foo-bar --baz
+b 16 git foo-bar --baz
+ge 12 git foo-bar --baz
+dw 4 git foo-bar --baz
+ciwX<Esc> 6 git foo-bar --baz
+daw 6 git foo-bar --baz
+A<C-w><Esc> 0 git foo-bar

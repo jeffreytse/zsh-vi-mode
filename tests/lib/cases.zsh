@@ -23,18 +23,21 @@
 #   @vim-plugin <owner/repo>@<commit> load this Vim plugin in Neovim when
 #                                      generating expectations (cloned into
 #                                      tests/.deps by generate.zsh)
+#   @nvim-cmd <ex command>             run in Neovim before each case when
+#                                      generating expectations (e.g. to
+#                                      match an option set with @setup)
 #   @nvim-defaults                     keep Neovim's default mappings
 #                                      (e.g. [<Space>) when generating
 #                                      expectations; they are cleared
 #                                      otherwise, to compare with Vim
 
-typeset -ga ZC_KEYS ZC_CUR ZC_RAW ZC_EXPECT ZC_NOTE ZC_BUG ZC_LNO ZC_SETUP ZC_VIM_PLUGINS
+typeset -ga ZC_KEYS ZC_CUR ZC_RAW ZC_EXPECT ZC_NOTE ZC_BUG ZC_LNO ZC_SETUP ZC_VIM_PLUGINS ZC_NVIM_CMDS
 typeset -g ZC_NVIM_DEFAULTS
 
 zt_parse_cases() {
   local file=$1 line expect= note= bug= keys cur rest
   integer lno=0
-  ZC_KEYS=() ZC_CUR=() ZC_RAW=() ZC_EXPECT=() ZC_NOTE=() ZC_BUG=() ZC_LNO=() ZC_SETUP=() ZC_VIM_PLUGINS=() ZC_NVIM_DEFAULTS=
+  ZC_KEYS=() ZC_CUR=() ZC_RAW=() ZC_EXPECT=() ZC_NOTE=() ZC_BUG=() ZC_LNO=() ZC_SETUP=() ZC_VIM_PLUGINS=() ZC_NVIM_CMDS=() ZC_NVIM_DEFAULTS=
   while IFS= read -r line || [[ -n $line ]]; do
     (( lno++ ))
     [[ -z ${line//[[:space:]]/} || $line == '#'* ]] && continue
@@ -45,6 +48,7 @@ zt_parse_cases() {
       '@setup '*)  ZC_SETUP+=("${line#@setup }"); continue;;
       '@vim-plugin '*) ZC_VIM_PLUGINS+=("${line#@vim-plugin }"); continue;;
       '@nvim-defaults') ZC_NVIM_DEFAULTS=1; continue;;
+      '@nvim-cmd '*) ZC_NVIM_CMDS+=("${line#@nvim-cmd }"); continue;;
       '@'*)        print -u2 "$file:$lno: unknown directive: $line"; continue;;
     esac
     keys=${line%%[[:space:]]*}

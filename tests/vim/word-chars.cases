@@ -1,0 +1,72 @@
+# Custom word characters (ZVM_VI_WORD_CHARS, #196), checked against Neovim
+# with the same 'iskeyword': letters and digits, no _ (so _ is a boundary).
+@setup ZVM_VI_WORD_CHARS='[:alnum:]'
+@nvim-cmd set iskeyword=@,48-57
+
+# --- Motions -------------------------------------------------------------
+w 0 FOO_BAR=1 cmd
+2w 0 FOO_BAR=1 cmd
+3w 0 FOO_BAR=1 cmd
+e 0 FOO_BAR=1 cmd
+2e 0 FOO_BAR=1 cmd
+b 8 FOO_BAR=1 cmd
+2b 8 FOO_BAR=1 cmd
+ge 8 FOO_BAR=1 cmd
+2ge 8 FOO_BAR=1 cmd
+w 0 a__b
+e 0 a__b
+b 3 a__b
+w 0 ab_\ncd
+w 2 ab_\n\ncd
+b 6 ab_\n\ncd
+W 0 FOO_BAR=1 cmd
+E 0 FOO_BAR=1 cmd
+
+# --- Operators -----------------------------------------------------------
+dw 0 FOO_BAR=1 cmd
+d2w 0 FOO_BAR=1 cmd
+de 0 FOO_BAR=1 cmd
+db 4 FOO_BAR=1 cmd
+dge 4 FOO_BAR=1 cmd
+cwX<Esc> 0 FOO_BAR=1 cmd
+cwX<Esc> 3 FOO_BAR=1 cmd
+c2wX<Esc> 0 FOO_BAR=1 cmd
+ceX<Esc> 4 FOO_BAR=1 cmd
+yw$p 0 FOO_BAR
+dw. 0 FOO_BAR_BAZ
+
+# --- Text objects --------------------------------------------------------
+diw 1 FOO_BAR=1 cmd
+diw 3 FOO_BAR=1 cmd
+diw 4 FOO_BAR=1 cmd
+daw 5 FOO_BAR=1 cmd
+ciwX<Esc> 5 FOO_BAR=1 cmd
+viwd 4 FOO_BAR=1 cmd
+v2iwd 0 FOO_BAR=1 cmd
+
+# --- Visual --------------------------------------------------------------
+vwd 0 FOO_BAR=1 cmd
+ved 0 FOO_BAR=1 cmd
+
+# --- Insert mode Ctrl-W --------------------------------------------------
+A<C-w><Esc> 0 echo $FOO_BAR
+A<C-w><C-w><Esc> 0 echo $FOO_BAR
+
+# --- aw and visual iw/aw edges -------------------------------------------
+daw 0 FOO_BAR
+daw 4 FOO_BAR
+daw 12 FOO_BAR=1 cmd
+daw 9 FOO_BAR=1 cmd
+daw 10 FOO_BAR=1  cmd
+d2aw 0 FOO_BAR=1 cmd
+d3aw 4 a_b c_d e_f
+daw 3 FOO_BAR=1 cmd
+daw 2 ab_\ncd
+caw<Esc> 4 a b_c d
+yawP 4 FOO_BAR
+viwiwd 0 FOO_BAR=1 cmd
+vawd 0 FOO_BAR=1 cmd
+vawd 12 FOO_BAR=1 cmd
+v2awd 4 FOO_BAR=1 cmd
+viwd 9 FOO_BAR=1  cmd
+vawd 9 FOO_BAR=1  cmd
