@@ -100,3 +100,24 @@ jobs:
         env:
           ZT_PERF_FACTOR: 2
         run: make perf
+
+  # The .expected files must be what the pinned Neovim (tests/vim/nvim.lock)
+  # does with each case: catch fixtures written by hand or by another Neovim
+  fixtures:
+    name: fixtures (pinned Neovim)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: Cache Neovim
+        uses: actions/cache@v4
+        with:
+          path: tests/.deps/nvim
+          key: nvim-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/vim/nvim.lock') }}
+
+      - name: Check fixtures
+        run: make fixtures-check
