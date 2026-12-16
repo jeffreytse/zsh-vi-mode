@@ -31,6 +31,7 @@ yw$p	0	FOO_BAR	9	n	FOO_BARFOO
 dw.	0	FOO_BAR_BAZ	0	n	BAR_BAZ
 diw	1	FOO_BAR=1 cmd	0	n	_BAR=1 cmd
 diw	3	FOO_BAR=1 cmd	3	n	FOOBAR=1 cmd
+diw	4	FOO_BAR=1 cmd	4	n	FOO_=1 cmd
 daw	5	FOO_BAR=1 cmd	4	n	FOO_=1 cmd
 ciwX<Esc>	5	FOO_BAR=1 cmd	4	n	FOO_X=1 cmd
 viwd	4	FOO_BAR=1 cmd	4	n	FOO_=1 cmd

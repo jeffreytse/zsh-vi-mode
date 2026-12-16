@@ -38,6 +38,7 @@ dw. 0 FOO_BAR_BAZ
 # --- Text objects --------------------------------------------------------
 diw 1 FOO_BAR=1 cmd
 diw 3 FOO_BAR=1 cmd
+diw 4 FOO_BAR=1 cmd
 daw 5 FOO_BAR=1 cmd
 ciwX<Esc> 5 FOO_BAR=1 cmd
 viwd 4 FOO_BAR=1 cmd
