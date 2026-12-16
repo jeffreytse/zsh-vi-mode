@@ -7459,8 +7459,9 @@ function zvm_vi_undo() { zvm_vi_undo_redo undo }
 function zvm_vi_redo() { zvm_vi_undo_redo redo }
 
 function zvm_set_cursor() {
-  # Term of vim isn't supported
-  if [[ -n $VIM ]]; then
+  # Vim's :terminal before 9.0 may show the sequence as text ("6 q",
+  # #41); it exports its version as VIM_TERMINAL (901 for 9.1)
+  if [[ $VIM_TERMINAL == <-> ]] && (( VIM_TERMINAL < 900 )); then
     return
   fi
 

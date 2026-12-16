@@ -146,3 +146,37 @@ test_cursor_sequence_not_written_by_another_echo() {
   zs_stop
   setup_file
 }
+
+# Vim's :terminal exports VIM_TERMINAL (its version, 901 for 9.1) and VIM.
+# Before 9.0 it may show the sequence as text ("6 q", #41): skip it there
+check_vim_terminal() {
+  local expect=$1; shift
+  zs_stop
+  ZS_TERM=xterm-256color
+  ZS_ENV=("$@")
+  zs_start || return
+  ZS_ENV=()
+  zs_reset 'abc' 0 i
+  zs_mark
+  zs_keys '<Esc>'
+  if [[ $expect == sent ]]; then
+    assert_contains "$ZS_OUT" "$BLOCK" "cursor shape sent with $*"
+  else
+    assert_not_contains "$ZS_OUT" "$BLOCK" "no cursor shape with $*"
+  fi
+  zs_stop
+  setup_file
+}
+
+test_vim_9_terminal_gets_cursor_shapes() {
+  check_vim_terminal sent VIM=/usr/share/vim VIM_TERMINAL=901
+}
+
+test_old_vim_terminal_gets_no_cursor_shapes() {
+  check_vim_terminal skipped VIM=/usr/share/vim VIM_TERMINAL=802
+}
+
+test_shell_started_from_vim_gets_cursor_shapes() {
+  # :sh or :! runs the shell in Vim's own terminal: VIM set, no VIM_TERMINAL
+  check_vim_terminal sent VIM=/usr/share/vim
+}

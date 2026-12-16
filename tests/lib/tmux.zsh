@@ -10,10 +10,18 @@
 #   tm_wait <text> [timeout]   wait until the pane shows text
 #   tm_wait_shape <shape>      wait until the cursor has this shape
 #   tm_stop                    kill the tmux server
+#
+# To run zsh inside another program's terminal (Neovim's or Vim's), set
+# before tm_start:
+#   TM_WRAP=<command>   the program to start in the pane, with %s where
+#                       the zsh command goes (e.g. "nvim -c 'terminal %s'")
+#   TM_SHAPE_FILE=<f>   read the cursor shape from this file (Vim's
+#                       term_getcursor() shape: 1 block, 2 underline,
+#                       3 bar) instead of from tmux
 
 zmodload zsh/datetime zsh/zselect 2>/dev/null
 
-typeset -g TM_SOCK= TM_DIR=
+typeset -g TM_SOCK= TM_DIR= TM_WRAP= TM_SHAPE_FILE=
 typeset -g tm_x= tm_y= tm_shape=
 
 tm() { command tmux -L $TM_SOCK "$@" }
@@ -34,8 +42,10 @@ ${(F)@}
 source ${(q)ZT_PLUGIN}
 zvm_after_init_commands+=('print ready > ${TM_DIR}/ready')
 RC
+  local cmd=${TM_WRAP:-%s}
+  cmd=${cmd//\%s/zsh -d -i}
   tm -f /dev/null new-session -d -x 100 -y 30 \
-    "env -i HOME=${(q)TM_DIR} ZDOTDIR=${(q)TM_DIR} PATH=${(q)PATH} TERM=tmux-256color LANG=${(q)${LANG:-en_US.UTF-8}} zsh -d -i" \
+    "env -i HOME=${(q)TM_DIR} ZDOTDIR=${(q)TM_DIR} PATH=${(q)PATH} TERM=tmux-256color LANG=${(q)${LANG:-en_US.UTF-8}} $cmd" \
     || { zt_fail "could not start tmux"; return 1 }
   local until=$(( EPOCHREALTIME + 10 ))
   while [[ ! -f $TM_DIR/ready ]]; do
@@ -70,6 +80,16 @@ tm_cursor() {
   local -a r
   r=(${(s: :)$(tm display -p '#{cursor_x} #{cursor_y} #{cursor_shape}')})
   tm_x=$r[1] tm_y=$r[2] tm_shape=$r[3]
+  if [[ -n $TM_SHAPE_FILE ]]; then
+    local n=
+    [[ -r $TM_SHAPE_FILE ]] && n=$(<$TM_SHAPE_FILE)
+    case $n in
+      1) tm_shape=block;;
+      2) tm_shape=underline;;
+      3) tm_shape=bar;;
+      *) tm_shape=unknown;;
+    esac
+  fi
 }
 
 tm_wait() {
