@@ -443,6 +443,10 @@ Insertion
 - `A`   : Append text at the end of the line
 - `o`   : Insert new command line below the current one
 - `O`   : Insert new command line above the current one
+- `]<Space>` : Add [count] blank lines below the current line, staying in
+  `Normal mode` (as Neovim)
+- `[<Space>` : Add [count] blank lines above the current line, staying in
+  `Normal mode` (as Neovim)
 
 <!-- #endregion insertion -->
 

@@ -1,0 +1,18 @@
+# Blank lines above ([<Space>) and below (]<Space>) the cursor line,
+# Neovim's default mappings (from vim-unimpaired, but keeping the column).
+@nvim-defaults
+
+]<Space> 1 ab\ncd
+[<Space> 1 ab\ncd
+]<Space> 4 ab\ncd
+[<Space> 4 ab\ncd
+3]<Space> 1 ab\ncd
+2[<Space> 4 ab\ncd
+]<Space> 0 ab
+[<Space> 0 ab
+]<Space>j. 1 ab\ncd
+[<Space>. 1 ab
+]<Space>u 1 ab\ncd
+[<Space>u 4 ab\ncd
+2]<Space>u<C-r> 1 ab\ncd
+]<Space>3. 0 ab
