@@ -27,6 +27,8 @@ yiwP. 0 ab
 3rXl. 0 abcdefgh
 5<C-a>. 0 1
 <C-a>3. 0 1
+@note Neovim 0.13 repeats a Visual operation "semantically" (|visual-repeat|); zvm keeps Vim's fixed-size repeat
+@expect 0 n d ef
 viwd. 0 ab cd ef
 vlld. 0 abcdefgh
 vjd. 1 abc\ndef\nghi\njkl
@@ -51,29 +53,47 @@ d/c<CR>. 0 ab cd cd cd
 # --- Undo after repeat: one u undoes all of it ---
 cwX<Esc>w.u 0 aa bb cc
 dw.u 0 a b c
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 4 n aXXXb
 3aX<Esc>.u 0 ab
 sX<Esc>l.u 0 abcd
 3oX<Esc>.u 0 a
 
 # --- Undo / redo ----------------------------------------------------------
 xu 0 abc
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 1 n ab
 3aX<Esc>u 0 ab
 3oX<Esc>u 0 a
 3iX<Esc>u 1 ab
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 0 n ab
 3IX<Esc>u 1 ab
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 1 n ab
 3AX<Esc>u 0 ab
 3OX<Esc>u 0 a
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 0 n ab
 2gIX<Esc>u 1 ab
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 1 n ab
 3aXY<Esc>u 0 ab
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 1 n aXXXb
 3aX<Esc>u<C-r> 0 ab
 3aX<Esc>x 0 ab
 3aX<Esc>xu 0 ab
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 1 n ab
 3aX<Esc>uu 0 ab
 dwu 0 foo bar
 dwdwu 0 a b c
 xxuu 0 abc
 xu<C-r> 0 abc
 ciwX<Esc>u 4 foo bar
+@note Neovim 0.13 puts the cursor back where it was before the command; zvm keeps Vim's start of the changed text
+@expect 2 n abc
 AX<Esc>u 0 abc
 ddu 4 abc\ndef
 u 0 abc
