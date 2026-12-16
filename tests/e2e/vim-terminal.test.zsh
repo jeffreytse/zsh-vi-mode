@@ -16,7 +16,9 @@ setup_file() {
   VT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/zvm-vim.XXXXXX") || return 1
   TM_SHAPE_FILE=$VT_DIR/shape
   local timer="call timer_start(20, {-> writefile([term_getcursor(bufnr('%'))[2].shape], '$TM_SHAPE_FILE')}, {'repeat': -1})"
-  TM_WRAP="vim -Nu NONE -i NONE -c 'terminal ++curwin %s' -c ${(q)timer}"
+  # (with -u NONE Vim holds Esc for 'timeoutlen', a second, before
+  # passing it on: too close to the time a test waits on a busy machine)
+  TM_WRAP="vim -Nu NONE -i NONE -c 'set ttimeout ttimeoutlen=10' -c 'terminal ++curwin %s' -c ${(q)timer}"
   tm_start
 }
 
