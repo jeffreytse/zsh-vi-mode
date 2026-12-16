@@ -41,7 +41,7 @@ removed along with the fix.
 | `unit/` | single functions: cursor sequences, clipboard detection, Ctrl-A/Ctrl-X keywords | sources the plugin, no terminal; each test runs in a subshell |
 | `behavior/` | features through real key presses: highlighting, cursor shapes, clipboard, key sequences, hooks, `vv`, the public API (`api.test.zsh`), other plugins (`interop.test.zsh`) | an interactive `zsh -i` driven through a pseudo-terminal (`zsh/zpty`), once per readkey engine |
 | `vim/` | Vim motions, operators, text objects, visual mode, repeat, surround... | each case is typed into zsh-vi-mode and compared with what **Neovim** does |
-| `e2e/` | what a user sees in a real terminal: cursor shape, colours, prompt redraw | zsh inside tmux / GNU screen |
+| `e2e/` | what a user sees in a real terminal: cursor shape, colours, prompt redraw | zsh inside tmux / GNU screen, and inside Neovim's and Vim's `:terminal` (in tmux) |
 | `perf/` | timing: sourcing the plugin, `zvm_init`, the first prompt, the first Esc, time per key | `make perf`, one test at a time, once per readkey engine |
 
 ## Timing budgets (`tests/perf/`)
@@ -153,3 +153,15 @@ Assertions (`lib/harness.zsh`): `assert_eq`, `assert_ne`, `assert_contains`,
 `assert_not_contains`, `assert_match` (zsh pattern), `assert_true cmd...`,
 `assert_false cmd...`, `zt_fail msg`, `skip reason`, `require_cmd name...`,
 `known_bug "why"`.
+
+## Terminals the tests can't run
+
+IDE and GUI terminals can't run in CI. Before a release, check these by
+hand with a `.zshrc` that only sources the plugin: the cursor is a beam in
+insert mode, a block after `Esc`, an underline after `d`; `vv` opens the
+editor; nothing like `6 q` appears as text.
+
+- JetBrains IDEs (IntelliJ IDEA, PyCharm...): the built-in terminal
+- VS Code: the integrated terminal
+- Emacs: `vterm`
+- GUI Vim (gVim, MacVim): `:terminal` (needs Vim 9.0 or later)
