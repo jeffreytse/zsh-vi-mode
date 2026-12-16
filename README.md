@@ -421,6 +421,19 @@ Movement
 - `gk`  : [count] rows up on the screen, through a long line that wraps
 - `K`   : Open the man page of the command under the cursor, at its option (see [Man Page](#man-page))
 
+A word is made of letters, digits and `_` by default. Set
+`ZVM_VI_WORD_CHARS` to choose its characters, like Vim's `'iskeyword'`: a
+bracket expression without its brackets. It applies to `w`, `e`, `b`, `ge`,
+`iw`, `aw`, `ctrl-w` in insert mode and `ctrl-r ctrl-w` on the `:` line.
+
+```zsh
+# _ is a word boundary: w stops at each part of FOO_BAR
+ZVM_VI_WORD_CHARS='[:alnum:]'
+
+# - is a word character: foo-bar is one word
+ZVM_VI_WORD_CHARS='[:alnum:]_-'
+```
+
 After an operator (`c`, `d`, `y`, `g~`, `gu`, `gU`...), typing `v`, `V` or
 `ctrl-v` before the motion forces it, as in Vim (`:help o_v`):
 

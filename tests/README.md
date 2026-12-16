@@ -114,6 +114,7 @@ apply to the next case:
 | `@note <text>` | shown when the case fails |
 | `@setup <code>` | file-level: zsh code run before the plugin loads |
 | `@vim-plugin owner/repo@commit` | file-level: load this Vim plugin in Neovim (e.g. vim-surround), cloned into `tests/.deps` |
+| `@nvim-cmd <ex command>` | file-level: run in Neovim before each case (e.g. `set iskeyword=...` to match an option set with `@setup`) |
 | `@nvim-defaults` | file-level: keep Neovim's default mappings (e.g. `[<Space>`), which are otherwise cleared to compare with Vim |
 
 ## Function tests (`*.test.zsh`)

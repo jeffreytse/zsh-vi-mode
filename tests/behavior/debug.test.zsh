@@ -18,7 +18,7 @@ test_debug_logs_keys_and_widgets() {
   zs_reset 'abc def' 0 i
   zs_keys '<Esc>0w'
   log
-  assert_contains "$REPLY" " [n] vicmd 'w' -> vi-forward-word (zvm)" "a key of normal mode"
+  assert_contains "$REPLY" " [n] vicmd 'w' -> zvm_vi_forward_word (zvm)" "a key of normal mode"
   assert_match "$REPLY" "*<->:<->:<->.<-> <-> ?n? vicmd 'w'*" "with the time and PID"
   if [[ $ZVM_TEST_ENGINE != zle ]]; then
     assert_match "$REPLY" "*viins '^?' -> zvm_default_handler (zvm) <->.<->ms*" \

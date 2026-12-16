@@ -62,6 +62,13 @@
 # $ZVM_VI_ESCAPE_BINDKEY), you can set it to whatever, such as `jj`, `jk`
 # and so on.
 #
+# ZVM_VI_WORD_CHARS:
+# the characters of a word for w, e, b, ge, iw, aw, ctrl-w in insert mode
+# and ctrl-r ctrl-w on the : line, as a bracket expression without its
+# brackets (default is '[:alnum:]_', letters, digits and _, as Vim's
+# 'iskeyword'). E.g. '[:alnum:]' makes _ a word boundary, so w stops at
+# each part of FOO_BAR; '[:alnum:]_-' keeps foo-bar one word.
+#
 # ZVM_VI_INSERT_MODE_LEGACY_UNDO:
 # using legacy undo behavior in vi insert mode (default is false)
 #
@@ -566,6 +573,7 @@ fi
 : ${ZVM_LINE_INIT_MODE:=$ZVM_MODE_LAST}
 
 : ${ZVM_VI_INSERT_MODE_LEGACY_UNDO:=false}
+: ${ZVM_VI_WORD_CHARS:=[:alnum:]_}
 : ${ZVM_VI_SURROUND_BINDKEY:=classic}
 : ${ZVM_VI_SURROUND_PREFIX:=s}
 : ${ZVM_VI_HIGHLIGHT_ENABLED:=true}
@@ -1596,10 +1604,11 @@ function zvm_viins_backward_kill_word() {
     left=${left%$nl}
   else
     left=${left%%[[:blank:]]#}
-    if [[ $left == *[[:alnum:]_] ]]; then
-      left=${left%%[[:alnum:]_]#}
+    local w=${ZVM_VI_WORD_CHARS}
+    if [[ $left == *[${~w}] ]]; then
+      left=${left%%[${~w}]#}
     elif [[ -n $left && $left != *$nl ]]; then
-      left=${left%%[^[:alnum:]_[:space:]]#}
+      left=${left%%[^${~w}[:space:]]#}
     fi
   fi
   (( $#left == CURSOR )) && return
@@ -3099,7 +3108,7 @@ function zvm_navigation_handler() {
   elif [[ $keys =~ '^([1-9][0-9]*)?g([eE])$' ]]; then
     count=${match[1]:-1}
     if [[ ${match[2]} == e ]]; then
-      cmd=(zle vi-backward-word-end)
+      cmd=(zvm_vi_word_move ge)
     else
       cmd=(zle vi-backward-blank-word-end)
     fi
@@ -3114,11 +3123,11 @@ function zvm_navigation_handler() {
       'j') cmd=(zle down-line-or-history);;
       'k') cmd=(zle up-line-or-history);;
       'l') cmd=(zle vi-forward-char);;
-      'w') cmd=(zle vi-forward-word);;
+      'w') cmd=(zvm_vi_word_move w);;
       'W') cmd=(zle vi-forward-blank-word);;
-      'e') cmd=(zle vi-forward-word-end);;
+      'e') cmd=(zvm_vi_word_move e);;
       'E') cmd=(zle vi-forward-blank-word-end);;
-      'b') cmd=(zle vi-backward-word);;
+      'b') cmd=(zvm_vi_word_move b);;
       'B') cmd=(zle vi-backward-blank-word);;
       '%') cmd=(zvm_move_around_surround);;
     esac
@@ -3308,6 +3317,125 @@ function zvm_screen_line_move() {
   return 0
 }
 
+# Whether ZVM_VI_WORD_CHARS isn't zle's own word characters (letters,
+# digits and _), so zle's word text objects can't be used
+function zvm_custom_word_chars() {
+  [[ $ZVM_VI_WORD_CHARS != '[:alnum:]_' ]]
+}
+
+# Whether a character is a word character (ZVM_VI_WORD_CHARS)
+function zvm_is_word_char() {
+  [[ -n $1 && $1 == [${~ZVM_VI_WORD_CHARS}] ]]
+}
+
+# The class of a character for the vi word motions, as zle's own:
+# 0 blank (space or tab), 1 word (ZVM_VI_WORD_CHARS), 2 punctuation,
+# 3 anything else (a newline, the end of the buffer), in REPLY
+function zvm_word_class() {
+  if [[ $1 == [[:blank:]] ]]; then
+    REPLY=0
+  elif zvm_is_word_char "$1"; then
+    REPLY=1
+  elif [[ $1 == [[:punct:]] ]]; then
+    REPLY=2
+  else
+    REPLY=3
+  fi
+}
+
+# Move the cursor by count words (w, e, b and ge), the same steps as
+# zle's vi-forward-word, vi-forward-word-end, vi-backward-word and
+# vi-backward-word-end, but with ZVM_VI_WORD_CHARS as the word characters
+# (zle's are fixed), and ge with a count going as far as it can, as in
+# Vim (zle's doesn't move when the count goes past the start)
+#   zvm_vi_word_move <w, e, b or ge> <count>
+function zvm_vi_word_move() {
+  local -i count=${2:-1}
+  local nl=$'\n' REPLY
+  local -i p=$CURSOR q n=$#BUFFER lines cc
+  while (( count-- > 0 )); do
+    case $1 in
+      w)
+        zvm_word_class "${BUFFER:$p:1}"; cc=$REPLY
+        while (( p != n )); do
+          zvm_word_class "${BUFFER:$p:1}"
+          (( REPLY == cc )) || break
+          (( p++ ))
+        done
+        lines=0
+        [[ ${BUFFER:$p:1} == $nl ]] && lines=1
+        while (( p != n && lines < 2 )) && [[ ${BUFFER:$p:1} == [[:blank:]$nl] ]]; do
+          (( p++ ))
+          [[ ${BUFFER:$p:1} == $nl ]] && (( lines++ ))
+        done
+        ;;
+      e)
+        while (( p != n )); do
+          [[ ${BUFFER:$((p+1)):1} == [[:blank:]$nl] ]] || break
+          (( p++ ))
+        done
+        if (( p != n )); then
+          q=$(( p + 1 ))
+          zvm_word_class "${BUFFER:$q:1}"; cc=$REPLY
+          while :; do
+            p=$q
+            (( p == n )) && break
+            (( q++ ))
+            zvm_word_class "${BUFFER:$q:1}"
+            (( REPLY == cc )) || break
+          done
+        fi
+        ;;
+      b)
+        lines=0
+        while (( p )); do
+          (( p-- ))
+          [[ ${BUFFER:$p:1} == [[:blank:]$nl] ]] || break
+          [[ ${BUFFER:$p:1} == $nl ]] && (( lines++ ))
+          if (( lines == 2 )); then
+            (( p++ ))
+            break
+          fi
+        done
+        if (( p )); then
+          q=$p
+          zvm_word_class "${BUFFER:$q:1}"; cc=$REPLY
+          while :; do
+            p=$q
+            (( p == 0 )) && break
+            (( q-- ))
+            [[ ${BUFFER:$q:1} == [[:blank:]$nl] ]] && break
+            zvm_word_class "${BUFFER:$q:1}"
+            (( REPLY == cc )) || break
+          done
+        fi
+        ;;
+      ge)
+        (( p )) || break
+        zvm_word_class "${BUFFER:$p:1}"; cc=$REPLY
+        (( p-- ))
+        while (( p )); do
+          [[ ${BUFFER:$p:1} == [[:blank:]] ]] && break
+          zvm_word_class "${BUFFER:$p:1}"
+          (( REPLY == cc )) || break
+          (( p-- ))
+        done
+        while (( p )) && [[ ${BUFFER:$p:1} == [[:blank:]] ]]; do
+          (( p-- ))
+        done
+        ;;
+    esac
+  done
+  CURSOR=$p
+  return 0
+}
+
+# The word motions as widgets, for normal and visual mode
+function zvm_vi_forward_word() { zvm_vi_word_move w ${NUMERIC:-1} }
+function zvm_vi_forward_word_end() { zvm_vi_word_move e ${NUMERIC:-1} }
+function zvm_vi_backward_word() { zvm_vi_word_move b ${NUMERIC:-1} }
+function zvm_vi_backward_word_end() { zvm_vi_word_move ge ${NUMERIC:-1} }
+
 # Move the cursor by a motion, the way an operator uses it:
 #   zvm_motion <motion> <count> [<count given: true or false>]
 # The motion's type is put in REPLY. Returns 1 if the motion fails (e.g.
@@ -3322,13 +3450,13 @@ function zvm_motion() {
   zvm_line_at $CURSOR
   local -i bol=${reply[1]} eol=${reply[2]} line=${reply[3]}
   case $motion in
-    w) zle vi-forward-word -n $count;;
+    w) zvm_vi_word_move w $count;;
     W) zle vi-forward-blank-word -n $count;;
-    e) zle vi-forward-word-end -n $count;;
+    e) zvm_vi_word_move e $count;;
     E) zle vi-forward-blank-word-end -n $count;;
-    b) zle vi-backward-word -n $count;;
+    b) zvm_vi_word_move b $count;;
     B) zle vi-backward-blank-word -n $count;;
-    ge) zle vi-backward-word-end -n $count;;
+    ge) zvm_vi_word_move ge $count;;
     gE) zle vi-backward-blank-word-end -n $count;;
     h) (( CURSOR = start - count < bol ? bol : start - count ));;
     l|' ') (( CURSOR = start + count > eol ? eol : start + count ));;
@@ -3557,13 +3685,13 @@ function zvm_operator_range() {
     if [[ -z $next || $next == [[:space:]] ]]; then
       at_end=1
     elif [[ $motion == w ]]; then
-      [[ $here == [[:alnum:]_] ]] && [[ $next != [[:alnum:]_] ]] && at_end=1
-      [[ $here != [[:alnum:]_] ]] && [[ $next == [[:alnum:]_] ]] && at_end=1
+      zvm_is_word_char "$here" && ! zvm_is_word_char "$next" && at_end=1
+      ! zvm_is_word_char "$here" && zvm_is_word_char "$next" && at_end=1
     fi
     end=$start
     if (( count - at_end > 0 )); then
       if [[ $motion == w ]]; then
-        zle vi-forward-word-end -n $(( count - at_end ))
+        zvm_vi_word_move e $(( count - at_end ))
       else
         zle vi-forward-blank-word-end -n $(( count - at_end ))
       fi
@@ -3725,10 +3853,44 @@ function zvm_char_class() {
   local c=${BUFFER:$1:1}
   if [[ $c == [[:blank:]] ]]; then
     REPLY=0
-  elif [[ $2 == W || $c == [[:alnum:]_] ]]; then
+  elif [[ $2 == W ]] || zvm_is_word_char "$c"; then
     REPLY=1
   else
     REPLY=2
+  fi
+}
+
+# iw or aw in visual mode with custom word characters: select the object
+# at the cursor, or extend the selection by it after the cursor
+#   zvm_visual_word_object <iw or aw> <count>
+function zvm_visual_word_object() {
+  local -a reply
+  local -i cursor=$CURSOR mark=$MARK
+  (( MARK != CURSOR && CURSOR < $#BUFFER )) && (( CURSOR++ ))
+  if ! zvm_text_object $1 $2; then
+    CURSOR=$cursor
+    return 1
+  fi
+  (( mark == cursor )) && MARK=${reply[1]}
+  CURSOR=$(( reply[2] - 1 ))
+  zvm_highlight
+  return 0
+}
+
+# iw and aw in visual mode: zle's own, unless the word characters are
+# custom
+function zvm_visual_select_in_word() {
+  if zvm_custom_word_chars; then
+    zvm_visual_word_object iw ${NUMERIC:-1}
+  else
+    zle select-in-word
+  fi
+}
+function zvm_visual_select_a_word() {
+  if zvm_custom_word_chars; then
+    zvm_visual_word_object aw ${NUMERIC:-1}
+  else
+    zle select-a-word
   fi
 }
 
@@ -3759,6 +3921,62 @@ function zvm_text_object() {
           (( to++ ))
         done
       done
+      reply=($from $to inclusive)
+      ;;
+    a[wW])
+      # A word and the blanks after it (else before it), or blanks and
+      # the word after them; a count adds a word and its blanks, as Vim
+      zvm_line_at $CURSOR
+      local -i bol=${reply[1]} eol=${reply[2]} from=$CURSOR to start trailing=1
+      (( eol > bol )) || return 1
+      zvm_char_class $from ${obj[2]}; local -i first=$REPLY
+      while (( from > bol )); do
+        zvm_char_class $(( from - 1 )) ${obj[2]}
+        (( REPLY == first )) || break
+        (( from-- ))
+      done
+      to=$from
+      for (( n = 0; n < count; n++ )); do
+        (( to < eol )) || return 1
+        zvm_char_class $to ${obj[2]}; cls=$REPLY start=$to
+        while (( to < eol )); do
+          zvm_char_class $to ${obj[2]}
+          (( REPLY == cls )) || break
+          (( to++ ))
+        done
+        # (a run of blanks goes with the word after it)
+        if (( cls == 0 )); then
+          (( to < eol )) || break
+          zvm_char_class $to ${obj[2]}; cls=$REPLY
+          while (( to < eol )); do
+            zvm_char_class $to ${obj[2]}
+            (( REPLY == cls )) || break
+            (( to++ ))
+          done
+          trailing=0
+        else
+          trailing=0
+          if (( to < eol )); then
+            zvm_char_class $to ${obj[2]}
+            if (( REPLY == 0 )); then
+              while (( to < eol )); do
+                zvm_char_class $to ${obj[2]}
+                (( REPLY == 0 )) || break
+                (( to++ ))
+              done
+              trailing=1
+            fi
+          fi
+        fi
+      done
+      # No blanks after a word: take the ones before it
+      if (( first != 0 && ! trailing )); then
+        while (( from > bol )); do
+          zvm_char_class $(( from - 1 )) ${obj[2]}
+          (( REPLY == 0 )) || break
+          (( from-- ))
+        done
+      fi
       reply=($from $to inclusive)
       ;;
     [ia]p)
@@ -3979,7 +4197,7 @@ function zvm_range_object() {
   case $obj in
     p) zvm_text_object $which$obj $count;;
     [wW])
-      if [[ $which == i ]]; then
+      if [[ $which == i ]] || zvm_custom_word_chars; then
         zvm_text_object $which$obj $count
         return
       fi
@@ -4199,7 +4417,9 @@ function zvm_range_visual() {
         iW) cmd=(zle select-in-blank-word);;
         aW) cmd=(zle select-a-blank-word);;
       esac
-      if [[ -n "$cmd" ]]; then
+      if [[ $navkey == [ia]w ]] && zvm_custom_word_chars; then
+        zvm_visual_word_object $navkey $count
+      elif [[ -n "$cmd" ]]; then
         zvm_repeat_command "$cmd" $count
       elif zvm_match_surround "${keys[-1]}" && (( $#reply )) ||
         [[ "${keys[-1]}" == t ]]; then
@@ -4799,7 +5019,7 @@ function zvm_ex_read() {
         read -k 1 k || return 1
         REPLY=
         case $k in
-          $'\x17') zvm_ex_cursor_word '[[:alnum:]_]';;
+          $'\x17') zvm_ex_cursor_word "[$ZVM_VI_WORD_CHARS]";;
           $'\x01') zvm_ex_cursor_word '[^[:space:]]';;
           [[:alnum:]\"+*_-])
             ZVM_REGISTER=${k:#\"}
@@ -8101,6 +8321,12 @@ function zvm_init() {
   zvm_define_widget zvm_key_code
   zvm_define_widget zvm_open_line_below
   zvm_define_widget zvm_open_line_above
+  zvm_define_widget zvm_visual_select_in_word
+  zvm_define_widget zvm_visual_select_a_word
+  zvm_define_widget zvm_vi_forward_word
+  zvm_define_widget zvm_vi_forward_word_end
+  zvm_define_widget zvm_vi_backward_word
+  zvm_define_widget zvm_vi_backward_word_end
   zvm_define_widget zvm_blank_line_below
   zvm_define_widget zvm_blank_line_above
   zvm_define_widget zvm_insert_bol
@@ -8228,10 +8454,16 @@ function zvm_init() {
   zvm_bindkey vicmd  '^V' zvm_enter_visual_mode
   zvm_bindkey visual '^V' zvm_enter_visual_mode
   zvm_bindkey visual 'o' zvm_exchange_point_and_mark
+  zvm_bindkey visual 'iw' zvm_visual_select_in_word
+  zvm_bindkey visual 'aw' zvm_visual_select_a_word
   zvm_bindkey visual 'O' zvm_visual_exchange_corners
   zvm_bindkey visual '$' zvm_vi_end_of_line
   zvm_bindkey vicmd  'o' zvm_open_line_below
   zvm_bindkey vicmd  'O' zvm_open_line_above
+  zvm_bindkey vicmd  'w' zvm_vi_forward_word
+  zvm_bindkey vicmd  'e' zvm_vi_forward_word_end
+  zvm_bindkey vicmd  'b' zvm_vi_backward_word
+  zvm_bindkey vicmd  'ge' zvm_vi_backward_word_end
   zvm_bindkey vicmd  '] ' zvm_blank_line_below
   zvm_bindkey vicmd  '[ ' zvm_blank_line_above
   zvm_bindkey vicmd  'r' zvm_vi_replace_chars

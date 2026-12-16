@@ -63,3 +63,5 @@ gg	8	  abc\ndef\nghi	2	n	  abc\ndef\nghi
 %	3	(a [b] c)	5	n	(a [b] c)
 %	8	(a [b] c)	0	n	(a [b] c)
 %	0	x (y)	4	n	x (y)
+3ge	1	1aaa	0	n	1aaa
+2ge	2	1-baa  1	0	n	1-baa  1

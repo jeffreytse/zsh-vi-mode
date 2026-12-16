@@ -276,6 +276,15 @@ test_insert_the_word_under_the_cursor_or_a_register() {
   assert_eq "$zs_buffer" 'foo foo bar' "a line, without its newline"
 }
 
+test_ctrl_r_ctrl_w_takes_the_custom_word_characters() {
+  # With ZVM_VI_WORD_CHARS (#196), the word is made of those characters
+  zs_eval "ZVM_VI_WORD_CHARS='[:alnum:]'"
+  zs_reset 'echo FOO_BAR FOO' 6 n
+  ex 's/<C-r><C-w>/X/'
+  zs_eval "ZVM_VI_WORD_CHARS='[:alnum:]_'"
+  assert_eq "$zs_buffer" 'echo X_BAR FOO' "the word stops at _"
+}
+
 test_command_line_history() {
   zs_reset 'aaaa' 0 n
   ex 's/a/b/'

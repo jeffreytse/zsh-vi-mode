@@ -126,7 +126,7 @@ test_whence_names_the_extension_and_what_it_replaced() {
     assert_contains "${zs_v[out]}" "function greedy_w, from ${EXT_DIR:A}/greedy.zsh"
   fi
   assert_contains "${zs_v[out]}" "defined by greedy, at ${EXT_DIR:A}/greedy.zsh:4"
-  assert_contains "${zs_v[out]}" "replaced vi-forward-word (zsh-vi-mode)"
+  assert_contains "${zs_v[out]}" "replaced zvm_vi_forward_word (zsh-vi-mode)"
 }
 
 test_whence_for_keys_zvm_defined() {
