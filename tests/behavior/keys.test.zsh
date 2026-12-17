@@ -339,6 +339,36 @@ test_custom_insert_escape_key() {
   setup_file
 }
 
+test_double_function_key_binding() {
+  # <F2><F2> (Esc O Q twice) typed as two presses: on the NEX engine,
+  # F2 alone, bound to nothing, didn't wait for the second one (#18).
+  # (a longer timeout than the 0.1s between the keys, for slow machines)
+  zs_stop
+  zs_start 'ZVM_KEYTIMEOUT=1' 'function hit { BUFFER=HIT }; zle -N hit' \
+    "bindkey -M viins '^[OQ^[OQ' hit" \
+    "function zvm_after_lazy_keybindings { zvm_bindkey vicmd '^[OQ^[OQ' hit }" ||
+    return
+  zs_reset 'abc' 3 i
+  zs_send $'\eOQ'; zs_sleep 0.1; zs_send $'\eOQ'
+  zs_dump
+  assert_eq "$zs_buffer:$zs_mode" HIT:i "<F2><F2> in insert mode"
+  zs_reset 'abc' 0 n
+  zs_send $'\eOQ'; zs_sleep 0.1; zs_send $'\eOQ'
+  zs_dump
+  assert_eq "$zs_buffer" HIT "<F2><F2> in normal mode"
+  # F2 alone does nothing, then or with a key typed after it
+  zs_reset 'abc' 3 i
+  zs_send $'\eOQ'; zs_sleep 0.1; zs_send x
+  zs_dump
+  assert_eq "$zs_buffer:$zs_mode" abcx:i "F2 then x"
+  zs_reset 'abc' 3 i
+  zs_send $'\eOQ'; zs_sleep 1.5; zs_send x
+  zs_dump
+  assert_eq "$zs_buffer:$zs_mode" abcx:i "F2, a pause, then x"
+  zs_stop
+  setup_file
+}
+
 test_several_escape_keys() {
   # Several escape keys of a mode, separated by spaces (#79)
   zs_stop
