@@ -62,6 +62,12 @@
 # $ZVM_VI_ESCAPE_BINDKEY), you can set it to whatever, such as `jj`, `jk`
 # and so on.
 #
+# ZVM_VI_SEARCH_IN_BUFFER:
+# when true, / and ? in normal and visual mode search the buffer (the
+# command being edited, all its lines) as in Vim, and n and N repeat
+# that search (default is false: they
+# search the history, as in zsh's vi mode; ctrl-r and ctrl-s always do)
+#
 # ZVM_VI_WORD_CHARS:
 # the characters of a word for w, e, b, ge, iw, aw, ctrl-w in insert mode
 # and ctrl-r ctrl-w on the : line, as a bracket expression without its
@@ -576,6 +582,9 @@ fi
 : ${ZVM_VI_WORD_CHARS:=[:alnum:]_}
 : ${ZVM_VI_SURROUND_BINDKEY:=classic}
 : ${ZVM_VI_SURROUND_PREFIX:=s}
+# / ? n N in normal and visual mode search the command line, as in Vim,
+# instead of the history (zsh's default; ctrl-r and ctrl-s still do)
+: ${ZVM_VI_SEARCH_IN_BUFFER:=false}
 : ${ZVM_VI_HIGHLIGHT_ENABLED:=true}
 : ${ZVM_VI_HIGHLIGHT_BACKGROUND:=#4e4e4e}
 : ${ZVM_VI_HIGHLIGHT_FOREGROUND=}
@@ -3563,8 +3572,8 @@ function zvm_motion() {
   REPLY=$type
 }
 
-# The pattern searched last by / or ? after an operator
-typeset -g ZVM_SEARCH_TEXT=
+# The pattern searched last by / or ?, and which of them searched it
+typeset -g ZVM_SEARCH_TEXT= ZVM_SEARCH_DIR=/
 
 # Turn a Vim search pattern (the default, 'magic' syntax) into an
 # extended regular expression matched at the start of a string, in REPLY:
@@ -3651,6 +3660,8 @@ function zvm_search() {
   local dir=$1 text=${2:-$ZVM_SEARCH_TEXT} REPLY
   local -i count=${3:-1} pos=$CURSOR size=$#BUFFER n i k found
   [[ -n $text ]] || return 1
+  # n and N search the last pattern again, keeping its direction
+  [[ -n $2 ]] && ZVM_SEARCH_DIR=$dir
   ZVM_SEARCH_TEXT=$text
   zvm_search_regex "$text"
   local re=$REPLY
@@ -3668,6 +3679,59 @@ function zvm_search() {
     pos=i
   done
   CURSOR=$pos
+}
+
+# Read the text to search after / or ?, shown with it below the line:
+# zvm_read_search <typed so far, from the / or ?>. The text after the /
+# or ? in REPLY, up to Enter; Esc, or Backspace with nothing typed,
+# cancels (returns 1).
+function zvm_read_search() {
+  local text=$1 key
+  while :; do
+    # (zle -R: show it now, zle only redraws after the widget)
+    zle -M "$text"
+    zle -R
+    zvm_update_cursor
+    read -k 1 key
+    case $key in
+      $'\e') zle -M ''; return 1;;
+      $'\r'|$'\n') break;;
+      $'\x7f'|$'\b')
+        (( $#text > 1 )) || { zle -M ''; return 1 }
+        text=${text:0:-1}
+        ;;
+      *) text+=$key;;
+    esac
+  done
+  zle -M ''
+  REPLY=${text:1}
+}
+
+# / and ? with ZVM_VI_SEARCH_IN_BUFFER: move to the count-th match of a
+# pattern in the buffer (all the lines of the command), forward or
+# backward (Enter alone searches the last pattern again)
+function zvm_vi_search_forward_in_buffer() {
+  local REPLY
+  zvm_read_search / || return 0
+  zvm_search / "$REPLY" ${NUMERIC:-1}
+}
+
+function zvm_vi_search_backward_in_buffer() {
+  local REPLY
+  zvm_read_search '?' || return 0
+  zvm_search '?' "$REPLY" ${NUMERIC:-1}
+}
+
+# n and N with ZVM_VI_SEARCH_IN_BUFFER: search the last pattern again, in
+# the same (n) or the other (N) direction
+function zvm_vi_search_next_in_buffer() {
+  zvm_search $ZVM_SEARCH_DIR '' ${NUMERIC:-1}
+}
+
+function zvm_vi_search_prev_in_buffer() {
+  local dir=/
+  [[ $ZVM_SEARCH_DIR == / ]] && dir='?'
+  zvm_search $dir '' ${NUMERIC:-1}
 }
 
 # The range an operator works on with a motion:
@@ -4348,25 +4412,14 @@ function zvm_range_handler() {
   zvm_motion_name "$motion" || return $ZVM_RANGE_HANDLER_RET_CANCEL
 
   local key
-  # / and ? take the text to search, up to Enter (Esc, or Backspace with
-  # nothing typed, cancels)
+  # / and ? take the text to search, up to Enter
   if [[ $motion == [/?]* ]]; then
     zvm_enter_oppend_mode
-    while [[ $motion != *$'\r' ]]; do
-      zle -M "$motion"
-      zvm_update_cursor
-      read -k 1 key
-      case $key in
-        $'\e') motion=; break;;
-        $'\r'|$'\n') motion+=$'\r';;
-        $'\x7f'|$'\b')
-          (( $#motion > 1 )) || { motion=; break }
-          motion=${motion:0:-1}
-          ;;
-        *) motion+=$key;;
-      esac
-    done
-    zle -M ''
+    if zvm_read_search "$motion"; then
+      motion=${motion[1]}$REPLY$'\r'
+    else
+      motion=
+    fi
     zvm_exit_oppend_mode
     [[ -n $motion ]] || return $ZVM_RANGE_HANDLER_RET_CANCEL
   fi
@@ -8381,6 +8434,10 @@ function zvm_init() {
   zvm_define_widget zvm_vi_goto_first_line
   zvm_define_widget zvm_vi_man
   zvm_define_widget zvm_ex_command
+  zvm_define_widget zvm_vi_search_forward_in_buffer
+  zvm_define_widget zvm_vi_search_backward_in_buffer
+  zvm_define_widget zvm_vi_search_next_in_buffer
+  zvm_define_widget zvm_vi_search_prev_in_buffer
   zvm_define_widget zvm_vi_screen_line_down
   zvm_define_widget zvm_vi_screen_line_up
   zvm_define_widget zvm_vi_goto_last_line
@@ -8512,6 +8569,16 @@ function zvm_init() {
   zvm_bindkey vicmd  'gk' zvm_vi_screen_line_up
   zvm_bindkey vicmd  ':' zvm_ex_command
   zvm_bindkey visual ':' zvm_ex_command
+  if [[ $ZVM_VI_SEARCH_IN_BUFFER == true ]]; then
+    zvm_bindkey vicmd  '/' zvm_vi_search_forward_in_buffer
+    zvm_bindkey vicmd  '?' zvm_vi_search_backward_in_buffer
+    zvm_bindkey vicmd  'n' zvm_vi_search_next_in_buffer
+    zvm_bindkey vicmd  'N' zvm_vi_search_prev_in_buffer
+    zvm_bindkey visual '/' zvm_vi_search_forward_in_buffer
+    zvm_bindkey visual '?' zvm_vi_search_backward_in_buffer
+    zvm_bindkey visual 'n' zvm_vi_search_next_in_buffer
+    zvm_bindkey visual 'N' zvm_vi_search_prev_in_buffer
+  fi
   zvm_bindkey vicmd  'K' zvm_vi_man
   zvm_bindkey visual 'K' zvm_vi_man
   [[ -n $ZVM_VI_INSERT_MAN_BINDKEY ]] &&

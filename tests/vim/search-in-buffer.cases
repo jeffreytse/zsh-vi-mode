@@ -1,0 +1,38 @@
+# / ? n N searching the buffer, all its lines (ZVM_VI_SEARCH_IN_BUFFER, #141),
+# checked against Neovim's search in a buffer.
+@setup ZVM_VI_SEARCH_IN_BUFFER=true
+
+/foo<CR> 0 echo foo bar foo baz
+?foo<CR> 19 echo foo bar foo baz
+/foo<CR>n 0 echo foo bar foo baz
+/foo<CR>nn 0 echo foo bar foo baz
+/foo<CR>N 0 echo foo bar foo baz
+?foo<CR>n 19 echo foo bar foo baz
+?foo<CR>N 19 echo foo bar foo baz
+2/foo<CR> 0 echo foo bar foo baz
+/ba<CR>2n 0 echo foo bar foo baz
+/foo<CR>/<CR> 0 echo foo bar foo baz
+/o\+<CR> 0 echo foo bar foo baz
+/b[a-z]z<CR> 0 echo foo bar foo baz
+/^e<CR> 5 echo foo bar foo baz
+/z$<CR> 0 echo foo bar foo baz
+/two<CR> 0 echo one\necho two
+?one<CR> 15 echo one\necho two
+/foo<CR>x 0 echo foo bar foo baz
+/foo<CR>d/baz<CR> 0 echo foo bar foo baz
+v/bar<CR>d 0 echo foo bar foo baz
+v/bar<CR>N 0 echo foo bar foo baz
+V/two<CR>d 0 echo one\necho two\necho three
+/xyz<CR> 5 echo foo bar foo baz
+/foo<Esc> 0 echo foo bar foo baz
+/^echo<CR> 0 echo one\necho two\necho three
+/^echo<CR>n 0 echo one\necho two\necho three
+/^echo<CR>nn 0 echo one\necho two\necho three
+?^echo<CR> 0 echo one\necho two\necho three
+/e$<CR> 0 echo one\necho two\necho three
+/o$<CR>n 0 echo one\necho two\necho three
+3/echo<CR> 0 echo one\necho two\necho three
+/t<CR>N 20 echo one\necho two\necho three
+/one\ntwo<CR> 0 echo one\ntwo
+/two<CR>dd 0 echo one\necho two\necho three
+/hr<CR>ciwX<Esc> 0 echo one\necho two\necho three
