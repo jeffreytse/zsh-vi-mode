@@ -645,6 +645,8 @@ Note that key sequences must be pressed in fairly quick succession to avoid a ti
 
 - `vi"`   : Select the text object inside the quotes
 - `va(`   : Select the text object including the brackets
+- `vib`, `vaB` : As in Vim, `b` is the same as `(` and `B` as `{`
+  (also after an operator: `dib`, `caB`)
 
 Then you can do any operation for the selection:
 
