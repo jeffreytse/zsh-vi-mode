@@ -1903,6 +1903,11 @@ its key handling:
   visual mode keymap to Zsh's vi mode.
 - [sharat87/zsh-vim-mode](https://github.com/sharat87/zsh-vim-mode): a small
   set of extra bindings and a mode indicator.
+- [softmoth/zsh-vim-mode](https://github.com/softmoth/zsh-vim-mode): binds
+  Zsh's own surround widgets (`cs`, `ds`, `ys`) and text objects, Emacs keys
+  in insert mode, a cursor color and shape and a prompt indicator per mode,
+  and `$VIM_MODE_KEYMAP`. As it keeps Zsh's key handling, `Esc` waits
+  `KEYTIMEOUT` when a binding starts with `Esc`.
 
 ZVM instead implements the key handling itself, on ZLE or on its own NEX
 engine, which is what lets it follow Vim beyond what Zsh's widgets do. Its
