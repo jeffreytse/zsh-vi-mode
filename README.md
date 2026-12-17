@@ -1094,6 +1094,12 @@ For example:
 ZVM_VI_INSERT_ESCAPE_BINDKEY=jk
 ```
 
+Several escape keys are separated by spaces (`Esc` keeps working too):
+
+```zsh
+ZVM_VI_INSERT_ESCAPE_BINDKEY='jk kj'
+```
+
 `ctrl-c` needs one more step: the terminal turns it into an interrupt
 before the shell reads a key, and the interrupt drops the line. Turn that
 off while you edit, and back on for the commands you run, so `ctrl-c` still
