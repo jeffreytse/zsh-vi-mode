@@ -515,6 +515,18 @@ function zvm_after_init() {
 }
 ```
 
+The `alt-` keys of readline (`alt-f`, `alt-b`, `alt-d`...) aren't bound,
+since the terminal sends them as `ESC` and then the key, which is how
+`Insert mode` is left. They can be bound too, in the same `zvm_after_init`:
+an `alt-` key comes in at once, so `ESC` typed on its own still leaves
+`Insert mode`.
+
+```zsh
+  bindkey -M viins '\ef' forward-word
+  bindkey -M viins '\eb' backward-word
+  bindkey -M viins '\ed' kill-word
+```
+
 <!-- #endregion insert-mode -->
 
 Visual block
