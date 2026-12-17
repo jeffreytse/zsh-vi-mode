@@ -393,6 +393,18 @@ bindkey -M vicmd '\e.' append-last-word
 
 Pressing it again inserts the last word of an earlier command instead.
 
+`/` is Zsh's own vi search, which finds the match once you press `Enter`.
+To see matches as you type, as with `ctrl-r` (and `incsearch` in Vim),
+bind `/` and `?` to Zsh's incremental search; `ctrl-r` then steps to the
+next older match, and `Enter` runs it:
+
+```zsh
+function zvm_after_lazy_keybindings() {
+  bindkey -M vicmd '/' history-incremental-search-backward
+  bindkey -M vicmd '?' history-incremental-search-forward
+}
+```
+
 To have `/` and `?` search the buffer instead, as in Vim (the command
 being edited, all its lines), set `ZVM_VI_SEARCH_IN_BUFFER` (before
 zsh-vi-mode is loaded, or in `zvm_config`):
