@@ -210,6 +210,33 @@ test_builtin_widgets_bound_after_sourcing_apply_in_insert_mode() {
   assert_eq $? 0 "the emacs keymap's own bindings stay out ($zs_buffer)"
 }
 
+# A prompt theme loaded before zvm whose zle-line-init resets the prompt
+# (subnixr/minimal, dracula): zvm's reset-prompt ran that zle-line-init
+# again in place of zle's, until "maximum nested function level reached"
+# (#162). It runs once a line.
+THEME_LINE_INIT='th_line_init() {
+  (( ++th_calls ))
+  zle reset-prompt
+}
+zle -N zle-line-init th_line_init'
+
+test_theme_line_init_resetting_the_prompt() {
+  ZS_DUMP_VARS=(th_calls)
+  zs_start 'typeset -gi th_calls=0' "$THEME_LINE_INIT" || return
+  zs_reset '' 0 i
+  local -i before=${zs_v[th_calls]}
+  zs_keys 'true'
+  zs_send $'\r'
+  zs_sleep 0.5
+  zs_dump
+  assert_eq $(( ${zs_v[th_calls]} - before )) 1 "the theme's zle-line-init, once for the new line"
+  assert_not_contains "$ZS_OUT" 'nested function level' 'no FUNCNEST error'
+  # (the new line starts in insert mode)
+  zs_keys 'a<Esc>'
+  assert_eq "$zs_buffer" a
+  assert_eq "$zs_mode" n "Esc leaves insert mode"
+}
+
 test_user_widget_in_normal_mode_after_lazy_bindings() {
   zs_start 'my_widget() { BUFFER=custom }; zle -N my_widget' \
     'zvm_after_lazy_keybindings_commands+=("bindkey -M vicmd \"gz\" my_widget")' || return
