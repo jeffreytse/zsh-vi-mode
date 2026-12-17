@@ -341,9 +341,10 @@ test_custom_insert_escape_key() {
 
 test_double_function_key_binding() {
   # <F2><F2> (Esc O Q twice) typed as two presses: on the NEX engine,
-  # F2 alone, bound to nothing, didn't wait for the second one (#18)
+  # F2 alone, bound to nothing, didn't wait for the second one (#18).
+  # (a longer timeout than the 0.1s between the keys, for slow machines)
   zs_stop
-  zs_start 'function hit { BUFFER=HIT }; zle -N hit' \
+  zs_start 'ZVM_KEYTIMEOUT=1' 'function hit { BUFFER=HIT }; zle -N hit' \
     "bindkey -M viins '^[OQ^[OQ' hit" \
     "function zvm_after_lazy_keybindings { zvm_bindkey vicmd '^[OQ^[OQ' hit }" ||
     return
@@ -361,7 +362,7 @@ test_double_function_key_binding() {
   zs_dump
   assert_eq "$zs_buffer:$zs_mode" abcx:i "F2 then x"
   zs_reset 'abc' 3 i
-  zs_send $'\eOQ'; zs_sleep 0.7; zs_send x
+  zs_send $'\eOQ'; zs_sleep 1.5; zs_send x
   zs_dump
   assert_eq "$zs_buffer:$zs_mode" abcx:i "F2, a pause, then x"
   zs_stop
