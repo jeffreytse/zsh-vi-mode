@@ -121,3 +121,13 @@ dit 5 <a>xy</a>
 cits<Esc>. 5 <a>xy</a>
 d3i( 5 (((a)))
 d2i( 1 (a) (b)
+
+# The cursor on a quote: Vim pairs the quotes from the start of the line,
+# so a closing quote ends the pair before it (#107)
+ci'X<Esc> 9 echo 'abc' 'def'
+ca'X<Esc> 9 echo 'abc' 'def'
+ci'X<Esc> 11 echo 'abc' 'def'
+ci'X<Esc> 15 echo 'abc' 'def'
+ci'X<Esc> 10 echo 'abc' 'def'
+di" 9 echo "abc" "def"
+di" 15 echo "abc" "def"
