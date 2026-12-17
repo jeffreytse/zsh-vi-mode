@@ -29,6 +29,10 @@ A list of keys by category. For text surrounds, `ctrl-a`/`ctrl-x` and `:` comman
 
 <!--@include: ../../README.md#insertion-->
 
+## Insert Mode
+
+<!--@include: ../../README.md#insert-mode-->
+
 ## Visual Block
 
 <!--@include: ../../README.md#visual-block-->

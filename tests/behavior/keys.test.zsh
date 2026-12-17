@@ -453,3 +453,28 @@ test_ctrl_w_kills_for_ctrl_y() {
   zs_keys '<C-w>'
   assert_eq "$zs_buffer" '' 'nothing before the cursor'
 }
+
+# ctrl-u and ctrl-k in insert mode go to the kill ring too, as in zle's
+# emacs mode and readline: ctrl-y puts the text back (#189)
+test_ctrl_u_and_ctrl_k_kill_for_ctrl_y() {
+  zs_reset 'echo foo bar' 9 i
+  zs_keys '<C-u>'
+  assert_eq "$zs_buffer" 'bar' 'ctrl-u'
+  zs_keys '<C-e><C-y>'
+  assert_eq "$zs_buffer" 'barecho foo ' 'ctrl-u, ctrl-y'
+  zs_reset 'echo foo bar' 5 i
+  zs_keys '<C-k>'
+  assert_eq "$zs_buffer" 'echo ' 'ctrl-k'
+  zs_keys '<C-a><C-y>'
+  assert_eq "$zs_buffer" 'foo barecho ' 'ctrl-k, ctrl-y'
+  # The kill before stays in the ring, for yank-pop
+  zs_reset 'one two' 7 i
+  zs_keys '<C-w><C-u><C-y>'
+  assert_eq "$zs_buffer" 'one ' 'ctrl-w, ctrl-u, ctrl-y'
+  zs_eval 'print -r -- "$killring[1]" > $ZT_DIR/killring'
+  assert_eq "$(<$ZS_DIR/killring)" 'two' 'the ctrl-w kill, next in the ring'
+  # Nothing to delete: the kill ring stays as it was
+  zs_reset 'abc' 3 i
+  zs_keys '<C-w><C-k><C-y>'
+  assert_eq "$zs_buffer" 'abc' 'ctrl-k at the end of the line'
+}

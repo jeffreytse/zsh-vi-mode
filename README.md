@@ -359,6 +359,9 @@ source $HOME/.zsh-vi-mode/zsh-vi-mode.plugin.zsh
 
 Use `ESC` or `CTRL-[` to enter `Normal mode`.
 
+The keys below are for `Normal mode`, unless a section says otherwise (see
+[Insert mode](#insert-mode) for the keys of `Insert mode`).
+
 But some people may like the custom escape key such as `jj`, `jk` and so on,
 if you want to custom the escape key, you can learn more from [here](#custom-escape-key).
 
@@ -477,6 +480,42 @@ Insertion
   `Normal mode` (as Neovim)
 
 <!-- #endregion insertion -->
+
+Insert mode
+-----------
+<!-- #region insert-mode -->
+
+`Insert mode` keeps the editing keys of Zsh's emacs mode and readline:
+
+- `ctrl-a`   : To the start of the line
+- `ctrl-e`   : To the end of the line
+- `ctrl-b`   : One character backward
+- `ctrl-f`   : One character forward
+- `ctrl-w`   : Delete the word before the cursor
+- `ctrl-u`   : Delete from the start of the line to the cursor
+- `ctrl-k`   : Delete from the cursor to the end of the line
+- `ctrl-y`   : Put back the text deleted last with `ctrl-w`, `ctrl-u` or `ctrl-k`
+- `ctrl-_`   : Undo
+- `ctrl-p`   : Previous command in history
+- `ctrl-n`   : Next command in history
+- `ctrl-r`   : Search backward in history
+- `ctrl-s`   : Search forward in history
+- `ctrl-x .` : Insert the last word of history commands
+- `Home`, `End`, `Delete` : To the start or end of the line, delete the
+  character under the cursor (in `Normal mode` too)
+
+To move by word without leaving `Insert mode`, bind keys of your own, e.g.
+`ctrl-left` and `ctrl-right` (as most terminals send them) to the moves of
+`b` and `w`:
+
+```zsh
+function zvm_after_init() {
+  bindkey -M viins '^[[1;5D' vi-backward-word
+  bindkey -M viins '^[[1;5C' vi-forward-word
+}
+```
+
+<!-- #endregion insert-mode -->
 
 Visual block
 ------------
