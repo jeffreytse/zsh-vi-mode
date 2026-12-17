@@ -393,17 +393,19 @@ bindkey -M vicmd '\e.' append-last-word
 
 Pressing it again inserts the last word of an earlier command instead.
 
-To have `/` and `?` search the command line instead, as in Vim, set
-`ZVM_VI_SEARCH_IN_LINE` (before zsh-vi-mode is loaded, or in `zvm_config`):
+To have `/` and `?` search the buffer instead, as in Vim (the command
+being edited, all its lines), set `ZVM_VI_SEARCH_IN_BUFFER` (before
+zsh-vi-mode is loaded, or in `zvm_config`):
 
 ```zsh
-ZVM_VI_SEARCH_IN_LINE=true
+ZVM_VI_SEARCH_IN_BUFFER=true
 ```
 
 Then, in `Normal mode` and `Visual mode`:
 
-- `/foo` and `Enter`: Move to the next `foo` in the command line (a Vim
-  pattern, wrapping around at the end; with a count, the count-th one)
+- `/foo` and `Enter`: Move to the next `foo` in the buffer (a Vim pattern,
+  with `^` and `$` matching at each line, wrapping around at the end; with
+  a count, the count-th one)
 - `?foo` and `Enter`: Move to the previous `foo`
 - `n` / `N`: Repeat the last search, the same / the other way
 

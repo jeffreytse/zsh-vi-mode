@@ -1,6 +1,7 @@
 # / ? n N in normal mode: the history by default (zsh's vi mode), the
-# command line with ZVM_VI_SEARCH_IN_LINE (#141; the moves themselves are
-# checked against Neovim in tests/vim/search-in-line.cases).
+# buffer (all its lines) with ZVM_VI_SEARCH_IN_BUFFER (#141; the moves
+# themselves are checked against Neovim in
+# tests/vim/search-in-buffer.cases).
 
 source $ZT_ROOT/tests/lib/session.zsh
 
@@ -16,8 +17,8 @@ test_slash_searches_the_history_by_default() {
   assert_eq "$zs_buffer" 'echo from history' "/ found the history line"
 }
 
-test_slash_searches_the_line_with_the_option() {
-  zs_start 'ZVM_VI_SEARCH_IN_LINE=true' || return
+test_slash_searches_the_buffer_with_the_option() {
+  zs_start 'ZVM_VI_SEARCH_IN_BUFFER=true' || return
   zs_eval 'print -s "echo from history"'
   zs_reset 'echo foo from bar' 0 n
   zs_keys '/from<CR>'
@@ -27,7 +28,7 @@ test_slash_searches_the_line_with_the_option() {
 }
 
 test_the_pattern_shows_while_typed() {
-  zs_start 'ZVM_VI_SEARCH_IN_LINE=true' || return
+  zs_start 'ZVM_VI_SEARCH_IN_BUFFER=true' || return
   zs_reset 'echo foo bar' 0 n
   zs_mark
   zs_type '/ba'

@@ -62,9 +62,10 @@
 # $ZVM_VI_ESCAPE_BINDKEY), you can set it to whatever, such as `jj`, `jk`
 # and so on.
 #
-# ZVM_VI_SEARCH_IN_LINE:
-# when true, / and ? in normal and visual mode search the command line
-# as in Vim, and n and N repeat that search (default is false: they
+# ZVM_VI_SEARCH_IN_BUFFER:
+# when true, / and ? in normal and visual mode search the buffer (the
+# command being edited, all its lines) as in Vim, and n and N repeat
+# that search (default is false: they
 # search the history, as in zsh's vi mode; ctrl-r and ctrl-s always do)
 #
 # ZVM_VI_WORD_CHARS:
@@ -583,7 +584,7 @@ fi
 : ${ZVM_VI_SURROUND_PREFIX:=s}
 # / ? n N in normal and visual mode search the command line, as in Vim,
 # instead of the history (zsh's default; ctrl-r and ctrl-s still do)
-: ${ZVM_VI_SEARCH_IN_LINE:=false}
+: ${ZVM_VI_SEARCH_IN_BUFFER:=false}
 : ${ZVM_VI_HIGHLIGHT_ENABLED:=true}
 : ${ZVM_VI_HIGHLIGHT_BACKGROUND:=#4e4e4e}
 : ${ZVM_VI_HIGHLIGHT_FOREGROUND=}
@@ -3706,28 +3707,28 @@ function zvm_read_search() {
   REPLY=${text:1}
 }
 
-# / and ? with ZVM_VI_SEARCH_IN_LINE: move to the count-th match of a
-# pattern in the command line, forward or backward (Enter alone searches
-# the last pattern again)
-function zvm_vi_search_forward_in_line() {
+# / and ? with ZVM_VI_SEARCH_IN_BUFFER: move to the count-th match of a
+# pattern in the buffer (all the lines of the command), forward or
+# backward (Enter alone searches the last pattern again)
+function zvm_vi_search_forward_in_buffer() {
   local REPLY
   zvm_read_search / || return 0
   zvm_search / "$REPLY" ${NUMERIC:-1}
 }
 
-function zvm_vi_search_backward_in_line() {
+function zvm_vi_search_backward_in_buffer() {
   local REPLY
   zvm_read_search '?' || return 0
   zvm_search '?' "$REPLY" ${NUMERIC:-1}
 }
 
-# n and N with ZVM_VI_SEARCH_IN_LINE: search the last pattern again, in
+# n and N with ZVM_VI_SEARCH_IN_BUFFER: search the last pattern again, in
 # the same (n) or the other (N) direction
-function zvm_vi_search_next_in_line() {
+function zvm_vi_search_next_in_buffer() {
   zvm_search $ZVM_SEARCH_DIR '' ${NUMERIC:-1}
 }
 
-function zvm_vi_search_prev_in_line() {
+function zvm_vi_search_prev_in_buffer() {
   local dir=/
   [[ $ZVM_SEARCH_DIR == / ]] && dir='?'
   zvm_search $dir '' ${NUMERIC:-1}
@@ -8433,10 +8434,10 @@ function zvm_init() {
   zvm_define_widget zvm_vi_goto_first_line
   zvm_define_widget zvm_vi_man
   zvm_define_widget zvm_ex_command
-  zvm_define_widget zvm_vi_search_forward_in_line
-  zvm_define_widget zvm_vi_search_backward_in_line
-  zvm_define_widget zvm_vi_search_next_in_line
-  zvm_define_widget zvm_vi_search_prev_in_line
+  zvm_define_widget zvm_vi_search_forward_in_buffer
+  zvm_define_widget zvm_vi_search_backward_in_buffer
+  zvm_define_widget zvm_vi_search_next_in_buffer
+  zvm_define_widget zvm_vi_search_prev_in_buffer
   zvm_define_widget zvm_vi_screen_line_down
   zvm_define_widget zvm_vi_screen_line_up
   zvm_define_widget zvm_vi_goto_last_line
@@ -8568,15 +8569,15 @@ function zvm_init() {
   zvm_bindkey vicmd  'gk' zvm_vi_screen_line_up
   zvm_bindkey vicmd  ':' zvm_ex_command
   zvm_bindkey visual ':' zvm_ex_command
-  if [[ $ZVM_VI_SEARCH_IN_LINE == true ]]; then
-    zvm_bindkey vicmd  '/' zvm_vi_search_forward_in_line
-    zvm_bindkey vicmd  '?' zvm_vi_search_backward_in_line
-    zvm_bindkey vicmd  'n' zvm_vi_search_next_in_line
-    zvm_bindkey vicmd  'N' zvm_vi_search_prev_in_line
-    zvm_bindkey visual '/' zvm_vi_search_forward_in_line
-    zvm_bindkey visual '?' zvm_vi_search_backward_in_line
-    zvm_bindkey visual 'n' zvm_vi_search_next_in_line
-    zvm_bindkey visual 'N' zvm_vi_search_prev_in_line
+  if [[ $ZVM_VI_SEARCH_IN_BUFFER == true ]]; then
+    zvm_bindkey vicmd  '/' zvm_vi_search_forward_in_buffer
+    zvm_bindkey vicmd  '?' zvm_vi_search_backward_in_buffer
+    zvm_bindkey vicmd  'n' zvm_vi_search_next_in_buffer
+    zvm_bindkey vicmd  'N' zvm_vi_search_prev_in_buffer
+    zvm_bindkey visual '/' zvm_vi_search_forward_in_buffer
+    zvm_bindkey visual '?' zvm_vi_search_backward_in_buffer
+    zvm_bindkey visual 'n' zvm_vi_search_next_in_buffer
+    zvm_bindkey visual 'N' zvm_vi_search_prev_in_buffer
   fi
   zvm_bindkey vicmd  'K' zvm_vi_man
   zvm_bindkey visual 'K' zvm_vi_man

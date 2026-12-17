@@ -1,6 +1,6 @@
-# / ? n N searching the command line (ZVM_VI_SEARCH_IN_LINE, #141),
+# / ? n N searching the buffer, all its lines (ZVM_VI_SEARCH_IN_BUFFER, #141),
 # checked against Neovim's search in a buffer.
-@setup ZVM_VI_SEARCH_IN_LINE=true
+@setup ZVM_VI_SEARCH_IN_BUFFER=true
 
 /foo<CR> 0 echo foo bar foo baz
 ?foo<CR> 19 echo foo bar foo baz
