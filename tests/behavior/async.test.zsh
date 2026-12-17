@@ -96,7 +96,12 @@ test_cancel_kills_the_job() {
   zs_eval 'zvm_async_cancel 2>$ZT_DIR/cancel.err'
   assert_true ends $pid
   assert_eq "$(<$ZS_DIR/cancel.err)" '' "no error"
-  # (nor the command it ran)
+  # (nor the command it ran: it may take the TERM a moment later, on a
+  # slow machine, as the job was only starting it)
+  local -F until=$(( EPOCHREALTIME + 3 ))
+  while pgrep -f "sleep $secs" >/dev/null && (( EPOCHREALTIME < until )); do
+    zs_sleep 0.05
+  done
   assert_false pgrep -f "sleep $secs"
   zs_eval ':'
   assert_eq "${zs_v[got]}" '' "no callback"
