@@ -1329,6 +1329,32 @@ bindkey -M viopp 'a/' select_around_slash
 bindkey -M visual 'a/' select_around_slash
 ```
 
+The movement keys can be remapped too, e.g. for another keyboard layout.
+Bind them in normal mode (`vicmd`) and visual mode (`visual`) in
+`zvm_after_lazy_keybindings`; the operators (`d`, `c`, `y`, `>`...) follow
+the normal mode ones. With `j`, `k`, `i` and `l` moving left, down, up and
+right, and `h` entering insert mode:
+
+```zsh
+function zvm_after_lazy_keybindings() {
+  bindkey -M vicmd j vi-backward-char
+  bindkey -M vicmd k down-line-or-history
+  bindkey -M vicmd i up-line-or-history
+  bindkey -M vicmd l vi-forward-char
+  bindkey -M vicmd h zvm_enter_insert_mode
+  bindkey -M visual j vi-backward-char
+  bindkey -M visual k down-line-or-history
+}
+```
+
+Then `dj` deletes the character before the cursor, `dk` this line and the
+next one, and `3j` moves three characters left. After an operator, `i` and
+`a` are still text objects (`diw`, `ca"`); `i` is left out of visual mode
+above to keep them there too (`viw`). An operator follows a key bound to
+the motion of another key: `h`, `j`, `k`, `l`, `w`, `e`, `b`, `ge`, `W`,
+`E`, `B`, `gE`, `0`, `$`, `^`, `gg` or `G` (e.g. `vi-forward-word`,
+`vi-end-of-line`).
+
 <!-- #endregion custom-widgets -->
 
 Custom commands
