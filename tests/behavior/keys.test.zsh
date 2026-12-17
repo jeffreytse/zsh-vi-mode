@@ -339,6 +339,40 @@ test_custom_insert_escape_key() {
   setup_file
 }
 
+test_several_escape_keys() {
+  # Several escape keys of a mode, separated by spaces (#79)
+  zs_stop
+  zs_start "ZVM_VI_INSERT_ESCAPE_BINDKEY='jk kj'" || return
+  local k
+  for k in jk kj '<Esc>'; do
+    zs_reset 'abc' 3 i
+    zs_keys "$k"
+    assert_eq "$zs_buffer:$zs_mode" abc:n "$k leaves insert mode"
+  done
+  zs_reset 'abc' 3 i
+  zs_keys 'jxkx'
+  assert_eq "$zs_buffer:$zs_mode" abcjxkx:i "j and k alone are still typed"
+  zs_reset 'ab' 0 n
+  zs_keys '3aXkj'
+  assert_eq "$zs_buffer:$zs_mode" aXXXb:n "a count insert left with kj"
+  zs_stop
+  # (for all modes)
+  zs_start "ZVM_VI_ESCAPE_BINDKEY='jk kj'" || return
+  for k in jk kj; do
+    zs_reset 'abc' 3 i
+    zs_keys "$k"
+    assert_eq "$zs_buffer:$zs_mode" abc:n "$k leaves insert mode"
+    zs_reset 'abc' 0 n
+    zs_keys "vl$k"
+    assert_eq "$zs_mode" n "$k leaves visual mode"
+  done
+  zs_reset $'a\nb\nc' 0 n
+  zs_keys 'j'
+  assert_eq "$zs_cursor:$zs_mode" 2:n "j still moves down in normal mode"
+  zs_stop
+  setup_file
+}
+
 test_escape_key_for_all_modes_leaves_normal_mode_keys_alone() {
   # ZVM_VI_ESCAPE_BINDKEY=jj sets the escape key of operator-pending mode
   # too, which was bound in normal mode: j waited for another j there,

@@ -47,7 +47,9 @@
 #
 # ZVM_VI_ESCAPE_BINDKEY
 # the vi escape key for all modes (default is ^[ => <ESC>), you can set it
-# to whatever you like, such as `jj`, `jk` and so on.
+# to whatever you like, such as `jj`, `jk` and so on. Several keys are
+# separated by spaces, such as `jk kj` (for this option and the ones of
+# each mode below).
 #
 # ZVM_VI_INSERT_ESCAPE_BINDKEY
 # the vi escape key of insert mode (default is $ZVM_VI_ESCAPE_BINDKEY), you
@@ -1785,7 +1787,7 @@ function zvm_vi_replace() {
       # will replace with a newline character.
       local REPLY=; zvm_escape_keys "$key"
       case $REPLY in
-        '^['|$ZVM_VI_OPPEND_ESCAPE_BINDKEY) break;;
+        '^['|${~ZVM_ESCAPE_PATTERNS[oppend]}) break;;
         '^M') key=$'\n';;
       esac
 
@@ -1871,7 +1873,7 @@ function zvm_vi_replace_chars() {
   # Escape key will break the replacing process
   local REPLY=; zvm_escape_keys "$key"
   case $REPLY in
-    $ZVM_VI_OPPEND_ESCAPE_BINDKEY)
+    ${~ZVM_ESCAPE_PATTERNS[oppend]})
       zvm_exit_visual_mode
       return
   esac
@@ -2779,7 +2781,7 @@ function zvm_default_handler() {
   # have no prefix of the mode)
   zvm_escape_keys "$keys"
   if [[ $ZVM_MODE == $ZVM_MODE_VISUAL_BLOCK &&
-    $REPLY == ('^['|$ZVM_VI_VISUAL_ESCAPE_BINDKEY) ]]; then
+    $REPLY == ('^['|${~ZVM_ESCAPE_PATTERNS[visual]}) ]]; then
     zvm_exit_visual_mode false
     zvm_reset_prompt
     ZVM_KEYS=${extra_keys}
@@ -2799,14 +2801,14 @@ function zvm_default_handler() {
     fi
   fi
   case $REPLY in
-    '^['|$ZVM_VI_INSERT_ESCAPE_BINDKEY)
+    '^['|${~ZVM_ESCAPE_PATTERNS[insert]})
       local zvm_insert_keys=
       zvm_exit_insert_mode false
       zvm_reset_prompt
       ZVM_KEYS=${zvm_insert_keys}${extra_keys}
       return
       ;;
-    [vV]'^['|[vV]$ZVM_VI_VISUAL_ESCAPE_BINDKEY)
+    [vV]'^['|[vV]${~ZVM_ESCAPE_PATTERNS[visual]})
       zvm_exit_visual_mode false
       zvm_reset_prompt
       ZVM_KEYS=${extra_keys}
@@ -3083,7 +3085,7 @@ function zvm_navigation_handler() {
 
       local REPLY=; zvm_escape_keys "${keys[-1]}"
       case "$REPLY" in
-        $ZVM_VI_OPPEND_ESCAPE_BINDKEY) return 1;;
+        ${~ZVM_ESCAPE_PATTERNS[oppend]}) return 1;;
       esac
 
       zvm_exit_oppend_mode
@@ -4308,8 +4310,7 @@ function zvm_range_read() {
 
   zvm_escape_keys "$keys"
   local escaped=$REPLY
-  local escape_pattern=${ZVM_VI_OPPEND_ESCAPE_BINDKEY/\^\[/\\^\\[}
-  [[ $escaped =~ $escape_pattern ]] && return 1
+  [[ $escaped == *${~ZVM_ESCAPE_PATTERNS[oppend]}* ]] && return 1
   reply=($op "$typed" "$rest" "$widget" "$force")
 }
 
@@ -5881,8 +5882,10 @@ function zvm_surround_read_key() {
   read -k 1 key
   zvm_exit_oppend_mode
   case "$key" in
-    $'\e'|$'\x03'|"${ZVM_VI_ESCAPE_BINDKEY//\^\[/$'\e'}") return 1;;
+    $'\e'|$'\x03') return 1;;
   esac
+  local -a escapes=(${=ZVM_VI_ESCAPE_BINDKEY//\^\[/$'\e'})
+  (( ${escapes[(Ie)$key]} )) && return 1
   REPLY=$key
 }
 
@@ -8379,6 +8382,21 @@ function zvm_load_later_extensions() {
 }
 
 # Initialize vi-mode for widgets, keybindings, etc.
+# The escape keys of each mode as patterns, matching any of them written
+# as zvm_escape_keys writes keys (several keys of a mode are separated by
+# spaces in its option, e.g. `jk kj`)
+typeset -gA ZVM_ESCAPE_PATTERNS=(insert '\^\[' visual '\^\[' oppend '\^\[')
+function zvm_escape_patterns() {
+  local mode var
+  local -a keys
+  for mode var in insert ZVM_VI_INSERT_ESCAPE_BINDKEY \
+    visual ZVM_VI_VISUAL_ESCAPE_BINDKEY oppend ZVM_VI_OPPEND_ESCAPE_BINDKEY; do
+    keys=(${=${(P)var}})
+    (( $#keys )) || keys=('^[')
+    ZVM_ESCAPE_PATTERNS[$mode]="(${(j:|:)${(@b)keys}})"
+  done
+}
+
 function zvm_init() {
   # Check if it has been initialized
   if $ZVM_INIT_DONE; then
@@ -8709,25 +8727,27 @@ function zvm_init() {
   # operator reads the key after it itself: there, as `jj` (from
   # ZVM_VI_ESCAPE_BINDKEY), it made j wait for another j and jj do
   # nothing instead of moving down twice (#240)
-  zvm_key_bytes "$ZVM_VI_OPPEND_ESCAPE_BINDKEY"
-  (( $#REPLY == 1 )) &&
-    zvm_bindkey vicmd "$ZVM_VI_OPPEND_ESCAPE_BINDKEY" $exit_oppend_mode_widget
-  zvm_bindkey viins  "$ZVM_VI_INSERT_ESCAPE_BINDKEY" $exit_insert_mode_widget
-  zvm_bindkey visual "$ZVM_VI_VISUAL_ESCAPE_BINDKEY" $exit_visual_mode_widget
+  # (several keys of a mode are separated by spaces, e.g. `jk kj`)
+  zvm_escape_patterns
+  local esc
+  for esc in ${=ZVM_VI_OPPEND_ESCAPE_BINDKEY}; do
+    zvm_key_bytes "$esc"
+    (( $#REPLY == 1 )) && zvm_bindkey vicmd "$esc" $exit_oppend_mode_widget
+  done
+  for esc in ${=ZVM_VI_INSERT_ESCAPE_BINDKEY}; do
+    zvm_bindkey viins "$esc" $exit_insert_mode_widget
+  done
+  for esc in ${=ZVM_VI_VISUAL_ESCAPE_BINDKEY}; do
+    zvm_bindkey visual "$esc" $exit_visual_mode_widget
+  done
 
-  # Bind the default escape key if the escape key is not the default
-  case "$ZVM_VI_OPPEND_ESCAPE_BINDKEY" in
-    '^['|'\e') ;;
-    *) zvm_bindkey vicmd '^[' $exit_oppend_mode_widget;;
-  esac
-  case "$ZVM_VI_INSERT_ESCAPE_BINDKEY" in
-    '^['|'\e') ;;
-    *) zvm_bindkey viins '^[' $exit_insert_mode_widget;;
-  esac
-  case "$ZVM_VI_VISUAL_ESCAPE_BINDKEY" in
-    '^['|'\e') ;;
-    *) zvm_bindkey visual '^[' $exit_visual_mode_widget;;
-  esac
+  # Bind the default escape key if the escape keys don't have it
+  [[ " $ZVM_VI_OPPEND_ESCAPE_BINDKEY " == *' '('^['|'\e')' '* ]] ||
+    zvm_bindkey vicmd '^[' $exit_oppend_mode_widget
+  [[ " $ZVM_VI_INSERT_ESCAPE_BINDKEY " == *' '('^['|'\e')' '* ]] ||
+    zvm_bindkey viins '^[' $exit_insert_mode_widget
+  [[ " $ZVM_VI_VISUAL_ESCAPE_BINDKEY " == *' '('^['|'\e')' '* ]] ||
+    zvm_bindkey visual '^[' $exit_visual_mode_widget
 
   # Bind and overwrite original y/d/c of vicmd
   local c= s=
