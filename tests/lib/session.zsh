@@ -157,6 +157,16 @@ _zt_dump() {
     command rm -f \$ZT_DIR/cmd
   fi
   (( _zt_seq++ ))
+  local _zt_last=\$LASTWIDGET
+  # Run the redraw hooks as the next redraw would: when this ^T was
+  # already queued as the last key's redraw ran, a hook that skips its
+  # work while input is pending (zsh-syntax-highlighting's) skipped it,
+  # and nothing is queued behind this ^T now. (Each hook widget is run
+  # itself: run as a widget, add-zle-hook-widget's dispatcher doesn't
+  # get to them.)
+  local -a _zt_hooks; local _zt_hook
+  zstyle -a zle-line-pre-redraw widgets _zt_hooks
+  for _zt_hook in \${(@on)_zt_hooks}; do zle \${_zt_hook#*:}; done
   local v
   {
     print -r -- "zs_buffer=\${(qq)BUFFER}"
@@ -166,7 +176,7 @@ _zt_dump() {
     print -r -- "zs_region_active=\$REGION_ACTIVE"
     print -r -- "zs_cutbuffer=\${(qq)CUTBUFFER}"
     print -r -- "zs_keymap=\${(qq)KEYMAP}"
-    print -r -- "zs_last_widget=\${(qq)LASTWIDGET}"
+    print -r -- "zs_last_widget=\${(qq)_zt_last}"
     print -r -- "zs_redraw_hook=\${(qq)widgets[zle-line-pre-redraw]}"
     print -r -- "zs_region_highlight=(\${(@qq)region_highlight})"
     print -r -- "zs_v=()"
