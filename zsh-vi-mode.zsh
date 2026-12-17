@@ -1616,23 +1616,33 @@ function zvm_viins_backward_kill_word() {
   if [[ $ZVM_VIINS_KILL_WORD_LAST == "$CURSOR:$BUFFER" ]]; then
     CUTBUFFER=$text$CUTBUFFER
   else
-    [[ -n $CUTBUFFER ]] && killring=("$CUTBUFFER" "${(@)killring[1,7]}")
-    CUTBUFFER=$text
+    zvm_viins_kill "$text"
   fi
   LBUFFER=$left
   ZVM_VIINS_KILL_WORD_LAST="$CURSOR:$BUFFER"
 }
 
+# Put text deleted in insert mode in the kill ring, as zle's own kills
+# do, for ctrl-y (and the text killed before it for yank-pop)
+#   zvm_viins_kill <text>
+function zvm_viins_kill() {
+  [[ -n $1 ]] || return 0
+  [[ -n $CUTBUFFER ]] && killring=("$CUTBUFFER" "${(@)killring[1,7]}")
+  CUTBUFFER=$1
+}
+
 # Remove all characters between the cursor position and the
-# beginning of the line.
+# beginning of the line (ctrl-u), into the kill ring.
 function zvm_backward_kill_line() {
+  zvm_viins_kill "${BUFFER:0:$CURSOR}"
   BUFFER=${BUFFER:$CURSOR:$#BUFFER}
   CURSOR=0
 }
 
 # Remove all characters between the cursor position and the
-# end of the line.
+# end of the line (ctrl-k), into the kill ring.
 function zvm_forward_kill_line() {
+  zvm_viins_kill "${BUFFER:$CURSOR}"
   BUFFER=${BUFFER:0:$CURSOR}
 }
 
