@@ -1692,20 +1692,27 @@ ZVM_CURSOR_BLINKING_UNDERLINE
 ZVM_CURSOR_BLINKING_BEAM
 ```
 
-- Custom your cursor style is easy as below:
+- Custom your cursor style is easy as below, in `zvm_config` (or after
+  sourcing the plugin): the plugin defines the `ZVM_CURSOR_*` styles, so
+  before it is sourced `$ZVM_CURSOR_BLINKING_BEAM` is still empty, and the
+  default style is used instead.
 
 ```zsh
-ZVM_INSERT_MODE_CURSOR=$ZVM_CURSOR_BEAM
-ZVM_NORMAL_MODE_CURSOR=$ZVM_CURSOR_BLOCK
-ZVM_OPPEND_MODE_CURSOR=$ZVM_CURSOR_UNDERLINE
+# The plugin will auto execute this zvm_config function
+function zvm_config() {
+  ZVM_INSERT_MODE_CURSOR=$ZVM_CURSOR_BLINKING_BEAM
+  ZVM_NORMAL_MODE_CURSOR=$ZVM_CURSOR_BLOCK
+  ZVM_OPPEND_MODE_CURSOR=$ZVM_CURSOR_UNDERLINE
+}
 ```
 
-- Also, custom your colorful cursor style as below:
+- Also, custom your colorful cursor style as below (after setting the
+  styles, in the same `zvm_config`):
 
 ```zsh
 # The plugin will auto execute this zvm_config function
 zvm_config() {
-  # Retrieve default cursor styles
+  # Retrieve the cursor styles
   local ncur=$(zvm_cursor_style $ZVM_NORMAL_MODE_CURSOR)
   local icur=$(zvm_cursor_style $ZVM_INSERT_MODE_CURSOR)
 
