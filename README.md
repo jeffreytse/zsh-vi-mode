@@ -1060,6 +1060,21 @@ For example:
 ZVM_VI_INSERT_ESCAPE_BINDKEY=jk
 ```
 
+`ctrl-c` needs one more step: the terminal turns it into an interrupt
+before the shell reads a key, and the interrupt drops the line. Turn that
+off while you edit, and back on for the commands you run, so `ctrl-c` still
+stops them:
+
+```zsh
+ZVM_VI_INSERT_ESCAPE_BINDKEY='^C'
+
+autoload -Uz add-zsh-hook
+ctrl_c_as_key() { stty intr undef }
+ctrl_c_interrupts() { stty intr '^C' }
+add-zsh-hook precmd ctrl_c_as_key
+add-zsh-hook preexec ctrl_c_interrupts
+```
+
 <!-- #endregion custom-escape-key -->
 
 Readkey Engine
