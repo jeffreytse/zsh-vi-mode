@@ -1,0 +1,49 @@
+# Movement keys remapped in normal mode, as for another keyboard layout
+# (#95): j k i l move left, down, up, right and h inserts. Operators
+# follow them (dj is dh); i is still a text object after an operator.
+# n and ; are bound to the motions of w and $.
+# Checked against Neovim with the same maps.
+@setup function zvm_after_lazy_keybindings() { bindkey -M vicmd j vi-backward-char; bindkey -M vicmd l vi-forward-char; bindkey -M vicmd i up-line-or-history; bindkey -M vicmd k down-line-or-history; bindkey -M vicmd h zvm_enter_insert_mode; bindkey -M visual j vi-backward-char; bindkey -M visual k down-line-or-history; bindkey -M vicmd n vi-forward-word; bindkey -M vicmd ';' vi-end-of-line; }
+@nvim-cmd noremap j h
+@nvim-cmd noremap k j
+@nvim-cmd nnoremap i k
+@nvim-cmd nnoremap h i
+@nvim-cmd noremap n w
+@nvim-cmd noremap ; $
+
+j 3 abcdef
+l 3 abcdef
+2j 3 abcdef
+3j 4 abcdef
+i 4 ab\ncd\nef
+k 4 ab\ncd\nef
+hX<Esc> 3 abcdef
+dj 3 abcdef
+d2j 3 abcdef
+2dj 3 abcdef
+dl 3 abcdef
+cjX<Esc> 3 abcdef
+yjP 3 abcdef
+dj. 3 abcdef
+dk 4 ab\ncd\nef
+dk 1 ab\ncd\nef
+ckX<Esc> 1 ab\ncd\nef
+diw 6 echo foo bar
+ciwX<Esc> 6 echo foo bar
+di" 7 echo "foo bar" x
+daw 6 echo foo bar
+dw 6 echo foo bar
+de 6 echo foo bar
+db 6 echo foo bar
+d$ 6 echo foo bar
+d0 6 echo foo bar
+dd 4 ab\ncd\nef
+vjd 3 abcdef
+vkd 1 ab\ncd\nef
+Vkd 1 ab\ncd\nef
+>k 1 ab\ncd\nef
+viwd 6 echo foo bar
+dn 6 echo foo bar
+cnX<Esc> 6 echo foo bar
+d; 6 echo foo bar
+n 0 echo foo bar

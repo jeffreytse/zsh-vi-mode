@@ -4158,6 +4158,52 @@ typeset -gA ZVM_VIOPP_DEFAULT_BINDINGS=(
   '"j"' down-line '"k"' up-line
 )
 
+# The motion widgets a key can be bound to in normal mode, by the Vim
+# motion they move as (for keys remapped to them, see zvm_vicmd_motion)
+typeset -gA ZVM_MOTION_WIDGETS=(
+  vi-backward-char h backward-char h
+  vi-forward-char l forward-char l
+  down-line-or-history j vi-down-line-or-history j down-line j
+  down-history j down-line-or-search j down-line-or-beginning-search j
+  up-line-or-history k vi-up-line-or-history k up-line k
+  up-history k up-line-or-search k up-line-or-beginning-search k
+  vi-forward-word w forward-word w zvm_vi_forward_word w
+  vi-forward-word-end e zvm_vi_forward_word_end e
+  vi-backward-word b backward-word b zvm_vi_backward_word b
+  zvm_vi_backward_word_end ge vi-backward-word-end ge
+  vi-forward-blank-word W vi-forward-blank-word-end E
+  vi-backward-blank-word B vi-backward-blank-word-end gE
+  vi-beginning-of-line 0 beginning-of-line 0
+  vi-end-of-line '$' end-of-line '$' zvm_vi_end_of_line '$'
+  vi-first-non-blank '^'
+  zvm_vi_goto_first_line gg zvm_vi_goto_last_line G
+)
+
+# zsh's own normal mode bindings of keys to the motion widget of another
+# key, which keep their meaning after an operator (y- isn't yk)
+typeset -gA ZVM_VICMD_DEFAULT_MOTIONS=(
+  $'\b' vi-backward-char $'\x7f' vi-backward-char ' ' vi-forward-char
+  $'\x0e' down-history $'\x10' up-history
+  + vi-down-line-or-history - vi-up-line-or-history
+)
+
+# The Vim motion a key moves as in normal mode when it is bound there to
+# a motion widget of another key (e.g. j to vi-backward-char, for other
+# keyboard layouts), in REPLY, so that an operator follows it (dj is dh
+# then). Returns 1 for any other key. i and a (text objects), g and
+# digits keep their meaning after an operator.
+function zvm_vicmd_motion() {
+  local key=$1
+  local -a words
+  REPLY=
+  [[ $#key == 1 && $key != [iag0-9] ]] || return 1
+  zvm_bindkey_output -M vicmd -- "$key"
+  words=(${(z)REPLY})
+  [[ ${ZVM_VICMD_DEFAULT_MOTIONS[$key]} == ${words[-1]} ]] && { REPLY=; return 1 }
+  REPLY=${ZVM_MOTION_WIDGETS[${words[-1]}]}
+  [[ -n $REPLY && $REPLY != $key ]] || { REPLY=; return 1 }
+}
+
 # The widget bound to keys in operator pending mode (viopp) by a user or
 # a plugin (e.g. vi-motions), that is, other than zsh's own bindings, in
 # REPLY. Returns 1 when there is none; with a 2nd argument of true,
@@ -4246,6 +4292,11 @@ function zvm_range_read() {
       rest+=${keys[-1]}
     done
     zvm_viopp_widget "$rest" && widget=$REPLY
+  fi
+  # A key remapped in normal mode to another key's motion moves as that
+  # one (e.g. dj as dh with j bound to vi-backward-char)
+  if [[ -z $widget && $op != [vV] ]] && zvm_vicmd_motion "$rest"; then
+    rest=$REPLY
   fi
   # i and a (text objects) and g (gg, ge, gE, and g~ of g~g~...) take
   # one more key
