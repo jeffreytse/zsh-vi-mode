@@ -19,7 +19,8 @@
 #
 # After a state read these are set:
 #   zs_buffer zs_cursor zs_mode zs_mark zs_region_active zs_cutbuffer
-#   zs_keymap zs_region_highlight (array) zs_v (assoc, see ZS_DUMP_VARS)
+#   zs_keymap zs_last_widget zs_redraw_hook
+#   zs_region_highlight (array) zs_v (assoc, see ZS_DUMP_VARS)
 # and ZS_OUT holds the raw terminal output since the last zs_mark.
 
 zmodload zsh/zpty zsh/datetime zsh/zselect 2>/dev/null
@@ -165,6 +166,8 @@ _zt_dump() {
     print -r -- "zs_region_active=\$REGION_ACTIVE"
     print -r -- "zs_cutbuffer=\${(qq)CUTBUFFER}"
     print -r -- "zs_keymap=\${(qq)KEYMAP}"
+    print -r -- "zs_last_widget=\${(qq)LASTWIDGET}"
+    print -r -- "zs_redraw_hook=\${(qq)widgets[zle-line-pre-redraw]}"
     print -r -- "zs_region_highlight=(\${(@qq)region_highlight})"
     print -r -- "zs_v=()"
     for v in \$_zt_dump_vars; do
@@ -358,6 +361,8 @@ zt_fail_context() {
   [[ -f $ZS_DIR/lines ]] && lines=$(<$ZS_DIR/lines)
   REPLY="session: buffer=${(q+)zs_buffer} cursor=$zs_cursor mode=$zs_mode"
   REPLY+=" keymap=$zs_keymap region_highlight=${#zs_region_highlight}"
+  REPLY+=" mark=$zs_mark region_active=$zs_region_active"
+  REPLY+=" last widget=$zs_last_widget redraw hook=${zs_redraw_hook:-none}"
   REPLY+=" | state #$zs_seq, prompt lines $lines,"
   REPLY+=" ^C resent $ZS_RESET_RESENT, ^T resent $ZS_DUMP_RESENT"
 }
