@@ -1187,12 +1187,21 @@ function zvm_readkeys() {
       # ZVM_KEYTIMEOUT, as Vim does for a mapping, then run the binding
       # matched last (the keys after it are typed again)
       read -t $ZVM_KEYTIMEOUT -k 1 key || break
-    elif [[ $keys == $'\e'* ]]; then
+    elif [[ $keys == $'\e'* ]] && ! zvm_escape_sequence_complete "$keys"; then
       # Esc read with keys that only start escape sequences (e.g. Esc [
       # of alt-[, or of Esc and [ read together on a busy machine): Esc
       # and those keys, as when no binding starts with them, not keys
       # to wait for the rest of
       break
+    elif [[ $keys == $'\e'* ]]; then
+      # A whole key (e.g. F2, Esc O Q) that only starts longer bindings
+      # (e.g. <F2><F2>): wait for the next key at most ZVM_KEYTIMEOUT,
+      # as for a mapping (#18). A terminal's key code alone does nothing
+      # (see zvm_key_code), also when another key follows it
+      if (( matched == 0 )) && zvm_is_key_code "$keys"; then
+        widget=zvm_key_code matched=$#keys mapped=true
+      fi
+      read -t $ZVM_KEYTIMEOUT -k 1 key || break
     else
       # The rest of an operator (e.g. ci then "): wait for it
       zvm_enter_oppend_mode
