@@ -107,3 +107,10 @@ dit	5	<a>xy</a>	3	n	<a></a>
 cits<Esc>.	5	<a>xy</a>	3	n	<a>s</a>
 d3i(	5	(((a)))	5	n	(((a)))
 d2i(	1	(a) (b)	1	n	(a) (b)
+ci'X<Esc>	9	echo 'abc' 'def'	6	n	echo 'X' 'def'
+ca'X<Esc>	9	echo 'abc' 'def'	5	n	echo X'def'
+ci'X<Esc>	11	echo 'abc' 'def'	12	n	echo 'abc' 'X'
+ci'X<Esc>	15	echo 'abc' 'def'	12	n	echo 'abc' 'X'
+ci'X<Esc>	10	echo 'abc' 'def'	10	n	echo 'abc'X'def'
+di"	9	echo "abc" "def"	6	n	echo "" "def"
+di"	15	echo "abc" "def"	12	n	echo "abc" ""
