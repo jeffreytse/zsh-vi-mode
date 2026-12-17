@@ -414,6 +414,10 @@ In `Normal mode` you can use `vv` to edit current command line in an editor
 You can change the editor by `ZVM_VI_EDITOR` option, by default it is
 `$EDITOR`.
 
+Vim, Neovim and Emacs open with the cursor where it was on the command
+line, as with Zsh's own `edit-command-line`. Other editors open at the
+start of the file.
+
 <!-- #endregion vim-edition -->
 
 Movement

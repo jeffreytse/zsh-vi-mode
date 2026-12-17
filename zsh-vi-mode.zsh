@@ -4529,11 +4529,27 @@ function zvm_vi_edit_command_line() {
   # (TMPSUFFIX needs zsh >= 5.6, older versions just omit it).
   local TMPPREFIX=${ZVM_TMPDIR%/}/zsh TMPSUFFIX=.zsh
   () {
+    local -a editor=("${(@Q)${(z)${ZVM_VI_EDITOR}}}")
+    local -a lines=("${(@f)LBUFFER}")
+
+    # Open the editor at the cursor, for the editors we know
+    # how to tell, like zsh's own edit-command-line. Vim's go
+    # takes a byte offset, so count bytes, not characters.
+    case ${editor[1]:t} in
+      *vim*)
+        setopt localoptions nomultibyte
+        editor+=(-c "normal! $(( $#LBUFFER + 1 ))go" --)
+        ;;
+      *emacs*)
+        editor+=(+${#lines}:$(( ${#lines[-1]} + 1 )))
+        ;;
+    esac
+
     # Edit the file with the specific editor, in case of
     # the warning about input not from a terminal (e.g.
     # vim), we should tell the editor input is from the
     # terminal and not from standard input.
-    "${(@Q)${(z)${ZVM_VI_EDITOR}}}" $1 </dev/tty
+    "${(@)editor}" $1 </dev/tty
 
     # Reload the content to the BUFFER from the temporary file
     # after editing, avoiding user aliases and functions (cat=bat)
