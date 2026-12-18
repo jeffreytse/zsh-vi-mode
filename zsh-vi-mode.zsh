@@ -488,6 +488,9 @@ typeset -gA ZVM_EX_USER_COMMANDS
 #   ZVM_EXTENSION_STATUS      name -> ok, disabled, failed (...) or
 #                             needs zsh-vi-mode >= x.y.z
 #   ZVM_EXTENSION_SOURCES     name -> the file its setup function is in
+#   ZVM_EXTENSION_TIMES       name -> the milliseconds it took to set up
+#                             (or its file to load, in the extensions
+#                             directory, if it set itself up then)
 #   ZVM_EXTENSION_CURRENT     the extension being set up
 #   ZVM_DEFINED_BY            who defined a key ("keymap keys") or a
 #                             command (":Name"): owner, file:line, widget or
@@ -496,6 +499,7 @@ typeset -gA ZVM_EX_USER_COMMANDS
 #                             another extension or the user
 typeset -ga ZVM_EXTENSIONS ZVM_DISABLED_EXTENSIONS ZVM_CONFLICTS
 typeset -gA ZVM_EXTENSION_STATUS ZVM_EXTENSION_SOURCES ZVM_DEFINED_BY
+typeset -gA ZVM_EXTENSION_TIMES
 typeset -g ZVM_EXTENSION_CURRENT=
 typeset -gi ZVM_EXTENSIONS_DONE=0
 zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
@@ -8554,12 +8558,10 @@ function zvm_load_extensions() {
     else
       ZVM_EXTENSION_STATUS[$_zvm_name]=ok
     fi
-    if [[ $ZVM_DEBUG == true ]]; then
-      local _zvm_ms
-      printf -v _zvm_ms '%.1f' $(( (EPOCHREALTIME - _zvm_start) * 1000 ))
+    zvm_extension_time $_zvm_name $_zvm_start
+    [[ $ZVM_DEBUG == true ]] &&
       zvm_debug_log "extension $_zvm_name: ${ZVM_EXTENSION_STATUS[$_zvm_name]}," \
-        "set up in ${_zvm_ms}ms"
-    fi
+        "set up in ${ZVM_EXTENSION_TIMES[$_zvm_name]}ms"
   done
   return 0
 }
@@ -8590,6 +8592,7 @@ function zvm_source_extensions_dir() {
     _zvm_count=$#ZVM_EXTENSIONS
     ZVM_EXTENSION_CURRENT=$_zvm_name
     [[ $ZVM_DEBUG == true ]] && zvm_debug_log "sourcing $_zvm_file"
+    local -F _zvm_start=${EPOCHREALTIME:-0}
     {
       # An error in the file ends it and the rest of this block (without
       # setting TRY_BLOCK_ERROR), not zvm_init: then the status isn't
@@ -8608,14 +8611,26 @@ function zvm_source_extensions_dir() {
       ZVM_EXTENSIONS+=("$_zvm_name local")
       print -u2 -r -- "zsh-vi-mode: extension '$_zvm_name' failed to load" \
         "(status $_zvm_error, $_zvm_file)"
+      zvm_extension_time $_zvm_name $_zvm_start
     elif (( $#ZVM_EXTENSIONS == _zvm_count )); then
       # (it set itself up as it was sourced)
       ZVM_EXTENSION_STATUS[$_zvm_name]=ok
       ZVM_EXTENSION_SOURCES[$_zvm_name]=${_zvm_file:A}
       ZVM_EXTENSIONS+=("$_zvm_name local")
+      zvm_extension_time $_zvm_name $_zvm_start
     fi
   done
   return 0
+}
+
+# Record the milliseconds an extension took since <start> (EPOCHREALTIME;
+# none without zsh/datetime)
+#   zvm_extension_time <name> <start>
+function zvm_extension_time() {
+  (( $2 )) || return 0
+  local ms
+  printf -v ms '%.1f' $(( (EPOCHREALTIME - $2) * 1000 ))
+  ZVM_EXTENSION_TIMES[$1]=$ms
 }
 
 # Extensions added after init (e.g. sourced after zsh-vi-mode with
@@ -9324,6 +9339,7 @@ function zvm_system_report() {
     v=${${(M)ZVM_EXTENSIONS:#$n *}[1]}
     v="$n ${${(z)v}[2]}: ${ZVM_EXTENSION_STATUS[$n]}"
     (( counted[$n] )) && v+=", ${counted[$n]} definitions"
+    [[ -n ${ZVM_EXTENSION_TIMES[$n]} ]] && v+=", ${ZVM_EXTENSION_TIMES[$n]}ms"
     [[ -n ${ZVM_EXTENSION_SOURCES[$n]} ]] &&
       v+=" (${ZVM_EXTENSION_SOURCES[$n]/#$home/~})"
     extensions+=("  - $v")
