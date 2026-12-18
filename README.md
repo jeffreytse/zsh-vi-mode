@@ -1475,16 +1475,20 @@ request, a big `git` command) would freeze typing until it ends.
 `zvm_async` runs it in the background instead, and calls you back:
 
 ```zsh
-zvm_async <callback> <command> [args...]
+zvm_async [-n <name>] <callback> <command> [args...]
 ```
 
 The command (a program, or a function of yours) runs with no input and
 its errors discarded. When it ends, the callback function runs like a
 widget, with the command's output in `REPLY` and its exit status as `$1`:
 it can change `BUFFER` and `CURSOR` (one `u` undoes it) or show a message
-with `zle -M`. You can go on typing meanwhile. One job runs at a time:
-starting another, `zvm_async_cancel`, or leaving the line (Enter,
-`Ctrl-C`) cancels it.
+with `zle -M`. You can go on typing meanwhile.
+
+One job of each name runs at a time: starting another one with the same
+name cancels it, and so does `zvm_async_cancel [name]`. Leaving the line
+(Enter, `Ctrl-C`) cancels every job. Jobs started without `-n` all count
+as one name, so an extension should name its jobs (e.g. after itself):
+then other extensions' jobs don't cancel them.
 
 For example, `gA` in normal mode asks an AI tool to fix the command line
 (any command reading a prompt on its input works: `llm`, `ollama run
@@ -1494,7 +1498,7 @@ never run what a tool returns without reading it.
 ```zsh
 function ai_fix() {
   zle -M "Asking the AI..."
-  zvm_async ai_fix_done ai_fix_ask "$BUFFER"
+  zvm_async -n ai_fix ai_fix_done ai_fix_ask "$BUFFER"
 }
 function ai_fix_ask() {
   print -r -- "Fix this zsh command. Answer with the command only: $1" | llm
@@ -1653,7 +1657,7 @@ Functions:
 | `zvm_define_command <Name> <function>` | add a `:` command |
 | `zvm_define_operator <keys> <function>` | add an operator, as Vim's `operatorfunc` and `g@` |
 | `zvm_repeatable [keys]` | let `.` repeat the widget running now |
-| `zvm_async <callback> <command> [args...]`, `zvm_async_cancel` | run a command in the background |
+| `zvm_async [-n <name>] <callback> <command> [args...]`, `zvm_async_cancel [name]` | run a command in the background |
 | `zvm_whence <keymap> <keys>`, `zvm_whence :<Name>` | show what a key or command runs, and who defined it |
 | `zvm_debug_log <message>` | write to the debug log, when `ZVM_DEBUG` is on |
 | `zvm_select_vi_mode <mode> [reset-prompt]` | switch the vi mode (one of the `ZVM_MODE_*` values) |

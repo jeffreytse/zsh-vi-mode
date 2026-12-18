@@ -716,24 +716,39 @@ function zvm_define_command() {
 
 # Run a command in the background, without blocking the line editor (a
 # slow tool, an AI one...), then call back with what it printed:
-#   zvm_async <callback> <command> [args...]
+#   zvm_async [-n <name>] <callback> <command> [args...]
 # The command (maybe a function) runs in a subshell, its input from
 # /dev/null and its errors discarded. Once it ends, the callback function
 # runs as a widget, with the command's output (without its trailing
 # newlines) in REPLY and its exit status as $1: it can change BUFFER and
 # CURSOR (one change, which one u undoes) or show a message (zle -M).
 # Put a result in the line for the user to run, never run it for them.
-# One job at a time: starting another one, zvm_async_cancel, or the line
-# ending (Enter, Ctrl-C: at the latest when the next line starts) cancels
-# it, with its processes, and its callback isn't called.
-typeset -g ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+# One job of each name at a time, and one without a name: starting
+# another one of the same name, zvm_async_cancel [name], or the line
+# ending (Enter, Ctrl-C: at the latest when the next line starts; all of
+# them then) cancels it, with its processes, and its callback isn't
+# called. Jobs of other names go on: an extension names its own.
+#
+# The jobs, by ":" and their name (":" alone without one): the file
+# descriptor of their output, their PID and their callback; and the job
+# of each file descriptor. ZVM_ASYNC_PID is the PID of the job started
+# last.
+typeset -gA ZVM_ASYNC_FDS=() ZVM_ASYNC_PIDS=() ZVM_ASYNC_CALLBACKS=()
+typeset -gA ZVM_ASYNC_JOBS=()
+typeset -g ZVM_ASYNC_PID=
 function zvm_async() {
+  local name=
+  if [[ $1 == -n ]]; then
+    name=$2
+    shift 2
+  fi
   if (( $# < 2 )); then
-    print -u2 -r -- "usage: zvm_async <callback> <command> [args...]"
+    print -u2 -r -- "usage: zvm_async [-n <name>] <callback> <command> [args...]"
     return 2
   fi
-  zvm_async_cancel
-  ZVM_ASYNC_CALLBACK=$1
+  local job=:$name fd=
+  zvm_async_cancel_job $job
+  ZVM_ASYNC_CALLBACKS[$job]=$1
   shift
   zmodload -F zsh/system p:sysparams 2>/dev/null
   # Not a job of its own (MONITOR): its own process group could take the
@@ -742,7 +757,7 @@ function zvm_async() {
   setopt localoptions nomonitor
   # (it tells its PID first, to be cancelled; then the status and the
   # output, at once when the command ends)
-  exec {ZVM_ASYNC_FD}< <(
+  exec {fd}< <(
     # Cancelled (TERM), it ends its processes itself, those started after
     # the cancel found them too, and at once, not after its command
     setopt trapsasync
@@ -752,23 +767,26 @@ function zvm_async() {
     out=$("$@" </dev/null 2>/dev/null)
     print -rn -- "$?"$'\n'"$out"
   )
-  read -r ZVM_ASYNC_PID <&$ZVM_ASYNC_FD
+  read -r ZVM_ASYNC_PID <&$fd
+  ZVM_ASYNC_FDS[$job]=$fd ZVM_ASYNC_PIDS[$job]=$ZVM_ASYNC_PID
+  ZVM_ASYNC_JOBS[$fd]=$job
   (( ${+widgets[zvm_async_done]} )) || zle -N zvm_async_done
-  zle -F -w $ZVM_ASYNC_FD zvm_async_done
-  zvm_debug_log "async: started $* (fd $ZVM_ASYNC_FD, pid $ZVM_ASYNC_PID)"
+  zle -F -w $fd zvm_async_done
+  zvm_debug_log "async: started ${name:+$name: }$* (fd $fd, pid $ZVM_ASYNC_PID)"
 }
 
-# The end of the zvm_async job (a widget zle runs when its output comes)
+# The end of a zvm_async job (a widget zle runs when its output comes)
 function zvm_async_done() {
-  local fd=$1 data= callback=$ZVM_ASYNC_CALLBACK
+  local fd=$1 data= job=${ZVM_ASYNC_JOBS[$1]}
+  local callback=${ZVM_ASYNC_CALLBACKS[$job]}
   zle -F $fd
   # (to the end: the job writes it all at once)
   read -r -d '' -u $fd data
   zvm_debug_log "async: done (fd $fd${2:+, $2}, ${#data} bytes)"
   exec {fd}<&-
-  ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
+  [[ -n $job ]] && zvm_async_forget $job
   # Nothing: the job was killed
-  [[ -n $data ]] || return 0
+  [[ -n $data && -n $callback ]] || return 0
   local -i status_=${data%%$'\n'*}
   local REPLY=${data#*$'\n'}
   [[ $data == *$'\n'* ]] || REPLY=
@@ -776,12 +794,32 @@ function zvm_async_done() {
   zle -R
 }
 
-# Cancel the zvm_async job, if any: its callback won't be called
+# Cancel the zvm_async job of a name, or the one without a name, if any:
+# its callback won't be called
 function zvm_async_cancel() {
-  [[ -n $ZVM_ASYNC_FD ]] || return 0
-  local fd=$ZVM_ASYNC_FD pid=$ZVM_ASYNC_PID
-  ZVM_ASYNC_FD= ZVM_ASYNC_PID= ZVM_ASYNC_CALLBACK=
-  zvm_debug_log "async: cancelled (fd $fd, pid $pid)"
+  zvm_async_cancel_job ":$1"
+}
+
+# Cancel every zvm_async job (when the line ends)
+function zvm_async_cancel_all() {
+  local job
+  for job in ${(k)ZVM_ASYNC_FDS}; do zvm_async_cancel_job $job; done
+}
+
+# Forget a job that is over
+function zvm_async_forget() {
+  local fd=${ZVM_ASYNC_FDS[$1]}
+  [[ -n $fd ]] && unset "ZVM_ASYNC_JOBS[$fd]"
+  unset "ZVM_ASYNC_FDS[$1]" "ZVM_ASYNC_PIDS[$1]" "ZVM_ASYNC_CALLBACKS[$1]"
+}
+
+# Cancel a job (by ":" and its name), with its processes
+function zvm_async_cancel_job() {
+  local job=$1
+  local fd=${ZVM_ASYNC_FDS[$job]} pid=${ZVM_ASYNC_PIDS[$job]}
+  [[ -n $fd ]] || return 0
+  zvm_async_forget $job
+  zvm_debug_log "async: cancelled ${job#:} (fd $fd, pid $pid)"
   if (( pid )); then
     # Its processes, the command's own too, found by their parents (the
     # job may have no process group of its own, e.g. zsh 5.3)
@@ -8294,7 +8332,7 @@ function zvm_keep_pre_redraw_hook_last() {
 function zvm_zle-line-init() {
   # A background job of the line before (Ctrl-C doesn't run
   # zle-line-finish) is of no use any more
-  [[ -n $ZVM_ASYNC_FD ]] && zvm_async_cancel
+  (( $#ZVM_ASYNC_FDS )) && zvm_async_cancel_all
   zvm_keep_pre_redraw_hook_last
   ZVM_CHANGE_INSERT=false
   ZVM_VISUAL_BLOCK_INSERT=() ZVM_VISUAL_BLOCK_CURSOR=-1
@@ -8330,7 +8368,7 @@ function zvm_zle-line-init() {
 function zvm_zle-line-finish() {
   # A background job for this line is of no use any more (see
   # zvm_zle-line-init too)
-  [[ -n $ZVM_ASYNC_FD ]] && zvm_async_cancel
+  (( $#ZVM_ASYNC_FDS )) && zvm_async_cancel_all
 
   # When we start a program (e.g. vim, bash, etc.) from the
   # command line, the cursor style is inherited by other
