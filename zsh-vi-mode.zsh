@@ -2293,6 +2293,30 @@ function zvm_operator() {
   fi
 }
 
+# Let . repeat the widget running now, a change made in normal or visual
+# mode: zvm_repeatable [keys]. It records the keys that ran it (or the
+# keys given, e.g. with the ones it read itself) and its count, as the
+# last change: . types them again, with the count given to . instead if
+# any. In visual mode, call it before leaving the mode: the selection is
+# recorded too, as . does for the built-in changes.
+function zvm_repeatable() {
+  local keys=$1
+  if [[ -z $keys ]]; then
+    if [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX ]]; then
+      keys=${ZVM_KEYS:-$KEYS}
+    else
+      keys=$KEYS
+    fi
+  fi
+  [[ -n $keys ]] || return 1
+  case $ZVM_MODE in
+    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK)
+      zvm_record_visual_change "$keys";;
+    $ZVM_MODE_NORMAL) zvm_record_change "${NUMERIC:-}" "$keys";;
+    *) return 1;;
+  esac
+}
+
 # The operators defined with zvm_define_operator: their keys and the
 # function each one calls
 typeset -gA ZVM_OPERATOR_FUNCS=()
