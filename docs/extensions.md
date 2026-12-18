@@ -30,7 +30,12 @@ extension's code before you install it: it runs in your shell.
 
 | Extension | What it adds |
 | --- | --- |
-| *Yours could be the first one.* | |
+| [ai](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/ai) | `gA` fixes the command line with an AI, `:Ai` writes one (an [example](/guide/example-extensions#ai), comes with zsh-vi-mode) |
+| [danger](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/danger) | warns about risky commands (`rm -rf`, `git push --force`...) as you type (an [example](/guide/example-extensions#danger), comes with zsh-vi-mode) |
+| [argument](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/argument) | `ia`/`aa` text objects for the arguments of a command, quotes and all (an [example](/guide/example-extensions#argument), comes with zsh-vi-mode) |
+| [exchange](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/exchange) | `cx{motion}` twice swaps two pieces of text, as vim-exchange (an [example](/guide/example-extensions#exchange), comes with zsh-vi-mode) |
+| [replace](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/replace) | `gr{motion}` replaces text with a register, as ReplaceWithRegister (an [example](/guide/example-extensions#replace), comes with zsh-vi-mode) |
+| [sudo](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/sudo) | `gS` puts `sudo` before the line, or takes it away (an [example](/guide/example-extensions#sudo), comes with zsh-vi-mode) |
 
 ## Sharing yours
 
