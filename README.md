@@ -135,6 +135,7 @@ smile suddenly appeared on your face like regaining a good life.
 - 🧽 Switch keywords (Increase/Decrease Number, Boolean, Weekday, Month, etc.).
 - ⚙️  Open under cursor URL or file path with charming `gx`.
 - 🖋️ Edit current command line in an external editor with `vv`.
+- 📖 Read the man page of the command under the cursor with `K`, at the option under it.
 - 💬 Command line with `:` (`:w`, `:r`, `:s/a/b/g`, ranges...), as Vim's Ex commands.
 - 🪀 Repeating command such as `10p` and `4fa`.
 - 📒 System clipboard integration (Copy/Paste).
