@@ -1710,6 +1710,19 @@ Hooks, each a function you define or an array of commands:
 | `zvm_before_init`, `zvm_after_init` | `zvm_before_init_commands`, `zvm_after_init_commands` | when zsh-vi-mode starts |
 | `zvm_before_lazy_keybindings`, `zvm_after_lazy_keybindings` | `zvm_before_lazy_keybindings_commands`, `zvm_after_lazy_keybindings_commands` | around the normal mode keybindings, the first time normal mode is entered |
 | `zvm_before_select_vi_mode`, `zvm_after_select_vi_mode` | `zvm_before_select_vi_mode_commands`, `zvm_after_select_vi_mode_commands` | around each change of vi mode |
+| `zvm_line_init` | `zvm_line_init_commands` | when a new line starts (in its first mode) |
+| `zvm_line_change` | `zvm_line_change_commands` | when the text of the line has changed, before it is drawn (not again for what the hook itself changes) |
+| `zvm_line_finish` | `zvm_line_finish_commands` | when the line is accepted (not on `Ctrl-C`) |
+
+The line hooks run in zle, so they can read and change `BUFFER` and
+`CURSOR`. For example, to show how long the line
+is as you type:
+
+```zsh
+function zvm_line_change() {
+  zle -M "$#BUFFER characters"
+}
+```
 
 <!-- #endregion public-api -->
 

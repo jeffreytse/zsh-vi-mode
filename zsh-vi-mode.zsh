@@ -446,6 +446,8 @@ ZVM_INSERT_COUNT=1
 typeset -g ZVM_REGISTER= ZVM_REGISTER_USED= ZVM_REGISTER_SAVED=
 typeset -gi ZVM_REGISTER_AGE=0
 typeset -gA ZVM_REGISTERS
+# The text of the line at its last redraw (for the line_change hooks)
+typeset -g ZVM_LINE_LAST=
 
 # Visual block mode: whether the block goes to the end of every line
 # (after $), the zle_highlight it replaced (zle draws no block), an insert
@@ -8357,6 +8359,15 @@ function zvm_zle-line-pre-redraw() {
     # Fix display is not updated in the terminal of IntelliJ IDE.
     [[ "$TERMINAL_EMULATOR" == "JetBrains-JediTerm" ]] && zle redisplay
   fi
+
+  # The text of the line changed: the line_change hooks (only then, and
+  # not again for what they change themselves)
+  if [[ $BUFFER != "$ZVM_LINE_LAST" ]]; then
+    if (( ${+functions[zvm_line_change]} || ${+zvm_line_change_commands} )); then
+      zvm_exec_commands 'line_change'
+    fi
+    ZVM_LINE_LAST=$BUFFER
+  fi
   zvm_update_highlight
 
   # The keys typed and the widget they ran (the readkey handler logs
@@ -8427,6 +8438,10 @@ function zvm_zle-line-init() {
       ;;
   esac
 
+  # A new line, as it starts (e.g. with text of print -z)
+  ZVM_LINE_LAST=$BUFFER
+  zvm_exec_commands 'line_init'
+
   # Don't stop other zle-line-init hooks (see zvm_zle-line-pre-redraw)
   return 0
 }
@@ -8451,6 +8466,8 @@ function zvm_zle-line-finish() {
 
   # Don't leave the put highlight on the accepted line
   zvm_clear_put_highlight force
+
+  zvm_exec_commands 'line_finish'
 
   # Don't stop other zle-line-finish hooks (see zvm_zle-line-pre-redraw)
   return 0
