@@ -2433,6 +2433,8 @@ function zvm_repeatable() {
 # The operators defined with zvm_define_operator: their keys and the
 # function each one calls
 typeset -gA ZVM_OPERATOR_FUNCS=()
+# (zsh-vi-mode's own: gc comments out lines, see zvm_comment_operator)
+ZVM_OPERATOR_FUNCS[gc]=zvm_comment_operator
 
 # Define an operator, as Vim's operatorfunc and g@ do: after <keys>, a
 # motion or text object (counts, forced motions and the keys typed twice
@@ -2479,6 +2481,60 @@ function zvm_custom_operator() {
 #                 excluded): whole lines for line, without the last newline
 #   ZVM_OP_BLOCK  for block, the start and end of the block on each line
 # It can change BUFFER and CURSOR, and show a message with zle -M.
+# Comment out lines, as Neovim's gc and gcc: gc{motion} (gcj, gcip),
+# gcc (3gcc), and gc in visual mode, on whole lines. The lines are
+# commented with "# " at the smallest indent of those not blank (a blank
+# one becomes "#" there), unless all of them (blank ones aside) are commented
+# already: then the "#" and one space after it are taken out. (For a
+# commented line to do nothing when run, setopt interactive_comments.)
+function zvm_comment_operator() {
+  setopt localoptions extendedglob
+  local REPLY
+  local -i first last start col
+  zvm_ex_line_of $ZVM_OP_START; first=$REPLY
+  zvm_ex_line_of $(( ZVM_OP_END > ZVM_OP_START ? ZVM_OP_END - 1 : ZVM_OP_START ))
+  last=$REPLY
+  # The cursor stays where the operator started in its line, as in
+  # Neovim, or (gcc) on the first character not blank of the line before
+  local -a lines=("${(@ps:\n:)BUFFER}")
+  local before=${(pj:\n:)lines[1,first-1]}
+  start=$(( first > 1 ? $#before + 1 : 0 ))
+  col=$(( ZVM_OP_START - start ))
+  if [[ $ZVM_OP_TYPE == line ]] && (( first == last )); then
+    col=$(( $#lines[first] - ${#${lines[first]##[[:blank:]]#}} ))
+  fi
+  zvm_comment_lines $first $last
+  lines=("${(@ps:\n:)BUFFER}")
+  (( col >= $#lines[first] )) && col=$(( $#lines[first] > 0 ? $#lines[first] - 1 : 0 ))
+  CURSOR=$(( start + col ))
+}
+
+# Toggle the comments of lines <first> to <last> (from 1)
+#   zvm_comment_lines <first> <last>
+function zvm_comment_lines() {
+  setopt localoptions extendedglob
+  local -a lines=("${(@ps:\n:)BUFFER}") match mbegin mend
+  local -i first=$1 last=$2 i commented=1 indent=-1 n
+  for (( i = first; i <= last; i++ )); do
+    [[ ${lines[i]} == [[:blank:]]# ]] && continue
+    [[ ${lines[i]} == [[:blank:]]#\#* ]] || commented=0
+    n=$(( $#lines[i] - ${#${lines[i]##[[:blank:]]#}} ))
+    (( indent < 0 || n < indent )) && indent=n
+  done
+  (( indent >= 0 )) || return 0
+  for (( i = first; i <= last; i++ )); do
+    if (( commented )); then
+      [[ ${lines[i]} == (#b)([[:blank:]]#)\#(*) ]] &&
+        lines[i]=$match[1]${match[2]#' '}
+    elif [[ ${lines[i]} == [[:blank:]]# ]]; then
+      lines[i]=${(l:indent:)}\#
+    else
+      lines[i]="${lines[i]:0:$indent}# ${lines[i]:$indent}"
+    fi
+  done
+  BUFFER=${(pj:\n:)lines}
+}
+
 function zvm_operator_call() {
   local ZVM_OP_KEYS=$1 func=$2 ZVM_OP_TYPE=char
   local -i ZVM_OP_START ZVM_OP_END i pos len from to

@@ -36,3 +36,7 @@ A list of keys by category. For text surrounds, `ctrl-a`/`ctrl-x` and `:` comman
 ## Visual Block
 
 <!--@include: ../../README.md#visual-block-->
+
+## Comment out lines
+
+<!--@include: ../../README.md#comment-->
