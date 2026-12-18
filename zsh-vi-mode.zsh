@@ -2293,6 +2293,85 @@ function zvm_operator() {
   fi
 }
 
+# The operators defined with zvm_define_operator: their keys and the
+# function each one calls
+typeset -gA ZVM_OPERATOR_FUNCS=()
+
+# Define an operator, as Vim's operatorfunc and g@ do: after <keys>, a
+# motion or text object (counts, forced motions and the keys typed twice
+# for lines too, e.g. gcc or gcgc), or in visual mode the selection, then
+# <function> runs on it, and . repeats it. See zvm_operator_call for what
+# the function gets.
+function zvm_define_operator() {
+  if (( $# != 2 )) || [[ -z $1 || -z $2 || $1 == [0-9]* ]]; then
+    print -u2 -r -- "usage: zvm_define_operator <keys> <function>"
+    return 2
+  fi
+  ZVM_OPERATOR_FUNCS[$1]=$2
+  # (before zsh-vi-mode starts, it binds them when it does)
+  $ZVM_INIT_DONE && zvm_bind_operator "$1"
+}
+
+function zvm_bind_operator() {
+  (( ${+widgets[zvm_custom_operator]} )) ||
+    zvm_define_widget zvm_custom_operator
+  zvm_bindkey vicmd "$1" zvm_custom_operator "${(q)1}"
+  zvm_bindkey visual "$1" zvm_custom_operator "${(q)1}"
+}
+
+# A custom operator's keys: in visual mode on the selection, else with
+# the motion or text object typed next
+function zvm_custom_operator() {
+  local op=$1
+  if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) ]]; then
+    (( ${+NUMERIC} )) && unset NUMERIC
+    zvm_record_visual_change "$op"
+    zvm_operator_selection "$op"
+    return
+  fi
+  zvm_operator "$op"
+}
+
+# Run a custom operator's function on the visual selection (which a
+# motion or text object made), back in normal mode with the cursor at
+# its start. The function gets, as local variables:
+#   ZVM_OP_KEYS   the operator's keys
+#   ZVM_OP_TYPE   char, line or block (characterwise, linewise, blockwise)
+#   ZVM_OP_START, ZVM_OP_END
+#                 where the text starts and ends in BUFFER (the end is
+#                 excluded): whole lines for line, without the last newline
+#   ZVM_OP_BLOCK  for block, the start and end of the block on each line
+# It can change BUFFER and CURSOR, and show a message with zle -M.
+function zvm_operator_call() {
+  local ZVM_OP_KEYS=$1 func=$2 ZVM_OP_TYPE=char
+  local -i ZVM_OP_START ZVM_OP_END i pos len from to
+  local -a ZVM_OP_BLOCK=() reply
+  case $ZVM_MODE in
+    $ZVM_MODE_VISUAL_LINE) ZVM_OP_TYPE=line;;
+    $ZVM_MODE_VISUAL_BLOCK) ZVM_OP_TYPE=block;;
+  esac
+  if [[ $ZVM_OP_TYPE == block ]]; then
+    zvm_visual_block_region
+    for (( i = 3; i < $#reply; i += 2 )); do
+      pos=${reply[i]} len=${reply[i+1]}
+      from=$(( reply[1] < len ? reply[1] : len ))
+      to=$(( reply[2] < 0 || reply[2] + 1 > len ? len : reply[2] + 1 ))
+      ZVM_OP_BLOCK+=($(( pos + from )) $(( pos + to )))
+    done
+    ZVM_OP_START=${ZVM_OP_BLOCK[1]} ZVM_OP_END=${ZVM_OP_BLOCK[-1]}
+  else
+    zvm_selection_region
+    ZVM_OP_START=${reply[1]} ZVM_OP_END=${reply[2]}
+  fi
+  zvm_exit_visual_mode false
+  CURSOR=$ZVM_OP_START
+  if (( ! ${+functions[$func]} )); then
+    zle -M "zsh-vi-mode: no function $func for the operator $ZVM_OP_KEYS"
+    return 1
+  fi
+  $func
+}
+
 # Yank the whole line (Y is yy in Vim): linewise like yy, so that p puts
 # it on its own line, and copied to the system clipboard
 function zvm_vi_yank_whole_line() {
@@ -4155,6 +4234,11 @@ function zvm_operator_selection() {
       zvm_exit_visual_mode false
       zvm_shift_lines $1 $from $to
       ;;
+    *)
+      # An operator defined with zvm_define_operator
+      [[ -n ${ZVM_OPERATOR_FUNCS[$1]} ]] &&
+        zvm_operator_call $1 ${ZVM_OPERATOR_FUNCS[$1]}
+      ;;
   esac
 }
 
@@ -4269,6 +4353,7 @@ function zvm_range_read() {
   local -i oplen=1 at product=1 counted=0
   zvm_enter_oppend_mode false
   [[ $keys == g* ]] && oplen=2
+  (( ${+ZVM_OPERATOR_FUNCS[$keys]} )) && oplen=$#keys
   while (( $#keys <= oplen )); do zvm_range_more; done
   op=${keys:0:$oplen}
 
@@ -4466,6 +4551,10 @@ function zvm_range_handler() {
   local motion=$rest
   if [[ $op == ('>'|'<') && $motion == $op ]] ||
     [[ $op == g? && ( $motion == $op || $motion == ${op[2]} ) ]]; then
+    motion=_
+  elif (( ${+ZVM_OPERATOR_FUNCS[$op]} )) &&
+    [[ $motion == $op || ( $#op > 1 && $motion == ${op[-1]} ) ]]; then
+    # (a custom one too: gcc or gcgc, QQ)
     motion=_
   fi
   [[ $motion == [cdy] && $motion != $op ]] &&
@@ -8830,6 +8919,10 @@ function zvm_init() {
 
   # The hooks may bind keys themselves
   unset ZVM_OWN_HANDLER_KEYS
+
+  # The operators defined before zsh-vi-mode started
+  local op
+  for op in ${(k)ZVM_OPERATOR_FUNCS}; do zvm_bind_operator "$op"; done
 
   # The extensions, over zvm's defaults (and under the user's bindings,
   # bound again next)
