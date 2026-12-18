@@ -1363,6 +1363,25 @@ the motion of another key: `h`, `j`, `k`, `l`, `w`, `e`, `b`, `ge`, `W`,
 `E`, `B`, `gE`, `0`, `$`, `^`, `gg` or `G` (e.g. `vi-forward-word`,
 `vi-end-of-line`).
 
+To let `.` repeat a widget that changes the line in normal or visual
+mode, call `zvm_repeatable` in it (in visual mode, before leaving the
+mode). The keys that ran it are typed again, with its count, or the count
+given to `.`. A widget that reads more keys itself gives all of them:
+
+```zsh
+# gS<char> puts <char> around the character under the cursor; . repeats it
+function wrap_char() {
+  local c; read -k 1 c
+  zvm_repeatable "gS$c"
+  BUFFER=${BUFFER:0:$CURSOR}$c${BUFFER:$CURSOR:1}$c${BUFFER:$CURSOR+1}
+  (( CURSOR += 3 ))
+}
+function zvm_after_lazy_keybindings() {
+  zvm_define_widget wrap_char
+  zvm_bindkey vicmd gS wrap_char
+}
+```
+
 You can also add operators of your own, as Vim's `operatorfunc` and `g@`
 do. After its keys, an operator takes any motion or text object (yours
 too), with counts (`2gcw`, `gc2w`) and forced motions, or its keys typed
@@ -1633,6 +1652,7 @@ Functions:
 | `zvm_bindkey <keymap> <keys> <widget> [args]` | bind keys in `viins`, `vicmd`, `visual` or `viopp` |
 | `zvm_define_command <Name> <function>` | add a `:` command |
 | `zvm_define_operator <keys> <function>` | add an operator, as Vim's `operatorfunc` and `g@` |
+| `zvm_repeatable [keys]` | let `.` repeat the widget running now |
 | `zvm_async <callback> <command> [args...]`, `zvm_async_cancel` | run a command in the background |
 | `zvm_whence <keymap> <keys>`, `zvm_whence :<Name>` | show what a key or command runs, and who defined it |
 | `zvm_debug_log <message>` | write to the debug log, when `ZVM_DEBUG` is on |

@@ -22,7 +22,7 @@ teardown_file() {
 test_functions_exist() {
   local f
   for f in zvm_define_widget zvm_bindkey zvm_define_command zvm_define_operator \
-    zvm_async zvm_async_cancel zvm_whence zvm_debug_log zvm_select_vi_mode \
+    zvm_repeatable zvm_async zvm_async_cancel zvm_whence zvm_debug_log zvm_select_vi_mode \
     zvm_version zvm_system_report; do
     zs_eval "out=\${+functions[$f]}"
     assert_eq "${zs_v[out]}" 1 "$f"
