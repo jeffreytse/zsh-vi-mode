@@ -1359,8 +1359,10 @@ function zvm_bindkey() {
   (( $#ZVM_DEFINED_BY )) && zvm_record_replaced $keymap "$keys" \
     "$widget${params:+ $params}"
 
-  # Handle the keybinding of NEX readkey engine
-  if [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX ]]; then
+  # Handle the keybinding of NEX readkey engine (not for operator pending
+  # mode: zvm reads its keys itself, see zvm_range_read, and its own text
+  # objects start with i and a, which the handler would take)
+  if [[ $ZVM_READKEY_ENGINE == $ZVM_READKEY_ENGINE_NEX && $keymap != viopp ]]; then
     # Get the first key, a control character in caret notation (e.g. ^[),
     # as the keys may be written in caret notation (^[f), bindkey's
     # backslash notation (\ef) or with the characters themselves
