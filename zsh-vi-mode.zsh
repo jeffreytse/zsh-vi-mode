@@ -5223,15 +5223,38 @@ function zvm_man_page_command() {
   reply=("$cmd" "$sub" "$opt" $offset)
 }
 
+# The text of a man page, as man formats it for the terminal, in REPLY.
+# Returns 1 if there's no such page.
+#   zvm_man_page_text <section> <page>
+function zvm_man_page_text() {
+  # (bold and underline by overstriking, even into a pipe, as pagers
+  # show them)
+  REPLY=$(MANWIDTH=${MANWIDTH:-$COLUMNS} MAN_KEEP_FORMATTING=1 \
+    GROFF_NO_SGR=1 MANPAGER=cat man ${1:+"$1"} "$2" 2>/dev/null) &&
+    [[ -n $REPLY ]]
+}
+
 # The man page of a command (and the word after it): the subcommand's
-# page if there's one (git commit: git-commit), in REPLY
-#   zvm_man_page_name <command> <subcommand> [<section>]
-function zvm_man_page_name() {
+# page if there's one (git commit: git-commit), its name in REPLY and its
+# text in reply. Returns 1 if there's none. Each page is formatted once:
+# man takes a while.
+#   zvm_man_page_find <section> <command> [<subcommand>]
+function zvm_man_page_find() {
   setopt localoptions extendedglob
-  REPLY=$1
-  [[ -n $2 && $2 == [A-Za-z0-9]* ]] &&
-    man -w $3 "$1-$2" >/dev/null 2>&1 &&
-    REPLY=$1-$2
+  local -a names=()
+  local name
+  [[ -n $3 && $3 == [A-Za-z0-9]* ]] && names+=("$2-$3")
+  names+=("$2")
+  for name in $names; do
+    # (a page name that is a name: it becomes part of Vim's :Man command)
+    [[ $name == [A-Za-z0-9_][A-Za-z0-9_.:+@-]# ]] || continue
+    if zvm_man_page_text "$1" "$name"; then
+      reply=("$REPLY")
+      REPLY=$name
+      return 0
+    fi
+  done
+  return 1
 }
 
 # The patterns finding where a man page describes an option, in reply as
@@ -5267,11 +5290,12 @@ function zvm_man_page_patterns() {
   return 1
 }
 
-# Open a man page with ZVM_VI_MAN_PAGER, at the option the patterns find
-#   zvm_man_page_open <page> <section> <extended regex> <Vim regex>
+# Open a man page with ZVM_VI_MAN_PAGER, at the option the patterns find.
+# A pager is given the text formatted already (no second run of man).
+#   zvm_man_page_open <page> <section> <extended regex> <Vim regex> <text>
 function zvm_man_page_open() {
-  local page=$1 sect=$2 ere=$3 vim=$4
-  local -a cmd=() sects=(${sect:+$sect})
+  local page=$1 sect=$2 ere=$3 vim=$4 text=$5
+  local -a cmd=()
   if [[ -n $ZVM_VI_MAN_PAGER ]]; then
     cmd=("${(@Q)${(z)ZVM_VI_MAN_PAGER}}")
   else
@@ -5287,12 +5311,13 @@ function zvm_man_page_open() {
     ${cmd[1]} "$page" "$sect" "$ere" "$vim"
     return
   fi
-  local pager=${(j: :)${(@q)cmd}}
   case ${cmd[1]:t} in
     less)
+      # (colors, if man used them)
+      [[ $text == *$'\e['* ]] && cmd+=(-R)
       # (case-sensitive even if $LESS ignores case)
-      [[ -n $ere ]] && pager+=" -+i -+I -p ${(qq)ere}"
-      MANPAGER=$pager man $sects $page
+      [[ -n $ere ]] && cmd+=(-+i -+I -p "$ere")
+      print -r -- "$text" | $cmd
       ;;
     nvim|vim)
       local -a args=(+"Man ${sect:+$sect }$page" +only)
@@ -5300,7 +5325,7 @@ function zvm_man_page_open() {
       [[ -n $vim ]] && args+=(+"/$vim")
       MANWIDTH=999 $cmd $args
       ;;
-    *) MANPAGER=$pager man $sects $page;;
+    *) print -r -- "$text" | $cmd;;
   esac
 }
 
@@ -5310,7 +5335,7 @@ function zvm_man_page_open() {
 function zvm_vi_man() {
   setopt localoptions extendedglob
   local -a reply
-  local REPLY page= sect=${NUMERIC:-} opt=
+  local REPLY page= sect=${NUMERIC:-} opt= sub=
   local -i offset=0
   if [[ $ZVM_MODE == ($ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK) ]]; then
     zvm_selection_bounds
@@ -5319,30 +5344,27 @@ function zvm_vi_man() {
     page=${${page##[[:space:]]#}%%[[:space:]]#}
     zvm_exit_visual_mode
   elif zvm_man_page_command; then
-    zvm_man_page_name "${reply[1]}" "${reply[2]}" $sect
-    page=$REPLY opt=${reply[3]} offset=${reply[4]}
+    page=${reply[1]} sub=${reply[2]} opt=${reply[3]} offset=${reply[4]}
   fi
   if [[ -z $page ]]; then
     zle -M "No command under the cursor"
     return 1
   fi
-  # (a page name that is a name: it becomes part of Vim's :Man command)
-  if [[ $page != [A-Za-z0-9_][A-Za-z0-9_.:+@-]# ]] ||
-    ! man -w $sect $page >/dev/null 2>&1; then
+  if ! zvm_man_page_find "$sect" "$page" "$sub"; then
     zle -M "No manual entry for ${sect:+$sect }$page"
     return 1
   fi
-  local ere= vim=
+  page=$REPLY
+  local text=${reply[1]} ere= vim=
   if [[ -n $opt ]]; then
-    local text=$(MANPAGER=cat man $sect $page 2>/dev/null)
-    # (no bold or underline by overstriking)
-    text=${text//?$'\b'/}
-    if zvm_man_page_patterns "$opt" $offset "$text"; then
+    # (no bold or underline by overstriking, or colors)
+    local plain=${${text//?$'\b'/}//$'\e'\[[0-9;]#m/}
+    if zvm_man_page_patterns "$opt" $offset "$plain"; then
       ere=${reply[1]} vim=${reply[2]}
     fi
   fi
   zle -I
-  zvm_man_page_open "$page" "$sect" "$ere" "$vim" </dev/tty >/dev/tty
+  zvm_man_page_open "$page" "$sect" "$ere" "$vim" "$text" </dev/tty >/dev/tty
   zle reset-prompt
   return 0
 }
