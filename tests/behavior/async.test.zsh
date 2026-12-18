@@ -5,8 +5,9 @@
 source $ZT_ROOT/tests/lib/session.zsh
 
 setup_file() {
-  ZS_DUMP_VARS=(got pid)
-  zs_start 'got=; pid=' \
+  ZS_DUMP_VARS=(got pid pid2)
+  zs_start 'got=; pid=; pid2=' \
+    'add_cb() { got+="[$1:$REPLY]" }' \
     'put_cb() { got="$1:$REPLY"; BUFFER=$REPLY; CURSOR=$#BUFFER }' \
     'msg_cb() { got="$1:$REPLY" }' \
     'slow_fn() { sleep ${1:-0.3}; print -r -- "slow $1" }'
@@ -129,9 +130,71 @@ test_the_line_ending_cancels_it() {
   assert_eq "${zs_v[got]}" '' "no callback on the new line"
 }
 
+# Read the state until got has every one of the arguments, at most 5 seconds
+wait_all() {
+  local -F until=$(( EPOCHREALTIME + 5 ))
+  local s
+  while (( EPOCHREALTIME < until )); do
+    zs_eval ':'
+    for s; do [[ ${zs_v[got]} == *"$s"* ]] || continue 2; done
+    return 0
+  done
+  return 1
+}
+
+test_named_jobs_run_side_by_side() {
+  zs_reset 'abc' 3 i
+  zs_eval 'got=; zvm_async -n a add_cb slow_fn 0.3
+    zvm_async -n b add_cb print fast; zvm_async add_cb print plain'
+  wait_all '[0:slow 0.3]' '[0:fast]' '[0:plain]'
+  assert_contains "${zs_v[got]}" '[0:slow 0.3]' "a"
+  assert_contains "${zs_v[got]}" '[0:fast]' "b"
+  assert_contains "${zs_v[got]}" '[0:plain]' "the one without a name"
+}
+
+test_a_name_replaces_only_its_own_job() {
+  zs_reset 'abc' 3 i
+  zs_eval 'got=; zvm_async -n a add_cb slow_fn 0.4
+    zvm_async -n b add_cb slow_fn 0.2; zvm_async -n a add_cb print second'
+  wait_all '[0:second]' '[0:slow 0.2]'
+  zs_sleep 0.6
+  zs_eval ':'
+  assert_contains "${zs_v[got]}" '[0:slow 0.2]' "b goes on"
+  local got=${zs_v[got]}
+  assert_eq "${got/slow 0.4/X}" "$got" "the first a never calls back"
+}
+
+test_cancel_by_name() {
+  zs_reset 'abc' 3 i
+  zs_eval 'got=; zvm_async -n a add_cb slow_fn 30; pid=$ZVM_ASYNC_PID
+    zvm_async add_cb slow_fn 0.3; pid2=$ZVM_ASYNC_PID'
+  local pid=${zs_v[pid]}
+  zs_eval 'zvm_async_cancel'
+  assert_true ends ${zs_v[pid2]} "zvm_async_cancel: the job without a name"
+  assert_true running $pid "not a"
+  zs_eval 'zvm_async_cancel a'
+  assert_true ends $pid "zvm_async_cancel a"
+  zs_sleep 0.5
+  zs_eval ':'
+  assert_eq "${zs_v[got]}" '' "no callback"
+}
+
+test_the_line_ending_cancels_every_job() {
+  zs_reset 'abc' 3 i
+  zs_eval 'got=; zvm_async -n a msg_cb slow_fn 30; pid=$ZVM_ASYNC_PID
+    zvm_async msg_cb slow_fn 30; pid2=$ZVM_ASYNC_PID'
+  local pid=${zs_v[pid]} pid2=${zs_v[pid2]}
+  zs_reset 'next line' 9 i
+  assert_true ends $pid "a"
+  assert_true ends $pid2 "the one without a name"
+}
+
 test_usage() {
   zs_eval 'got=$(zvm_async put_cb 2>&1); got+=" $?"'
-  assert_eq "${zs_v[got]}" 'usage: zvm_async <callback> <command> [args...] 2'
+  assert_eq "${zs_v[got]}" 'usage: zvm_async [-n <name>] <callback> <command> [args...] 2'
+  zs_eval 'got=$(zvm_async -n x put_cb 2>&1); got+=" $?"'
+  assert_eq "${zs_v[got]}" 'usage: zvm_async [-n <name>] <callback> <command> [args...] 2' \
+    "a name, but no command"
 }
 
 test_no_zombies_left() {
