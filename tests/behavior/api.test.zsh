@@ -454,6 +454,18 @@ test_viopp_user_text_object() {
   assert_op 'one two three' 0 'd<Esc>' 'one two three'
 }
 
+test_viopp_text_object_bound_with_zvm_bindkey() {
+  # (as an extension binds it: with the NEX engine, i and a then must not
+  # go to its readkey handler in viopp, which zvm reads itself)
+  zs_start "$VIOPP_WIDGETS" 'zvm_after_init() {
+    zvm_bindkey viopp a/ around_slash; zvm_bindkey viopp i/ inside_slash; }' || return
+  assert_op 'cd /usr/local/bin' 6 'da/' 'cd local/bin' '/usr/'
+  assert_op 'cd /usr/local/bin' 6 'ci/X<Esc>' 'cd /X/local/bin'
+  assert_op 'one two three' 4 'daw' 'one three'
+  assert_op 'one two three' 4 'diw' 'one  three'
+  assert_op 'one (two) three' 6 'di(' 'one () three'
+}
+
 test_viopp_builtin_widget_remapped() {
   # e.g. moving with ijkl: j bound to vi-backward-char
   zs_start 'zvm_after_init_commands+=("bindkey -M viopp j vi-backward-char")' || return
