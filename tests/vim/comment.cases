@@ -1,0 +1,36 @@
+# gc{motion}, gcc and visual gc comment out lines, checked against
+# Neovim's own (with commentstring "# %s", a shell's): "# " at the smallest
+# indent, unless all the lines (blank ones aside) are commented already.
+@nvim-defaults
+@nvim-cmd set commentstring=#\ %s
+
+# --- Lines ---------------------------------------------------------------
+gcc 3 echo a
+gcc 3 # echo a
+gcc 3 #echo a
+gcc 3 #  echo a
+gcc 5   echo a
+3gcc 0 a\nb\nc\nd
+gcj 0 a\nb\nc
+gck 2 a\nb\nc
+gcG 0 a\n  b\n\n    c
+gcG 0 # a\n  # b\n\n    #c
+gcj 0 # a\nb
+gcj 0 \n\n
+gcG 0   # a\n  \n  # b
+gcG 0 a\n  \nb
+
+# --- Motions and text objects (whole lines) ------------------------------
+gciw 5 echo a b
+gcip 0 a\nb\n\nc
+gc2j 0 a\nb\nc\nd
+gcgg 4 a\nb\nc
+
+# --- Visual mode ---------------------------------------------------------
+Vjgc 0 a\nb\nc
+vjgc 1 ab\ncd\nef
+vgc 1 abc
+
+# --- Repeat --------------------------------------------------------------
+gccj. 0 a\nb\nc
+gcjjj. 0 a\nb\nc\nd\ne

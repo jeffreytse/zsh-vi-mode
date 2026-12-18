@@ -130,6 +130,7 @@ smile suddenly appeared on your face like regaining a good life.
 - ❇️  Undo, Redo, Cut, Copy, Paste, and Delete.
 - 🗂️ Registers (`"a`–`"z`, `"A`–`"Z` to append, `"0`, `"1`–`"9`, `"-`, `"_`, `"+` and `"*`).
 - 🧱 Visual block mode (`ctrl-v`): insert, append or change on many lines at once.
+- #️⃣ Comment out lines with `gc{motion}` and `gcc`, as in Neovim.
 - 🪐 Better surrounds functionality (Add, Replace, Delete, Move Around, and Highlight).
 - 🧽 Switch keywords (Increase/Decrease Number, Boolean, Weekday, Month, etc.).
 - ⚙️  Open under cursor URL or file path with charming `gx`.
@@ -587,13 +588,38 @@ leaves it).
 - `o` / `O` : To the other corner of the block / on the same line
 - `.`   : Repeat the change on a block as large, from the cursor
 
-For example, to comment out lines: `ctrl-v`, `j` (as many lines as
-needed), `I# <ESC>`.
+For example, to put `# ` before lines: `ctrl-v`, `j` (as many lines as
+needed), `I# <ESC>` (or comment them out with `gc`, see below).
 
 The text typed is copied to the other lines when you leave
 `Insert mode`, as in Vim, unless it went onto more than one line.
 
 <!-- #endregion visual-block -->
+
+Comment out lines
+-----------------
+<!-- #region comment -->
+
+As in Neovim, `gc` comments out lines with `#`, or takes the comments
+out, on whole lines:
+
+- `gcc` : Comment out the line (`3gcc`: 3 lines)
+- `gc{motion}` : Comment out the lines of a motion or text object (`gcj`,
+  `gcip`, `gcG`)
+- `gc` : Comment out the selected lines, in `Visual mode`
+- `.` : Repeat it
+
+The lines get `# ` at the smallest indent among them, unless all of them
+(blank ones aside) are commented already: then `#` and one space after
+it are taken out. For a commented-out line to do nothing when you run
+it, turn on comments in the interactive shell (or it runs a command named
+`#`):
+
+```zsh
+setopt interactive_comments
+```
+
+<!-- #endregion comment -->
 
 Surround
 --------
