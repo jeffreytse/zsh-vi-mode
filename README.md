@@ -1615,6 +1615,14 @@ function my_ext_setup() {
 ZVM_EXTENSIONS+=('my-ext 1.0.0 my_ext_setup 0.14.0')
 ```
 
+For complete ones to start from, see the
+[example extensions](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples)
+(also on the website, with what each one shows): an AI fixing your
+command line (`ai`), a warning about risky commands as you type them
+(`danger`), text objects for arguments (`argument`), swapping two pieces
+of text (`exchange`), replacing text with a register (`replace`), and
+`sudo` before the line (`sudo`).
+
 zsh-vi-mode sets up the extensions once it has started, in the order they
 were added, over its own keys and under yours (a key you bind in your
 `.zshrc` or hooks wins). An extension added later is set up at the next

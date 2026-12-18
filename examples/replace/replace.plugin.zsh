@@ -1,0 +1,45 @@
+# replace: replace text with a register, as ReplaceWithRegister does. An
+# example zsh-vi-mode extension using the registers in an operator.
+#
+#   gr{motion}   replace the text of a motion or text object (griw)
+#   grr          replace the line (3grr: 3 lines)
+#   gr           replace the selection, in visual mode
+#
+# The register is the unnamed one, or the one named before ("agriw). The
+# register is kept (the text replaced doesn't go into it), so the same text
+# can replace something else next, and . repeats it with the same register.
+#
+# Install: copy this directory into ~/.config/zsh-vi-mode/extensions, or
+# source this file in your .zshrc.
+
+# The operator (gr): its text runs from ZVM_OP_START to ZVM_OP_END
+function replace_operator() {
+  if [[ $ZVM_OP_TYPE == block ]]; then
+    zle -M "replace: not for a block"
+    return 1
+  fi
+  local REPLY
+  local -a reply
+  zvm_register_name
+  zvm_register_get $REPLY
+  local text=$REPLY
+  if [[ $ZVM_OP_TYPE == line ]]; then
+    # (whole lines: without their last newline, which stays)
+    local -i end=$ZVM_OP_END
+    [[ ${BUFFER[end]} == $'\n' ]] && (( end-- ))
+    BUFFER=${BUFFER:0:$ZVM_OP_START}$text${BUFFER:$end}
+  else
+    BUFFER=${BUFFER:0:$ZVM_OP_START}$text${BUFFER:$ZVM_OP_END}
+  fi
+  CURSOR=$ZVM_OP_START
+}
+
+function replace_setup() {
+  if (( ! ${+functions[zvm_register_get]} )); then
+    print -u2 "replace: needs a zsh-vi-mode with zvm_register_get"
+    return 1
+  fi
+  zvm_define_operator gr replace_operator
+}
+
+ZVM_EXTENSIONS+=('replace 1.0.0 replace_setup')
