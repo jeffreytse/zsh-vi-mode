@@ -1363,6 +1363,44 @@ the motion of another key: `h`, `j`, `k`, `l`, `w`, `e`, `b`, `ge`, `W`,
 `E`, `B`, `gE`, `0`, `$`, `^`, `gg` or `G` (e.g. `vi-forward-word`,
 `vi-end-of-line`).
 
+You can also add operators of your own, as Vim's `operatorfunc` and `g@`
+do. After its keys, an operator takes any motion or text object (yours
+too), with counts (`2gcw`, `gc2w`) and forced motions, or its keys typed
+twice for lines (`gcc` or `gcgc`). In visual mode it takes the selection,
+and `.` repeats it:
+
+```zsh
+zvm_define_operator <keys> <function>
+```
+
+The function runs in normal mode, with the cursor at the start of the
+text. It can change `BUFFER` and `CURSOR` (one `u` undoes it), and gets:
+
+- `ZVM_OP_TYPE`: `char`, `line` or `block` (characterwise, linewise or
+  blockwise, as Vim's `type` argument)
+- `ZVM_OP_START`, `ZVM_OP_END`: where the text starts and ends in
+  `BUFFER`, the end excluded; for `line`, whole lines without the last
+  newline
+- `ZVM_OP_BLOCK`: for `block`, where the block starts and ends on each
+  line, in pairs
+- `ZVM_OP_KEYS`: the operator's keys
+
+For example, `gc` comments lines out (`gcc` this line, `gcip` the
+paragraph, `gc2j` three lines):
+
+```zsh
+function comment_lines() {
+  local -a lines=("${(@f)BUFFER}")
+  local head=${BUFFER:0:$ZVM_OP_START}
+  local text=${BUFFER:$ZVM_OP_START:$((ZVM_OP_END-ZVM_OP_START))}
+  local -i first=$(( ${#${head//[^$'\n']}} + 1 )) i
+  local -i last=$(( first + ${#${text//[^$'\n']}} ))
+  for (( i = first; i <= last; i++ )); do lines[i]="# ${lines[i]}"; done
+  BUFFER=${(F)lines}
+}
+zvm_define_operator gc comment_lines
+```
+
 <!-- #endregion custom-widgets -->
 
 Custom commands
@@ -1594,6 +1632,7 @@ Functions:
 | `zvm_define_widget <widget> [function]` | define a widget (wrapping an existing one of the same name) |
 | `zvm_bindkey <keymap> <keys> <widget> [args]` | bind keys in `viins`, `vicmd`, `visual` or `viopp` |
 | `zvm_define_command <Name> <function>` | add a `:` command |
+| `zvm_define_operator <keys> <function>` | add an operator, as Vim's `operatorfunc` and `g@` |
 | `zvm_async <callback> <command> [args...]`, `zvm_async_cancel` | run a command in the background |
 | `zvm_whence <keymap> <keys>`, `zvm_whence :<Name>` | show what a key or command runs, and who defined it |
 | `zvm_debug_log <message>` | write to the debug log, when `ZVM_DEBUG` is on |

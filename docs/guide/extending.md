@@ -14,6 +14,7 @@ major release.
 | --- | --- |
 | A key that runs your code | a widget and a key: `zvm_define_widget`, `zvm_bindkey` |
 | A motion or a text object for `c`, `d`, `y` | a widget bound in `viopp` (and `visual`) |
+| An operator, such as `gc{motion}` | `zvm_define_operator` |
 | A `:` command, with a range, `!` and arguments | `zvm_define_command` |
 | Something to run when zsh-vi-mode starts or the mode changes | the hooks |
 | A new kind of keyword for `Ctrl-A`/`Ctrl-X` | `zvm_switch_keyword_handlers` |
