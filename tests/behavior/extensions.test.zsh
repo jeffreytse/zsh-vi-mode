@@ -193,6 +193,9 @@ test_report_lists_extensions() {
   assert_contains "$ZS_OUT" "- Extensions:"
   assert_contains "$ZS_OUT" "  - broken 0.1.0: failed (status 1)"
   assert_contains "$ZS_OUT" "  - upper 1.0.0: ok, 2 definitions"
+  # (with the time each one took to set up, failed or not)
+  assert_match "$ZS_OUT" "*  - upper 1.0.0: ok, 2 definitions, <->.<->ms*"
+  assert_match "$ZS_OUT" "*  - broken 0.1.0: failed \\(status 1\\), <->.<->ms*"
 }
 
 # The extensions directory (ZVM_EXTENSIONS_DIR)
@@ -250,7 +253,9 @@ test_extensions_directory_attribution_and_disabling() {
   assert_eq "$zs_buffer" abc "a disabled directory"
   zs_run 'zvm_system_report'
   assert_contains "$ZS_OUT" "  - mine local: ok, 1 definitions"
-  assert_contains "$ZS_OUT" "  - cloned local: disabled"
+  assert_match "$ZS_OUT" "*  - mine local: ok, 1 definitions, <->.<->ms*" \
+    "a file's time to load"
+  assert_match "$ZS_OUT" "*  - cloned local: disabled"$'[\r\n]'"*" "none when disabled"
 }
 
 test_default_extensions_directory() {

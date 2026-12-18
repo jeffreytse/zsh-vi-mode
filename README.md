@@ -1599,8 +1599,15 @@ prompt. Then:
 - An extension needing a newer zsh-vi-mode isn't loaded, with a message.
 - An extension taking a key or command another extension (or you)
   defined gets a warning; `ZVM_QUIET_CONFLICTS=true` turns it off.
-- `ZVM_EXTENSION_STATUS` holds each one's status, and `zvm_system_report`
-  lists them.
+- `ZVM_EXTENSION_STATUS` holds each one's status, `ZVM_EXTENSION_TIMES`
+  the milliseconds it took to set up (or a file of the extensions
+  directory to load), and `zvm_system_report` lists them with both, to
+  find one slowing the shell's start:
+
+  ```
+  - Extensions:
+    - my-ext 1.0.0: ok, 2 definitions, 3.2ms (~/my-ext/my-ext.plugin.zsh)
+  ```
 
 To find out what a key or command runs, and which extension or file
 defined it (and what it replaced):
@@ -1697,7 +1704,7 @@ Variables:
 | --- | --- |
 | `ZVM_MODE` | the current vi mode: `ZVM_MODE_NORMAL`, `ZVM_MODE_INSERT`, `ZVM_MODE_VISUAL`, `ZVM_MODE_VISUAL_LINE`, `ZVM_MODE_VISUAL_BLOCK` or `ZVM_MODE_REPLACE` |
 | `ZVM_VERSION` | the version of zsh-vi-mode |
-| `ZVM_EXTENSIONS`, `ZVM_EXTENSION_STATUS` | the extensions (`"name version setup [min-version]"`), and their status |
+| `ZVM_EXTENSIONS`, `ZVM_EXTENSION_STATUS`, `ZVM_EXTENSION_TIMES` | the extensions (`"name version setup [min-version]"`), their status, and the milliseconds each took to set up |
 | `ZVM_DISABLED_EXTENSIONS`, `ZVM_EXTENSIONS_DIR`, `ZVM_QUIET_CONFLICTS` | which extensions load, from where, and conflict warnings |
 | `ZVM_DEBUG`, `ZVM_DEBUG_FILE` | the key trace |
 | `zvm_switch_keyword_handlers` | the `Ctrl-A`/`Ctrl-X` handlers |
