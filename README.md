@@ -1382,6 +1382,33 @@ function zvm_after_lazy_keybindings() {
 }
 ```
 
+Widgets and operators can use the registers, as Vim's `getreg()`,
+`setreg()` and `v:register`:
+
+- `zvm_register_get <name>` puts the text of a register in `REPLY`, and
+  its kind in `reply`: `char`, or `line` for whole lines (then without
+  the last newline)
+- `zvm_register_set <name> <text> [char|line]` puts text in it (`A`-`Z`
+  append, `_` drops it, `+` and `*` copy it to the system clipboard)
+- `zvm_register_name` puts in `REPLY` the register named for the key
+  running now (`"x` before it), or `"` (the unnamed one) when none was;
+  `.` repeats the change with it
+
+The names are those of Vim: `a`-`z`, `0`-`9`, `-`, `"`, `_`, `+` and `*`.
+For example, `gs` saves the word under the cursor in the register named
+before it (`"ags`), then `"ap` puts it:
+
+```zsh
+function save_word() {
+  zvm_register_name
+  zvm_register_set $REPLY "${LBUFFER##* }${RBUFFER%% *}"
+}
+function zvm_after_lazy_keybindings() {
+  zvm_define_widget save_word
+  zvm_bindkey vicmd gs save_word
+}
+```
+
 You can also add operators of your own, as Vim's `operatorfunc` and `g@`
 do. After its keys, an operator takes any motion or text object (yours
 too), with counts (`2gcw`, `gc2w`) and forced motions, or its keys typed
@@ -1657,6 +1684,7 @@ Functions:
 | `zvm_define_command <Name> <function>` | add a `:` command |
 | `zvm_define_operator <keys> <function>` | add an operator, as Vim's `operatorfunc` and `g@` |
 | `zvm_repeatable [keys]` | let `.` repeat the widget running now |
+| `zvm_register_get <name>`, `zvm_register_set <name> <text> [char\|line]`, `zvm_register_name` | read and write registers, and the one named for the key running now |
 | `zvm_async [-n <name>] <callback> <command> [args...]`, `zvm_async_cancel [name]` | run a command in the background |
 | `zvm_whence <keymap> <keys>`, `zvm_whence :<Name>` | show what a key or command runs, and who defined it |
 | `zvm_debug_log <message>` | write to the debug log, when `ZVM_DEBUG` is on |

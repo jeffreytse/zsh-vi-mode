@@ -2099,17 +2099,8 @@ function zvm_store_cut() {
     [a-z0-]|[2-9]) ZVM_REGISTERS[$reg]=$CUTBUFFER;;
     1) [[ $1 == yank ]] && ZVM_REGISTERS[1]=$CUTBUFFER;;
     [A-Z])
-      # Appending lines to characters, or the other way round, gives
-      # lines
-      local name=${(L)reg}
-      local old=${ZVM_REGISTERS[$name]} new=$CUTBUFFER
-      if [[ -n $old && $old != *$nl && $new == *$nl ]]; then
-        old+=$nl
-      elif [[ $old == *$nl && $new != *$nl ]]; then
-        new+=$nl
-      fi
-      ZVM_REGISTERS[$name]=$old$new
-      CUTBUFFER=$old$new
+      zvm_register_append ${(L)reg} "$CUTBUFFER"
+      CUTBUFFER=${ZVM_REGISTERS[${(L)reg}]}
       ;;
     [+*]) ;;
   esac
@@ -2140,6 +2131,82 @@ function zvm_store_cut() {
   else
     zvm_clipboard_copy_buffer
   fi
+}
+
+# Append text to a register (a-z): appending lines to characters, or the
+# other way round, gives lines
+function zvm_register_append() {
+  local nl=$'\n' old=${ZVM_REGISTERS[$1]} new=$2
+  if [[ -n $old && $old != *$nl && $new == *$nl ]]; then
+    old+=$nl
+  elif [[ $old == *$nl && $new != *$nl ]]; then
+    new+=$nl
+  fi
+  ZVM_REGISTERS[$1]=$old$new
+}
+
+# The register named for the command running now ("x before its keys),
+# for a widget or operator of yours to use, as Vim's v:register: in REPLY,
+# " (the unnamed one) when none was named. It is used then: . repeats the
+# change with it (see zvm_repeatable).
+function zvm_register_name() {
+  local reg=${ZVM_REGISTER:-$ZVM_REGISTER_USED}
+  ZVM_REGISTER= ZVM_REGISTER_USED=$reg
+  REPLY=${reg:-\"}
+}
+
+# The text of a register, as Vim's getreg() and getregtype():
+#   zvm_register_get <name>
+# puts it in REPLY and its kind in reply: char, or line for whole lines
+# (then without the last newline). The name is one of a-z (A-Z is the
+# same), 0-9, -, " (the unnamed one), _ (always empty), + and * (the
+# system clipboard).
+function zvm_register_get() {
+  local name=$1 text= nl=$'\n'
+  case $name in
+    '"') text=$CUTBUFFER;;
+    _) ;;
+    # (keeping a last newline: the clipboard has lines then)
+    [+*]) text=$(zvm_clipboard_get; print -n x); text=${text%x};;
+    [a-zA-Z0-9-]) text=${ZVM_REGISTERS[${(L)name}]};;
+    *)
+      print -u2 -r -- "usage: zvm_register_get <register>"
+      return 2
+      ;;
+  esac
+  if [[ $text == *$nl ]]; then
+    REPLY=${text%$nl} reply=(line)
+  else
+    REPLY=$text reply=(char)
+  fi
+}
+
+# Put text in a register, as Vim's setreg():
+#   zvm_register_set <name> <text> [char|line]
+# line puts it as whole lines (p puts them below the line). A-Z appends
+# to a-z, _ drops it, + and * copy it to the system clipboard, and "
+# (the unnamed one, which p puts) copies it there too when
+# ZVM_SYSTEM_CLIPBOARD_ENABLED is on, as a yank does.
+function zvm_register_set() {
+  local name=$1 text=$2 type=${3:-char}
+  if (( $# < 2 || $# > 3 )) || [[ $type != (char|line) ]] ||
+    [[ $name != ([a-zA-Z0-9_+*\"-]) ]]; then
+    print -u2 -r -- "usage: zvm_register_set <register> <text> [char|line]"
+    return 2
+  fi
+  [[ $type == line ]] && text+=$'\n'
+  case $name in
+    '"') CUTBUFFER=$text; zvm_clipboard_copy_buffer;;
+    _) ;;
+    [a-z0-9-]) ZVM_REGISTERS[$name]=$text;;
+    [A-Z]) zvm_register_append ${(L)name} "$text";;
+    [+*])
+      local saved=$CUTBUFFER
+      CUTBUFFER=$text
+      zvm_clipboard_copy_buffer force
+      CUTBUFFER=$saved
+      ;;
+  esac
 }
 
 # The text of the register named for the command to put, in REPLY
