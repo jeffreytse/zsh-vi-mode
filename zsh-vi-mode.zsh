@@ -4852,20 +4852,25 @@ function zvm_range_visual() {
 
 # Select the range of a user widget bound in operator pending mode: run
 # it from a visual selection at the cursor. A text object selects the
-# range itself (it moves the mark); a motion only moves the cursor, and
+# range itself (it sets the mark); a motion only moves the cursor, and
 # covers the text up to it but not the character under it, as in Vim.
 # Returns 1 if nothing is selected.
 function zvm_range_user_widget() {
   local widget=$1
   local -i count=$2
   zvm_select_vi_mode $ZVM_MODE_VISUAL false
-  local -i mark=$MARK cursor=$CURSOR
+  local -i mark=$MARK cursor=$CURSOR probe=$#BUFFER
+  # The mark at the end of the line, where no text object starts: one
+  # that sets it, even where the cursor was, moves it from there
+  (( probe == cursor )) && probe=0
+  MARK=$probe
   if (( count > 1 )); then
     zle $widget -n $count
   else
     zle $widget
   fi
-  (( MARK != mark )) && return 0
+  (( MARK != probe )) && return 0
+  MARK=$mark
   if (( CURSOR > mark )); then
     CURSOR=$((CURSOR-1))
   elif (( CURSOR < mark )); then

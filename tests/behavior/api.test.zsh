@@ -454,6 +454,14 @@ test_viopp_user_text_object() {
   assert_op 'one two three' 0 'd<Esc>' 'one two three'
 }
 
+test_viopp_text_object_starting_at_the_cursor() {
+  # (the mark it sets is where the cursor was: still a text object, with
+  # its last character)
+  zs_start "$VIOPP_WIDGETS" "$VIOPP_BINDINGS" || return
+  assert_op 'cd /usr/local/bin' 3 'da/' 'cd local/bin' '/usr/'
+  assert_op 'cd /usr/local/bin' 3 'ya/' 'cd /usr/local/bin' '/usr/'
+}
+
 test_viopp_text_object_bound_with_zvm_bindkey() {
   # (as an extension binds it: with the NEX engine, i and a then must not
   # go to its readkey handler in viopp, which zvm reads itself)
