@@ -40,6 +40,7 @@ zt_perf_check() {
 # prints (a time in ms)
 zt_perf_zsh() {
   env -i HOME=${TMPDIR:-/tmp} PATH=$PATH TERM=xterm-256color \
+    ZVM_AUTO_COMPILE=false \
     ZVM_READKEY_ENGINE=${ZVM_TEST_ENGINE:-nex} plugin=$ZT_PLUGIN \
     zsh -f -i -c "zmodload zsh/datetime; $1" </dev/null 2>/dev/null
 }

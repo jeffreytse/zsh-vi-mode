@@ -23,7 +23,8 @@ RC
   # on older zsh, and screen would then start /bin/sh)
   local zsh_bin=$(whence -p zsh)
   zsh_bin=${zsh_bin:A}
-  env -i HOME=$SC_DIR ZDOTDIR=$SC_DIR PATH=$PATH TERM=xterm-256color \
+  env -i HOME=$SC_DIR ZDOTDIR=$SC_DIR ZVM_AUTO_COMPILE=false \
+    PATH=$PATH TERM=xterm-256color \
     LANG=${LANG:-en_US.UTF-8} SHELL=$zsh_bin \
     screen -c $SC_DIR/screenrc -D -m -S $SC_NAME $zsh_bin -d -i &!
   local until=$(( EPOCHREALTIME + 10 ))

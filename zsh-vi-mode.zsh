@@ -178,6 +178,12 @@
 # will postpone the keybindings of vicmd and visual keymaps to the first
 # time entering normal mode
 #
+# ZVM_AUTO_COMPILE:
+# compile this plugin into zsh-vi-mode.zsh.zwc next to it (default is
+# true), in the background once after each update, so it loads several
+# times faster: zsh reads the compiled file instead of parsing this one.
+# Only where the plugin's directory is writable
+#
 # ZVM_NORMAL_MODE_CURSOR:
 # the prompt cursor in normal mode
 #
@@ -568,6 +574,7 @@ ZVM_URL_REGEX="${ZVM_URL_SCHEME}${ZVM_URL_HOST}${ZVM_URL_PATH}"
 # The lazy keybindings will post the keybindings of vicmd and visual
 # keymaps to the first time entering the normal mode
 : ${ZVM_LAZY_KEYBINDINGS:=true}
+: ${ZVM_AUTO_COMPILE:=true}
 
 # All keybindings for lazy loading
 if $ZVM_LAZY_KEYBINDINGS; then
@@ -8753,6 +8760,28 @@ function zvm_escape_patterns() {
   done
 }
 
+# Compile this plugin's file into zsh's wordcode, zsh-vi-mode.zsh.zwc,
+# which `source` reads instead of the file while it is newer than the
+# file: zsh doesn't parse the file, which takes most of the time loading
+# the plugin takes. In the background, when the file is newer than its
+# .zwc (or there is none), so once after each update; only where its
+# directory is writable. (A zsh of another version reads the file.)
+function zvm_compile() {
+  local file=$ZVM_SOURCE_FILE
+  [[ -f $file && -w ${file:h} && ! $file.zwc -nt $file ]] || return 0
+  (
+    # (zsh's defaults, without the user's aliases)
+    emulate zsh
+    # (to a temporary file, renamed after: a shell starting meanwhile
+    # never reads half of it)
+    local tmp=$file.$$.zwc
+    if zcompile -U -- $tmp $file 2>/dev/null; then
+      command mv -f -- $tmp $file.zwc 2>/dev/null
+    fi
+    command rm -f -- $tmp 2>/dev/null
+  ) &!
+}
+
 function zvm_init() {
   # Check if it has been initialized
   if $ZVM_INIT_DONE; then
@@ -9197,6 +9226,8 @@ function zvm_init() {
   zvm_restore_user_bindings
 
   zvm_exec_commands 'after_init'
+
+  [[ $ZVM_AUTO_COMPILE == true ]] && zvm_compile
 
   # zsh-autosuggestions wraps the widgets that exist when it starts, to
   # update the suggestion after each one. Loaded before us, it started

@@ -16,6 +16,9 @@ report() {
     source ${(q)${2:-$ZT_PLUGIN}}
     zvm_system_report
   " 2>&1)
+  # (without the ZVM_AUTO_COMPILE=false of the test runner)
+  REPLY=${${REPLY//ZVM_AUTO_COMPILE=false, /}//, ZVM_AUTO_COMPILE=false/}
+  REPLY=${REPLY//Settings changed: ZVM_AUTO_COMPILE=false/Settings changed: none}
 }
 
 # line <label> -- the value of a line of the report in REPLY, in line
