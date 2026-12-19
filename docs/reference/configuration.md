@@ -23,6 +23,10 @@ Options for start-up and key reading. Set them in a `zvm_config` function or bef
 
 <!--@include: ../../README.md#lazy-keybindings-->
 
+## Compiled Loading
+
+<!--@include: ../../README.md#compiled-loading-->
+
 ## Command Line Initial Mode
 
 <!--@include: ../../README.md#command-line-initial-mode-->

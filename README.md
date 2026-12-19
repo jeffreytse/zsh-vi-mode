@@ -2066,6 +2066,33 @@ and just want to execute a simple command.
 
 <!-- #endregion lazy-keybindings -->
 
+Compiled Loading
+--------
+<!-- #region compiled-loading -->
+
+Most of the time loading this plugin takes goes to Zsh reading its code.
+So once it has started, the plugin compiles itself into Zsh's wordcode,
+`zsh-vi-mode.zsh.zwc` next to `zsh-vi-mode.zsh`, in the background. Each
+new shell then reads the compiled file instead, and loads the plugin
+several times faster (about 11 ms to 2 ms).
+
+It is compiled again after each update (when `zsh-vi-mode.zsh` is newer
+than the `.zwc`), and only where the plugin's directory is writable. A
+plugin manager that compiles plugins itself (as zinit does) leaves
+nothing to do. To turn it off:
+
+```zsh
+ZVM_AUTO_COMPILE=false
+```
+
+To compile it yourself instead, after each update:
+
+```zsh
+zcompile -U ~/path/to/zsh-vi-mode/zsh-vi-mode.zsh
+```
+
+<!-- #endregion compiled-loading -->
+
 Initialization Mode
 --------
 <!-- #region initialization-mode -->

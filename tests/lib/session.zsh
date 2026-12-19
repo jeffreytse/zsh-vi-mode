@@ -142,6 +142,8 @@ ZVM_KEYTIMEOUT=0.15
 ZVM_VI_EDITOR=true
 EDITOR=true VISUAL=true
 ZVM_READKEY_ENGINE=${ZVM_TEST_ENGINE:-nex}
+# Never write a compiled plugin next to it (but in its own test)
+ZVM_AUTO_COMPILE=false
 $setup
 source ${(q)ZT_PLUGIN}
 $post_setup

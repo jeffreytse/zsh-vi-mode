@@ -26,6 +26,8 @@ setopt extendedglob nullglob
 zmodload zsh/datetime zsh/zselect
 
 local root=${0:A:h:h}
+# (no compiled plugin written next to it: see tests/behavior/compile.test.zsh)
+export ZVM_AUTO_COMPILE=false
 local exec=$root/tests/lib/exec.zsh
 local jobs_max= engine_opt=all pattern= verbose=false shard=
 

@@ -65,7 +65,9 @@ So check that your config doesn't turn these off:
 
 - don't set `ZVM_LAZY_KEYBINDINGS=false` unless you need to;
 - `ZVM_INIT_MODE=sourcing` initializes right away, which costs a little
-  at start-up.
+  at start-up;
+- don't set `ZVM_AUTO_COMPILE=false`: the plugin loads several times
+  faster compiled ([compiled loading](/reference/configuration#compiled-loading)).
 
 Since v0.13.0, start-up also no longer searches `$PATH` for the config
 function and hooks, which was slow where `$PATH` is long or on slow

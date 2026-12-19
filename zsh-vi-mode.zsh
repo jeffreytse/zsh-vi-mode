@@ -178,6 +178,12 @@
 # will postpone the keybindings of vicmd and visual keymaps to the first
 # time entering normal mode
 #
+# ZVM_AUTO_COMPILE:
+# compile this plugin into zsh-vi-mode.zsh.zwc next to it (default is
+# true), in the background once after each update, so it loads several
+# times faster: zsh reads the compiled file instead of parsing this one.
+# Only where the plugin's directory is writable
+#
 # ZVM_NORMAL_MODE_CURSOR:
 # the prompt cursor in normal mode
 #
@@ -379,11 +385,19 @@ ZVM_KEYS=''
 # The region highlight information
 ZVM_REGION_HIGHLIGHT=()
 
+# Whether zsh is at least this version, as is-at-least (without loading
+# it, which takes a while as zsh starts)
+#   zvm_zsh_is_at_least <major> <minor>
+function zvm_zsh_is_at_least() {
+  local -a v=(${(s:.:)ZSH_VERSION})
+  (( v[1] > $1 || v[1] == $1 && ${v[2]%%[^0-9]*} >= $2 ))
+}
+
 # Tag for our region_highlight entries, so that we only ever remove
 # our own entries and never those of highlighting plugins that happen
 # to cover the same range. The memo field needs zsh 5.9 or newer.
 ZVM_REGION_HIGHLIGHT_MEMO=
-if autoload -Uz is-at-least && is-at-least 5.9; then
+if zvm_zsh_is_at_least 5 9; then
   ZVM_REGION_HIGHLIGHT_MEMO='memo=zsh-vi-mode'
 fi
 
@@ -560,6 +574,7 @@ ZVM_URL_REGEX="${ZVM_URL_SCHEME}${ZVM_URL_HOST}${ZVM_URL_PATH}"
 # The lazy keybindings will post the keybindings of vicmd and visual
 # keymaps to the first time entering the normal mode
 : ${ZVM_LAZY_KEYBINDINGS:=true}
+: ${ZVM_AUTO_COMPILE:=true}
 
 # All keybindings for lazy loading
 if $ZVM_LAZY_KEYBINDINGS; then
@@ -1282,13 +1297,17 @@ function zvm_readkeys() {
 # zle's builtins (also when another plugin, e.g. zsh-autosuggestions,
 # wraps one: a builtin has a .name copy), and not Esc alone. In the emacs
 # keymap, also a builtin bound since zvm was sourced (see
-# ZVM_EMACS_BINDINGS_AT_LOAD), as `bindkey '^w' forward-word` after it.
+# ZVM_EMACS_KEYMAP_AT_LOAD), as `bindkey '^w' forward-word` after it.
 function zvm_save_user_bindings() {
   local from=$1 to=${2:-$1} line w REPLY
   local -a words
   local -A at_load
-  if [[ $from == emacs ]] && (( ${+ZVM_EMACS_BINDINGS_AT_LOAD} )); then
-    for line in "${ZVM_EMACS_BINDINGS_AT_LOAD[@]}"; do at_load[$line]=1; done
+  if [[ $from == emacs && -n $ZVM_EMACS_KEYMAP_AT_LOAD ]]; then
+    zvm_bindkey_output -L -M $ZVM_EMACS_KEYMAP_AT_LOAD
+    # (as the emacs keymap lists them)
+    for line in "${(@f)REPLY}"; do
+      at_load[${line/#bindkey -M $ZVM_EMACS_KEYMAP_AT_LOAD /bindkey -M emacs }]=1
+    done
   fi
   zvm_bindkey_output -L -M $from
   for line in ${(f)REPLY}; do
@@ -7150,7 +7169,7 @@ function zvm_switch_month() {
 
 # Whether zsh takes #rrggbb colours in highlight styles (zsh 5.7+)
 ZVM_HIGHLIGHT_TRUE_COLOR=false
-if autoload -Uz is-at-least && is-at-least 5.7; then
+if zvm_zsh_is_at_least 5 7; then
   ZVM_HIGHLIGHT_TRUE_COLOR=true
 fi
 
@@ -8741,6 +8760,28 @@ function zvm_escape_patterns() {
   done
 }
 
+# Compile this plugin's file into zsh's wordcode, zsh-vi-mode.zsh.zwc,
+# which `source` reads instead of the file while it is newer than the
+# file: zsh doesn't parse the file, which takes most of the time loading
+# the plugin takes. In the background, when the file is newer than its
+# .zwc (or there is none), so once after each update; only where its
+# directory is writable. (A zsh of another version reads the file.)
+function zvm_compile() {
+  local file=$ZVM_SOURCE_FILE
+  [[ -f $file && -w ${file:h} && ! $file.zwc -nt $file ]] || return 0
+  (
+    # (zsh's defaults, without the user's aliases)
+    emulate zsh
+    # (to a temporary file, renamed after: a shell starting meanwhile
+    # never reads half of it)
+    local tmp=$file.$$.zwc
+    if zcompile -U -- $tmp $file 2>/dev/null; then
+      command mv -f -- $tmp $file.zwc 2>/dev/null
+    fi
+    command rm -f -- $tmp 2>/dev/null
+  ) &!
+}
+
 function zvm_init() {
   # Check if it has been initialized
   if $ZVM_INIT_DONE; then
@@ -8763,7 +8804,10 @@ function zvm_init() {
   zvm_save_user_bindings viins
   zvm_save_user_bindings vicmd
   local -a saved_bindings=("${reply[@]}")
-  unset ZVM_EMACS_BINDINGS_AT_LOAD
+  if [[ -n $ZVM_EMACS_KEYMAP_AT_LOAD ]]; then
+    bindkey -D $ZVM_EMACS_KEYMAP_AT_LOAD
+    ZVM_EMACS_KEYMAP_AT_LOAD=
+  fi
 
   # zvm's own bindings follow: let zvm_bindkey trust what it binds
   local -A ZVM_OWN_HANDLER_KEYS
@@ -9183,6 +9227,8 @@ function zvm_init() {
 
   zvm_exec_commands 'after_init'
 
+  [[ $ZVM_AUTO_COMPILE == true ]] && zvm_compile
+
   # zsh-autosuggestions wraps the widgets that exist when it starts, to
   # update the suggestion after each one. Loaded before us, it started
   # first (at this same prompt) and missed ours, so the suggestion stayed
@@ -9524,12 +9570,11 @@ fi
 # The emacs keymap now, before the rest of the .zshrc: what is bound
 # there after this, until zvm starts, is the user's (or another plugin's)
 # and is kept for insert mode, a zle builtin too (#202)
-if [[ $ZVM_INIT_MODE != sourcing ]]; then
-  () {
-    local REPLY
-    zvm_bindkey_output -L -M emacs
-    typeset -ga ZVM_EMACS_BINDINGS_AT_LOAD=("${(f)REPLY}")
-  }
+# (a copy of it: listing it takes a while)
+typeset -g ZVM_EMACS_KEYMAP_AT_LOAD=
+if [[ $ZVM_INIT_MODE != sourcing ]] &&
+  bindkey -N zvm-emacs-at-load emacs 2>/dev/null; then
+  ZVM_EMACS_KEYMAP_AT_LOAD=zvm-emacs-at-load
 fi
 
 # Initialize this plugin according to the mode

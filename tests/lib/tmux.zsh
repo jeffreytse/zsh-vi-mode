@@ -45,7 +45,7 @@ RC
   local cmd=${TM_WRAP:-%s}
   cmd=${cmd//\%s/zsh -d -i}
   tm -f /dev/null new-session -d -x 100 -y 30 \
-    "env -i HOME=${(q)TM_DIR} ZDOTDIR=${(q)TM_DIR} PATH=${(q)PATH} TERM=tmux-256color LANG=${(q)${LANG:-en_US.UTF-8}} $cmd" \
+    "env -i HOME=${(q)TM_DIR} ZDOTDIR=${(q)TM_DIR} ZVM_AUTO_COMPILE=false PATH=${(q)PATH} TERM=tmux-256color LANG=${(q)${LANG:-en_US.UTF-8}} $cmd" \
     || { zt_fail "could not start tmux"; return 1 }
   local until=$(( EPOCHREALTIME + 10 ))
   while [[ ! -f $TM_DIR/ready ]]; do
