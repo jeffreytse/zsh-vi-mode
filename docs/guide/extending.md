@@ -53,4 +53,6 @@ Name your functions and widgets after your extension (`myext_...`), never
 `zvm_...`, which belongs to zsh-vi-mode, and use only the
 [public API](/reference/api).
 
-Then share it: see [Extensions](/extensions).
+Test it in real zsh sessions, as zsh-vi-mode tests itself: see
+[Testing Your Extension](/guide/testing-extensions). Then share it: see
+[Extensions](/extensions).
