@@ -15,7 +15,7 @@
 #   ZVM_PACKS+=(replace)
 
 # The operator (gr): its text runs from ZVM_OP_START to ZVM_OP_END
-function replace_operator() {
+function zvm_replace_operator() {
   if [[ $ZVM_OP_TYPE == block ]]; then
     zle -M "replace: not for a block"
     return 1
@@ -36,12 +36,12 @@ function replace_operator() {
   CURSOR=$ZVM_OP_START
 }
 
-function replace_setup() {
+function zvm_replace_setup() {
   if (( ! ${+functions[zvm_register_get]} )); then
     print -u2 "replace: needs a zsh-vi-mode with zvm_register_get"
     return 1
   fi
-  zvm_define_operator gr replace_operator
+  zvm_define_operator gr zvm_replace_operator
 }
 
-ZVM_EXTENSIONS+=('replace 1.0.0 replace_setup')
+ZVM_EXTENSIONS+=('replace 1.0.0 zvm_replace_setup')

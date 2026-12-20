@@ -15,32 +15,32 @@
 #
 #   ZVM_PACKS+=(exchange)
 
-typeset -g EXCHANGE_STYLE=${EXCHANGE_STYLE:-bg=blue}
+typeset -g ZVM_EXCHANGE_STYLE=${ZVM_EXCHANGE_STYLE:-bg=blue}
 # The text marked first: its start and end
-typeset -g EXCHANGE_MARKED=
+typeset -g ZVM_EXCHANGE_MARKED=
 
-function exchange_clear() {
+function zvm_exchange_clear() {
   setopt localoptions extendedglob
-  EXCHANGE_MARKED=
+  ZVM_EXCHANGE_MARKED=
   # (zle moves highlights as the text changes: they are found by style)
-  region_highlight=("${(@)region_highlight:#<-> <-> ${(b)EXCHANGE_STYLE}}")
+  region_highlight=("${(@)region_highlight:#<-> <-> ${(b)ZVM_EXCHANGE_STYLE}}")
   return 0
 }
 
 # The operator (cx): its text runs from ZVM_OP_START to ZVM_OP_END
-function exchange_operator() {
+function zvm_exchange_operator() {
   if [[ $ZVM_OP_TYPE == block ]]; then
     zle -M "exchange: not for a block"
     return 1
   fi
   local -i start=$ZVM_OP_START end=$ZVM_OP_END
-  if [[ -z $EXCHANGE_MARKED ]]; then
-    EXCHANGE_MARKED="$start $end"
-    region_highlight+=("$start $end $EXCHANGE_STYLE")
+  if [[ -z $ZVM_EXCHANGE_MARKED ]]; then
+    ZVM_EXCHANGE_MARKED="$start $end"
+    region_highlight+=("$start $end $ZVM_EXCHANGE_STYLE")
     return
   fi
-  local -i start1=${EXCHANGE_MARKED% *} end1=${EXCHANGE_MARKED#* }
-  exchange_clear
+  local -i start1=${ZVM_EXCHANGE_MARKED% *} end1=${ZVM_EXCHANGE_MARKED#* }
+  zvm_exchange_clear
   if (( start < end1 && start1 < end )); then
     zle -M "exchange: the texts overlap"
     return 1
@@ -59,21 +59,21 @@ function exchange_operator() {
 }
 
 # The line changed otherwise: the text marked isn't there any more
-function exchange_line_change() {
-  [[ -n $EXCHANGE_MARKED ]] && exchange_clear
+function zvm_exchange_line_change() {
+  [[ -n $ZVM_EXCHANGE_MARKED ]] && zvm_exchange_clear
   return 0
 }
 
-function exchange_setup() {
+function zvm_exchange_setup() {
   if (( ! ${+functions[zvm_define_operator]} )); then
     print -u2 "exchange: needs a zsh-vi-mode with zvm_define_operator"
     return 1
   fi
-  zvm_define_operator cx exchange_operator
-  zvm_define_widget exchange_clear
-  zvm_bindkey vicmd cxc exchange_clear
-  zvm_line_change_commands+=(exchange_line_change)
-  zvm_line_init_commands+=(exchange_clear)
+  zvm_define_operator cx zvm_exchange_operator
+  zvm_define_widget zvm_exchange_clear
+  zvm_bindkey vicmd cxc zvm_exchange_clear
+  zvm_line_change_commands+=(zvm_exchange_line_change)
+  zvm_line_init_commands+=(zvm_exchange_clear)
 }
 
-ZVM_EXTENSIONS+=('exchange 1.0.0 exchange_setup')
+ZVM_EXTENSIONS+=('exchange 1.0.0 zvm_exchange_setup')

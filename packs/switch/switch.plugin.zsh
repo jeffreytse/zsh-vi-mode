@@ -9,7 +9,7 @@
 #   curl -X GET                               ->  curl -X POST
 #   deploy --env dev                          ->  deploy --env staging
 #
-# The words are in groups, SWITCH_GROUPS, each a list of words separated
+# The words are in groups, ZVM_SWITCH_GROUPS, each a list of words separated
 # by spaces that Ctrl-A goes through in order and round: booleans
 # (true/false, yes/no, on/off, y/n, t/f), operators (&&/||, ++/--, ==/!=,
 # ===/!==, and/or, + - * /), weekdays and months (in full or in three
@@ -24,18 +24,18 @@
 # the first group with the word is the one it switches in, so one of
 # yours can also change one of its own:
 #
-#   SWITCH_GROUPS+=('red green blue' 'dev test staging prod')
+#   ZVM_SWITCH_GROUPS+=('red green blue' 'dev test staging prod')
 #
 # Its own are added when it is loaded, as zsh-vi-mode starts; to take
 # some out (here y/n and t/f), do it then:
 #
-#   zvm_after_init_commands+=('SWITCH_GROUPS=(${SWITCH_GROUPS:#(y n|t f)})')
+#   zvm_after_init_commands+=('ZVM_SWITCH_GROUPS=(${ZVM_SWITCH_GROUPS:#(y n|t f)})')
 #
 # Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
 #
 #   ZVM_PACKS+=(switch)
 
-typeset -ga SWITCH_GROUPS
+typeset -ga ZVM_SWITCH_GROUPS
 () {
   local group
   for group in \
@@ -57,7 +57,7 @@ typeset -ga SWITCH_GROUPS
     'min max' \
     'public private'
   do
-    (( ${SWITCH_GROUPS[(Ie)$group]} )) || SWITCH_GROUPS+=("$group")
+    (( ${ZVM_SWITCH_GROUPS[(Ie)$group]} )) || ZVM_SWITCH_GROUPS+=("$group")
   done
 }
 
@@ -65,7 +65,7 @@ typeset -ga SWITCH_GROUPS
 # "false" (Ctrl-X), and prints the new word, then where the part replaced
 # starts and ends in the word. It prints nothing for a word of no group,
 # so the next handler gets it.
-function switch_groups() {
+function zvm_switch_groups() {
   setopt localoptions extendedglob
   local word=$1 increase=$2 group part
   local -a words
@@ -77,7 +77,7 @@ function switch_groups() {
   for bpos in $starts; do
     part=${word:$bpos}
     [[ -n $part ]] || continue
-    for group in $SWITCH_GROUPS; do
+    for group in $ZVM_SWITCH_GROUPS; do
       words=(${=group})
       # (the word in any case: GET, get or Get)
       i=${${(L)words}[(Ie)${(L)part}]}
@@ -101,13 +101,13 @@ function switch_groups() {
   done
 }
 
-function switch_setup() {
+function zvm_switch_setup() {
   if (( ! ${+zvm_switch_keyword_handlers} )); then
     print -u2 "switch: needs a zsh-vi-mode with zvm_switch_keyword_handlers"
     return 1
   fi
-  (( ${zvm_switch_keyword_handlers[(Ie)switch_groups]} )) ||
-    zvm_switch_keyword_handlers+=(switch_groups)
+  (( ${zvm_switch_keyword_handlers[(Ie)zvm_switch_groups]} )) ||
+    zvm_switch_keyword_handlers+=(zvm_switch_groups)
 }
 
-ZVM_EXTENSIONS+=('switch 1.0.0 switch_setup')
+ZVM_EXTENSIONS+=('switch 1.0.0 zvm_switch_setup')
