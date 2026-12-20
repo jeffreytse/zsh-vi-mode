@@ -8775,6 +8775,10 @@ function zvm_source_extension() {
     ZVM_EXTENSION_SOURCES[$_zvm_name]=${_zvm_file:A}
     ZVM_EXTENSIONS+=("$_zvm_name $_zvm_version")
     zvm_extension_time $_zvm_name $_zvm_start
+  else
+    # (it added itself, to be set up next: its file, which zsh older than
+    # 5.4 can't tell from its setup function)
+    ZVM_EXTENSION_SOURCES[$_zvm_name]=${_zvm_file:A}
   fi
   return 0
 }
