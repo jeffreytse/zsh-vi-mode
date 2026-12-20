@@ -104,7 +104,7 @@ def style(tag, body):
     if perf:
         picks.append('* **Performance improvements**')
     out += picks or ['* Maintenance updates']
-    out += ['', '👉 We recommend upgrading to this version for the best experience.', '']
+    out += ['', '👉 Upgrading to this version is recommended for the best experience.', '']
     link = f'{REPO}/compare/{prev}...{tag}' if prev else f'{REPO}/commits/{tag}'
     out += [f'**Full Changelog**: {link}']
     return '\n'.join(out) + '\n'
