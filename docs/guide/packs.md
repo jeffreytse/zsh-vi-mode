@@ -93,7 +93,7 @@ Vim and Neovim. With it, they also switch the word under the cursor:
 - words often switched in commands: `GET` → `POST` → `PUT`, `dev` →
   `staging` → `prod`, `debug` → `info` → `warn`, `start` → `stop`…
 
-Each is a group of words in `SWITCH_GROUPS`, which `Ctrl-A` goes through in
+Each is a group of words in `ZVM_SWITCH_GROUPS`, which `Ctrl-A` goes through in
 order and round. The case is kept, and so are the dashes of an option
 (`--no` → `--yes`).
 
@@ -102,14 +102,14 @@ first group with the word is the one it switches in, so one of yours can
 also change one of its own:
 
 ```zsh
-SWITCH_GROUPS+=('red green blue' 'dev test staging prod')
+ZVM_SWITCH_GROUPS+=('red green blue' 'dev test staging prod')
 ```
 
 Its own groups are added when it is loaded, as zsh-vi-mode starts. To take
 some out (here `y`/`n` and `t`/`f`), do it then:
 
 ```zsh
-zvm_after_init_commands+=('SWITCH_GROUPS=(${SWITCH_GROUPS:#(y n|t f)})')
+zvm_after_init_commands+=('ZVM_SWITCH_GROUPS=(${ZVM_SWITCH_GROUPS:#(y n|t f)})')
 ```
 
 It shows a handler for the keyword switches (`zvm_switch_keyword_handlers`),

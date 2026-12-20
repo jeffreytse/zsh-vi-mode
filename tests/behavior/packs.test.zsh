@@ -27,7 +27,7 @@ test_they_load() {
 test_a_pack_added_later_loads_at_the_next_prompt() {
   ZS_DUMP_VARS=(out)
   zs_start || return
-  zs_eval 'out=${+functions[calc_operator]}'
+  zs_eval 'out=${+functions[zvm_calc_operator]}'
   assert_eq "${zs_v[out]}" 0 "no pack by default"
   zs_run 'ZVM_PACKS+=(calc)'
   zs_reset 'x 1+1' 2 n
@@ -206,7 +206,7 @@ test_switch_switches_what_the_core_used_to() {
 }
 
 test_switch_groups_of_your_own() {
-  zs_eval 'SWITCH_GROUPS+=("red green blue")'
+  zs_eval 'ZVM_SWITCH_GROUPS+=("red green blue")'
   zs_reset 'color red' 6 n
   zs_keys '<C-a>'
   assert_eq "$zs_buffer" 'color green'
@@ -220,8 +220,8 @@ test_switch_groups_in_a_zshrc() {
   # of its own, and its y/n and t/f taken out once it is loaded)
   ZS_DUMP_VARS=(out)
   zs_start 'ZVM_PACKS=(switch)' \
-    "SWITCH_GROUPS+=('red green blue' 'dev test staging prod')" \
-    "zvm_after_init_commands+=('SWITCH_GROUPS=(\${SWITCH_GROUPS:#(y n|t f)})')" ||
+    "ZVM_SWITCH_GROUPS+=('red green blue' 'dev test staging prod')" \
+    "zvm_after_init_commands+=('ZVM_SWITCH_GROUPS=(\${ZVM_SWITCH_GROUPS:#(y n|t f)})')" ||
     return
   zs_reset 'color red' 6 n
   zs_keys '<C-a>'
