@@ -20,7 +20,7 @@
 
 # The argument at the cursor (or after it): its start and end (after its
 # last character) in reply
-function argument_find() {
+function zvm_argument_find() {
   local -a words=("${(@Z+n+)BUFFER}")
   local w rest prefix
   local -i pos=0 start end
@@ -36,17 +36,17 @@ function argument_find() {
   return 1
 }
 
-function argument_inner() {
+function zvm_argument_inner() {
   local -a reply
-  argument_find || return 1
+  zvm_argument_find || return 1
   MARK=${reply[1]}
   CURSOR=$(( reply[2] - 1 ))
 }
 
-function argument_around() {
+function zvm_argument_around() {
   setopt localoptions extendedglob
   local -a reply
-  argument_find || return 1
+  zvm_argument_find || return 1
   local -i start=${reply[1]} end=${reply[2]}
   local after=${(M)${BUFFER:$end}##[[:blank:]]#}
   if (( $#after )); then
@@ -60,14 +60,14 @@ function argument_around() {
   CURSOR=$(( end - 1 ))
 }
 
-function argument_setup() {
-  zvm_define_widget argument_inner
-  zvm_define_widget argument_around
+function zvm_argument_setup() {
+  zvm_define_widget zvm_argument_inner
+  zvm_define_widget zvm_argument_around
   local keymap
   for keymap in viopp visual; do
-    zvm_bindkey $keymap ia argument_inner
-    zvm_bindkey $keymap aa argument_around
+    zvm_bindkey $keymap ia zvm_argument_inner
+    zvm_bindkey $keymap aa zvm_argument_around
   done
 }
 
-ZVM_EXTENSIONS+=('argument 1.0.0 argument_setup')
+ZVM_EXTENSIONS+=('argument 1.0.0 zvm_argument_setup')

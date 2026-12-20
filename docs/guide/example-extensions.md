@@ -28,8 +28,9 @@ cp -r examples/sudo ~/.config/zsh-vi-mode/extensions/
 
 Each one follows the same plan, which is a good one for yours too:
 
-- everything is named after the extension (`sudo_*`), so it doesn't
-  clash with other extensions;
+- everything is named after the extension (`sudo_*`, `DANGER_RULES`),
+  so it doesn't clash with other extensions (see
+  [Naming](/guide/extending#naming));
 - the work is done in a setup function, which zsh-vi-mode calls once it
   has started (see [Extending zsh-vi-mode](/guide/extending));
 - the setup checks that the API it needs is there, and fails with a

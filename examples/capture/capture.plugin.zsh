@@ -17,7 +17,7 @@
 # source this file in your .zshrc.
 
 # The register the running job's output goes into
-typeset -g capture_register=
+typeset -g CAPTURE_REGISTER=
 
 # The :Capture command
 function capture_command() {
@@ -30,7 +30,7 @@ function capture_command() {
     zle -M "capture: nothing to run"
     return 1
   fi
-  capture_register=$reg
+  CAPTURE_REGISTER=$reg
   # (a job of its own name: one :Capture at a time, and it doesn't cancel
   # other extensions' jobs, nor theirs it)
   zvm_async -n capture capture_done capture_run "$BUFFER"
@@ -52,13 +52,13 @@ function capture_done() {
   local -a all=("${(@f)out}")
   local -i lines=$#all
   if (( lines > 1 )); then
-    zvm_register_set $capture_register $out line
+    zvm_register_set $CAPTURE_REGISTER $out line
   else
-    zvm_register_set $capture_register $out
+    zvm_register_set $CAPTURE_REGISTER $out
   fi
   local msg="capture: $lines line"
   (( lines > 1 )) && msg+=s
-  [[ $capture_register != '"' ]] && msg+=" in register $capture_register"
+  [[ $CAPTURE_REGISTER != '"' ]] && msg+=" in register $CAPTURE_REGISTER"
   (( $1 )) && msg+=" (status $1)"
   zle -M $msg
 }

@@ -19,7 +19,7 @@
 #   ZVM_PACKS+=(case)
 
 # One name in REPLY, in the case of the operator's last key (s, c, k, u)
-function case_convert() {
+function zvm_case_convert() {
   setopt localoptions extendedglob
   local name=$1 to=$2
   # (the words: split at _ and -, and where a capital starts a word, as
@@ -37,7 +37,7 @@ function case_convert() {
 
 # The operators (crs, crc, crk, cru): the text runs from ZVM_OP_START to
 # ZVM_OP_END, and the last key of ZVM_OP_KEYS says which case
-function case_operator() {
+function zvm_case_operator() {
   setopt localoptions extendedglob
   if [[ $ZVM_OP_TYPE == block ]]; then
     zle -M "case: not for a block"
@@ -50,22 +50,22 @@ function case_operator() {
   while [[ $rest == (#b)([^[:alnum:]_-]#)(-#)([[:alnum:]][[:alnum:]_-]#)(*) ]]; do
     out+=$match[1]$match[2]
     rest=$match[4]
-    case_convert $match[3] $to
+    zvm_case_convert $match[3] $to
     out+=$REPLY
   done
   BUFFER=${BUFFER:0:$ZVM_OP_START}$out$rest${BUFFER:$ZVM_OP_END}
   CURSOR=$ZVM_OP_START
 }
 
-function case_setup() {
+function zvm_case_setup() {
   if (( ! ${+functions[zvm_define_operator]} )); then
     print -u2 "case: needs a zsh-vi-mode with zvm_define_operator"
     return 1
   fi
   local key
   for key in s c k u; do
-    zvm_define_operator cr$key case_operator
+    zvm_define_operator cr$key zvm_case_operator
   done
 }
 
-ZVM_EXTENSIONS+=('case 1.0.0 case_setup')
+ZVM_EXTENSIONS+=('case 1.0.0 zvm_case_setup')

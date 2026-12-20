@@ -20,7 +20,7 @@
 #   ZVM_PACKS+=(calc)
 
 # The value of one expression in REPLY, or return 1 when it isn't one
-function calc_value() {
+function zvm_calc_value() {
   setopt localoptions extendedglob
   local expr=$1
   # (only numbers and operators, with an operator between two numbers)
@@ -39,7 +39,7 @@ function calc_value() {
 }
 
 # The operator (g=): its text runs from ZVM_OP_START to ZVM_OP_END
-function calc_operator() {
+function zvm_calc_operator() {
   setopt localoptions extendedglob
   if [[ $ZVM_OP_TYPE == block ]]; then
     zle -M "calc: not for a block"
@@ -57,10 +57,10 @@ function calc_operator() {
     # the expression needs them, as in (1+2)*3 -> 9)
     local open=${(M)run##\(#} close=${(M)run%%\)#}
     local core=${${run#$open}%$close}
-    if [[ -n $core ]] && calc_value $core; then
+    if [[ -n $core ]] && zvm_calc_value $core; then
       out+=$open$REPLY$close
       (( n++ ))
-    elif calc_value $run; then
+    elif zvm_calc_value $run; then
       out+=$REPLY
       (( n++ ))
     else
@@ -76,12 +76,12 @@ function calc_operator() {
   CURSOR=$ZVM_OP_START
 }
 
-function calc_setup() {
+function zvm_calc_setup() {
   if (( ! ${+functions[zvm_define_operator]} )); then
     print -u2 "calc: needs a zsh-vi-mode with zvm_define_operator"
     return 1
   fi
-  zvm_define_operator g= calc_operator
+  zvm_define_operator g= zvm_calc_operator
 }
 
-ZVM_EXTENSIONS+=('calc 1.0.0 calc_setup')
+ZVM_EXTENSIONS+=('calc 1.0.0 zvm_calc_setup')
