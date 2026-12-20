@@ -1,5 +1,6 @@
-# replace: replace text with a register, as ReplaceWithRegister does. An
-# example zsh-vi-mode extension using the registers in an operator.
+# replace: replace text with a register, as ReplaceWithRegister does. A
+# zsh-vi-mode pack, which also shows how to write an extension with the
+# registers in an operator.
 #
 #   gr{motion}   replace the text of a motion or text object (griw)
 #   grr          replace the line (3grr: 3 lines)
@@ -9,8 +10,9 @@
 # register is kept (the text replaced doesn't go into it), so the same text
 # can replace something else next, and . repeats it with the same register.
 #
-# Install: copy this directory into ~/.config/zsh-vi-mode/extensions, or
-# source this file in your .zshrc.
+# Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
+#
+#   ZVM_PACKS+=(replace)
 
 # The operator (gr): its text runs from ZVM_OP_START to ZVM_OP_END
 function replace_operator() {

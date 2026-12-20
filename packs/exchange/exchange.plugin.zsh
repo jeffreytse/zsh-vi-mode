@@ -1,6 +1,6 @@
-# exchange: swap two pieces of text, as vim-exchange does. An example
-# zsh-vi-mode extension: an operator keeping state between two uses, with
-# a highlight, and line hooks.
+# exchange: swap two pieces of text, as vim-exchange does. A zsh-vi-mode
+# pack, which also shows how to write an extension with an operator
+# keeping state between two uses, with a highlight, and line hooks.
 #
 #   cx{motion}   the first time, mark the text (highlighted); the second
 #                time, swap it with the text marked: cxiw on foo, then
@@ -11,8 +11,9 @@
 # The text marked is forgotten when the line changes otherwise (the
 # line_change hook) or a new line starts (line_init).
 #
-# Install: copy this directory into ~/.config/zsh-vi-mode/extensions, or
-# source this file in your .zshrc.
+# Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
+#
+#   ZVM_PACKS+=(exchange)
 
 typeset -g EXCHANGE_STYLE=${EXCHANGE_STYLE:-bg=blue}
 # The text marked first: its start and end

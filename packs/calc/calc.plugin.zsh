@@ -1,5 +1,5 @@
-# calc: replace arithmetic with its value. An example zsh-vi-mode
-# extension: an operator that changes text.
+# calc: replace arithmetic with its value. A zsh-vi-mode pack, which also
+# shows how to write an extension with an operator that changes text.
 #
 #   g={motion}   work out the arithmetic of a motion or text object (g=iW)
 #   g==          the arithmetic of the line (3g==: 3 lines)
@@ -15,8 +15,9 @@
 # it. A date such as 2024-12-20 is arithmetic too: give a motion that
 # covers only the expression.
 #
-# Install: copy this directory into ~/.config/zsh-vi-mode/extensions, or
-# source this file in your .zshrc.
+# Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
+#
+#   ZVM_PACKS+=(calc)
 
 # The value of one expression in REPLY, or return 1 when it isn't one
 function calc_value() {

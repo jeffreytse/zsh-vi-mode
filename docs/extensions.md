@@ -23,23 +23,41 @@ Update it the same way (`git pull`, or your plugin manager). To find out
 what an extension changed, or which one causes a problem, see
 [Use and write extensions](/how-to/extensions).
 
-## The list
+## Packs
 
-Extensions known to work with the current zsh-vi-mode. Read an
-extension's code before you install it: it runs in your shell.
+These come with zsh-vi-mode and are tested with it. Turn them on by name,
+with `ZVM_PACKS=(argument calc)`: see [Packs](/guide/packs).
+
+| Pack | What it adds |
+| --- | --- |
+| [argument](/guide/packs#argument) | `ia`/`aa` text objects for the arguments of a command, quotes and all |
+| [exchange](/guide/packs#exchange) | `cx{motion}` twice swaps two pieces of text, as vim-exchange |
+| [replace](/guide/packs#replace) | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
+| [calc](/guide/packs#calc) | `g={motion}` replaces arithmetic with its value (`1024*64` → `65536`) |
+| [case](/guide/packs#case) | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
+| [toggle](/guide/packs#toggle) | `Ctrl-A`/`Ctrl-X` cycle words such as `GET`→`POST` and `dev`→`staging` |
+
+## Examples
+
+These come with zsh-vi-mode too, as [examples](/guide/example-extensions)
+to read and start from; install one as any other extension.
 
 | Extension | What it adds |
 | --- | --- |
-| [ai](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/ai) | `gA` fixes the command line with an AI, `:Ai` writes one (an [example](/guide/example-extensions#ai), comes with zsh-vi-mode) |
-| [danger](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/danger) | warns about risky commands (`rm -rf`, `git push --force`...) as you type (an [example](/guide/example-extensions#danger), comes with zsh-vi-mode) |
-| [argument](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/argument) | `ia`/`aa` text objects for the arguments of a command, quotes and all (an [example](/guide/example-extensions#argument), comes with zsh-vi-mode) |
-| [exchange](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/exchange) | `cx{motion}` twice swaps two pieces of text, as vim-exchange (an [example](/guide/example-extensions#exchange), comes with zsh-vi-mode) |
-| [replace](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/replace) | `gr{motion}` replaces text with a register, as ReplaceWithRegister (an [example](/guide/example-extensions#replace), comes with zsh-vi-mode) |
-| [sudo](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/sudo) | `gS` puts `sudo` before the line, or takes it away (an [example](/guide/example-extensions#sudo), comes with zsh-vi-mode) |
-| [calc](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/calc) | `g={motion}` replaces arithmetic with its value (`1024*64` → `65536`) (an [example](/guide/example-extensions#calc), comes with zsh-vi-mode) |
-| [case](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/case) | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE (an [example](/guide/example-extensions#case), comes with zsh-vi-mode) |
-| [toggle](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/toggle) | `Ctrl-A`/`Ctrl-X` cycle words such as `GET`→`POST` and `dev`→`staging` (an [example](/guide/example-extensions#toggle), comes with zsh-vi-mode) |
-| [capture](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/capture) | `:Capture` keeps the output of the command line in a register, to put in the next one (an [example](/guide/example-extensions#capture), comes with zsh-vi-mode) |
+| [ai](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/ai) | `gA` fixes the command line with an AI, `:Ai` writes one |
+| [danger](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/danger) | warns about risky commands (`rm -rf`, `git push --force`...) as you type |
+| [sudo](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/sudo) | `gS` puts `sudo` before the line, or takes it away |
+| [capture](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/capture) | `:Capture` keeps the output of the command line in a register, to put in the next one |
+
+## The list
+
+Extensions made by the community, known to work with the current
+zsh-vi-mode. Read an extension's code before you install it: it runs in
+your shell.
+
+| Extension | What it adds |
+| --- | --- |
+| *None yet: [add yours](#sharing-yours)!* | |
 
 ## Sharing yours
 

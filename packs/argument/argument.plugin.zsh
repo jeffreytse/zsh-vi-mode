@@ -1,6 +1,6 @@
-# argument: text objects for the arguments of a command line, as the
-# shell splits them (quotes and all). An example zsh-vi-mode extension
-# adding text objects.
+# argument: text objects for the arguments of a command line, as the shell
+# splits them (quotes and all). A zsh-vi-mode pack, which also shows how
+# to write an extension with text objects.
 #
 #   ia   an argument: cia changes it, yia yanks it, via selects it
 #   aa   an argument and the space after it (or before it, for the last
@@ -14,8 +14,9 @@
 # first and the last character), bound in operator pending mode (viopp),
 # for the operators, and in visual mode.
 #
-# Install: copy this directory into ~/.config/zsh-vi-mode/extensions, or
-# source this file in your .zshrc.
+# Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
+#
+#   ZVM_PACKS+=(argument)
 
 # The argument at the cursor (or after it): its start and end (after its
 # last character) in reply

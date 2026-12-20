@@ -1,5 +1,6 @@
-# toggle: Ctrl-A and Ctrl-X cycle through words often switched in commands.
-# An example zsh-vi-mode extension: a handler for the keyword switches.
+# toggle: Ctrl-A and Ctrl-X cycle through words often switched in
+# commands. A zsh-vi-mode pack, which also shows how to write an extension
+# with a handler for the keyword switches.
 #
 #   Ctrl-A   the next word of its group (in normal mode)
 #   Ctrl-X   the previous one
@@ -15,8 +16,9 @@
 #
 #   TOGGLE_GROUPS+=('red green blue')
 #
-# Install: copy this directory into ~/.config/zsh-vi-mode/extensions, or
-# source this file in your .zshrc.
+# Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
+#
+#   ZVM_PACKS+=(toggle)
 
 typeset -ga TOGGLE_GROUPS
 (( $#TOGGLE_GROUPS )) || TOGGLE_GROUPS=(
