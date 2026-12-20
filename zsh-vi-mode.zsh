@@ -8737,7 +8737,8 @@ function zvm_source_extension() {
   local _zvm_name=$1 _zvm_file=$2 _zvm_version=$3
   local -i _zvm_count _zvm_error
   [[ -z ${ZVM_EXTENSION_STATUS[$_zvm_name]} ]] || return 0
-  (( ${#${(M)ZVM_EXTENSIONS:#$_zvm_name *}} )) && return 0
+  # (an entry of that name: (I) gives its index, 0 for none)
+  (( ${ZVM_EXTENSIONS[(I)$_zvm_name *]} )) && return 0
   if (( ${ZVM_DISABLED_EXTENSIONS[(Ie)$_zvm_name]} ||
     ${ZVM_DISABLED_EXTENSIONS[(Ie)all]} )); then
     ZVM_EXTENSION_STATUS[$_zvm_name]=disabled
