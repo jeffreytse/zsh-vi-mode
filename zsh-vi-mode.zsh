@@ -315,6 +315,12 @@
 # <name>/*.plugin.zsh (default is $XDG_CONFIG_HOME/zsh-vi-mode/extensions,
 # or ~/.config/zsh-vi-mode/extensions; empty for none)
 #
+# ZVM_PACKS
+# the packs to load, by name: extensions that come with zsh-vi-mode, in
+# its packs directory, as Vim's optional packages, e.g. (calc toggle);
+# one added in a running shell loads at the next prompt (default is
+# empty: none)
+#
 
 # Avoid sourcing plugin multiple times. Sourced again (e.g. by
 # `source ~/.zshrc`), the rest of the .zshrc may have switched to the
@@ -344,6 +350,8 @@ typeset -gr ZVM_VERSION='0.14.0' # x-release-please-version
 typeset -gr ZVM_SOURCE_FILE=${${(%):-%x}:A}
 # (and as given, the way $funcfiletrace names it: see zvm_record_definition)
 typeset -gr ZVM_SOURCE_TRACE_FILE=${(%):-%x}
+# The packs that come with it (see zvm_source_packs)
+typeset -gr ZVM_PACKS_DIR=${ZVM_SOURCE_FILE:h}/packs
 
 # Plugin initial status
 ZVM_INIT_DONE=false
@@ -498,6 +506,7 @@ typeset -gA ZVM_EX_USER_COMMANDS
 # maybe before this file is sourced (typeset keeps their values):
 #   ZVM_EXTENSIONS            "name version setup-function [min-version]"
 #   ZVM_DISABLED_EXTENSIONS   the names not to load, or (all)
+#   ZVM_PACKS                 the packs to load (see zvm_source_packs)
 # and by zvm:
 #   ZVM_EXTENSION_STATUS      name -> ok, disabled, failed (...) or
 #                             needs zsh-vi-mode >= x.y.z
@@ -511,7 +520,7 @@ typeset -gA ZVM_EX_USER_COMMANDS
 #                             function, and what it replaced (tab separated)
 #   ZVM_CONFLICTS             the keys and commands an extension took from
 #                             another extension or the user
-typeset -ga ZVM_EXTENSIONS ZVM_DISABLED_EXTENSIONS ZVM_CONFLICTS
+typeset -ga ZVM_EXTENSIONS ZVM_DISABLED_EXTENSIONS ZVM_CONFLICTS ZVM_PACKS
 typeset -gA ZVM_EXTENSION_STATUS ZVM_EXTENSION_SOURCES ZVM_DEFINED_BY
 typeset -gA ZVM_EXTENSION_TIMES
 typeset -g ZVM_EXTENSION_CURRENT=
@@ -8673,63 +8682,106 @@ function zvm_load_extensions() {
 # Source the extensions in ZVM_EXTENSIONS_DIR, in name order: a local one
 # as a file (<dir>/name.zsh), a cloned one as a directory
 # (<dir>/name/*.plugin.zsh). A name starting with _ or . is skipped (to
-# park one), as is one in ZVM_DISABLED_EXTENSIONS. A file not adding
-# itself to ZVM_EXTENSIONS is registered under its name (version
-# "local"): what it defines is set up as it is sourced, as that name.
-# A file failing (an error, or its last command failing) is reported.
+# park one). See zvm_source_extension.
 function zvm_source_extensions_dir() {
   [[ -n $ZVM_EXTENSIONS_DIR && -d $ZVM_EXTENSIONS_DIR ]] || return 0
   # (locals here are seen by the files sourced: unusual names)
-  local _zvm_file _zvm_name
-  local -i _zvm_count _zvm_error
-  for _zvm_file in $ZVM_EXTENSIONS_DIR/[^_.]*.zsh(N-.) \
+  local _zvm_dir_file
+  for _zvm_dir_file in $ZVM_EXTENSIONS_DIR/[^_.]*.zsh(N-.) \
     $ZVM_EXTENSIONS_DIR/[^_.]*/*.plugin.zsh(N-.); do
-    _zvm_name=${${_zvm_file#$ZVM_EXTENSIONS_DIR/}%%(/*|.zsh)}
-    [[ -z ${ZVM_EXTENSION_STATUS[$_zvm_name]} ]] || continue
-    if (( ${ZVM_DISABLED_EXTENSIONS[(Ie)$_zvm_name]} ||
-      ${ZVM_DISABLED_EXTENSIONS[(Ie)all]} )); then
-      ZVM_EXTENSION_STATUS[$_zvm_name]=disabled
-      ZVM_EXTENSIONS+=("$_zvm_name local")
+    zvm_source_extension \
+      ${${_zvm_dir_file#$ZVM_EXTENSIONS_DIR/}%%(/*|.zsh)} $_zvm_dir_file local
+  done
+  return 0
+}
+
+# Source the packs named in ZVM_PACKS (see there) not sourced yet: the
+# extensions that come with zsh-vi-mode, in ZVM_PACKS_DIR. A name that
+# isn't one is reported once.
+function zvm_source_packs() {
+  # (locals here are seen by the files sourced: unusual names)
+  local _zvm_pack _zvm_pack_file
+  local -a _zvm_packs
+  for _zvm_pack in $ZVM_PACKS; do
+    [[ -z ${ZVM_EXTENSION_STATUS[$_zvm_pack]} ]] || continue
+    _zvm_pack_file=$ZVM_PACKS_DIR/$_zvm_pack/$_zvm_pack.plugin.zsh
+    if [[ -n $_zvm_pack && $_zvm_pack != *[^[:alnum:]_-]* &&
+      -f $_zvm_pack_file ]]; then
+      zvm_source_extension $_zvm_pack $_zvm_pack_file pack
       continue
     fi
-
-    _zvm_count=$#ZVM_EXTENSIONS
-    ZVM_EXTENSION_CURRENT=$_zvm_name
-    [[ $ZVM_DEBUG == true ]] && zvm_debug_log "sourcing $_zvm_file"
-    local -F _zvm_start=${EPOCHREALTIME:-0}
-    {
-      # An error in the file ends it and the rest of this block (without
-      # setting TRY_BLOCK_ERROR), not zvm_init: then the status isn't
-      # stored. A file whose last command fails fails too.
-      _zvm_error=1
-      source $_zvm_file
-      _zvm_error=$?
-    } always {
-      (( TRY_BLOCK_ERROR )) && _zvm_error=1
-      TRY_BLOCK_ERROR=0
-      ZVM_EXTENSION_CURRENT=
-    }
-
-    if (( _zvm_error )); then
-      ZVM_EXTENSION_STATUS[$_zvm_name]="failed (status $_zvm_error)"
-      ZVM_EXTENSIONS+=("$_zvm_name local")
-      print -u2 -r -- "zsh-vi-mode: extension '$_zvm_name' failed to load" \
-        "(status $_zvm_error, $_zvm_file)"
-      zvm_extension_time $_zvm_name $_zvm_start
-    elif (( $#ZVM_EXTENSIONS == _zvm_count )); then
-      # (it set itself up as it was sourced)
-      ZVM_EXTENSION_STATUS[$_zvm_name]=ok
-      ZVM_EXTENSION_SOURCES[$_zvm_name]=${_zvm_file:A}
-      ZVM_EXTENSIONS+=("$_zvm_name local")
-      zvm_extension_time $_zvm_name $_zvm_start
+    ZVM_EXTENSION_STATUS[$_zvm_pack]='failed (no such pack)'
+    ZVM_EXTENSIONS+=("$_zvm_pack pack")
+    _zvm_packs=($ZVM_PACKS_DIR/*/*.plugin.zsh(N:h:t))
+    if (( $#_zvm_packs )); then
+      print -u2 -r -- "zsh-vi-mode: no pack '$_zvm_pack' (the packs are" \
+        "${(j:, :)_zvm_packs})"
+    else
+      print -u2 -r -- "zsh-vi-mode: no pack '$_zvm_pack': this zsh-vi-mode" \
+        "was installed without its packs ($ZVM_PACKS_DIR)"
     fi
   done
   return 0
 }
 
-# Record the milliseconds an extension took since <start> (EPOCHREALTIME;
-# none without zsh/datetime)
-#   zvm_extension_time <name> <start>
+# Source an extension's file as <name> (with <version> when it doesn't
+# add itself to ZVM_EXTENSIONS): one of the extensions directory, or a
+# pack. Not when one of that name is there already, nor when it is in
+# ZVM_DISABLED_EXTENSIONS. A file not adding itself to ZVM_EXTENSIONS is
+# registered under its name: what it defines is set up as it is sourced,
+# as that name. A file failing (an error, or its last command failing)
+# is reported.
+#   zvm_source_extension <name> <file> <version>
+function zvm_source_extension() {
+  # (locals here are seen by the file sourced: unusual names)
+  local _zvm_name=$1 _zvm_file=$2 _zvm_version=$3
+  local -i _zvm_count _zvm_error
+  [[ -z ${ZVM_EXTENSION_STATUS[$_zvm_name]} ]] || return 0
+  # (an entry of that name: (I) gives its index, 0 for none)
+  (( ${ZVM_EXTENSIONS[(I)$_zvm_name *]} )) && return 0
+  if (( ${ZVM_DISABLED_EXTENSIONS[(Ie)$_zvm_name]} ||
+    ${ZVM_DISABLED_EXTENSIONS[(Ie)all]} )); then
+    ZVM_EXTENSION_STATUS[$_zvm_name]=disabled
+    ZVM_EXTENSIONS+=("$_zvm_name $_zvm_version")
+    return 0
+  fi
+
+  _zvm_count=$#ZVM_EXTENSIONS
+  ZVM_EXTENSION_CURRENT=$_zvm_name
+  [[ $ZVM_DEBUG == true ]] && zvm_debug_log "sourcing $_zvm_file"
+  local -F _zvm_start=${EPOCHREALTIME:-0}
+  {
+    # An error in the file ends it and the rest of this block (without
+    # setting TRY_BLOCK_ERROR), not zvm_init: then the status isn't
+    # stored. A file whose last command fails fails too.
+    _zvm_error=1
+    source $_zvm_file
+    _zvm_error=$?
+  } always {
+    (( TRY_BLOCK_ERROR )) && _zvm_error=1
+    TRY_BLOCK_ERROR=0
+    ZVM_EXTENSION_CURRENT=
+  }
+
+  if (( _zvm_error )); then
+    ZVM_EXTENSION_STATUS[$_zvm_name]="failed (status $_zvm_error)"
+    ZVM_EXTENSIONS+=("$_zvm_name $_zvm_version")
+    print -u2 -r -- "zsh-vi-mode: extension '$_zvm_name' failed to load" \
+      "(status $_zvm_error, $_zvm_file)"
+    zvm_extension_time $_zvm_name $_zvm_start
+  elif (( $#ZVM_EXTENSIONS == _zvm_count )); then
+    # (it set itself up as it was sourced)
+    ZVM_EXTENSION_STATUS[$_zvm_name]=ok
+    ZVM_EXTENSION_SOURCES[$_zvm_name]=${_zvm_file:A}
+    ZVM_EXTENSIONS+=("$_zvm_name $_zvm_version")
+    zvm_extension_time $_zvm_name $_zvm_start
+  else
+    # (it added itself, to be set up next: its file, which zsh older than
+    # 5.4 can't tell from its setup function)
+    ZVM_EXTENSION_SOURCES[$_zvm_name]=${_zvm_file:A}
+  fi
+  return 0
+}
 function zvm_extension_time() {
   (( $2 )) || return 0
   local ms
@@ -8737,9 +8789,11 @@ function zvm_extension_time() {
   ZVM_EXTENSION_TIMES[$1]=$ms
 }
 
-# Extensions added after init (e.g. sourced after zsh-vi-mode with
-# ZVM_INIT_MODE=sourcing), at the next prompt
+# Extensions and packs added after init (e.g. sourced after zsh-vi-mode
+# with ZVM_INIT_MODE=sourcing, or ZVM_PACKS+=(name) in a running shell),
+# at the next prompt
 function zvm_load_later_extensions() {
+  (( $#ZVM_PACKS )) && zvm_source_packs
   (( ZVM_EXTENSIONS_DONE < $#ZVM_EXTENSIONS )) && zvm_load_extensions
   return 0
 }
@@ -9217,6 +9271,7 @@ function zvm_init() {
   # The extensions, over zvm's defaults (and under the user's bindings,
   # bound again next)
   zvm_source_extensions_dir
+  zvm_source_packs
   zvm_load_extensions
   precmd_functions+=(zvm_load_later_extensions)
 

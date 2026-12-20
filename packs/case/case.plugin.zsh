@@ -1,6 +1,6 @@
 # case: convert names between snake_case, camelCase, kebab-case and
-# UPPER_CASE. An example zsh-vi-mode extension: several operators sharing
-# one function.
+# UPPER_CASE. A zsh-vi-mode pack, which also shows how to write an
+# extension with several operators sharing one function.
 #
 #   crs{motion}   to snake_case   (crsiw: the word)
 #   crc{motion}   to camelCase
@@ -14,8 +14,9 @@
 # Each name in the text is converted; - before a name (an option's) is
 # kept. . repeats it.
 #
-# Install: copy this directory into ~/.config/zsh-vi-mode/extensions, or
-# source this file in your .zshrc.
+# Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
+#
+#   ZVM_PACKS+=(case)
 
 # One name in REPLY, in the case of the operator's last key (s, c, k, u)
 function case_convert() {

@@ -122,6 +122,7 @@ export default defineConfig({
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Why ZVM?', link: '/guide/why-zvm' },
           { text: 'Extending zsh-vi-mode', link: '/guide/extending' },
+          { text: 'Packs', link: '/guide/packs' },
           { text: 'Example Extensions', link: '/guide/example-extensions' },
           { text: 'Testing Your Extension', link: '/guide/testing-extensions' },
           { text: 'Extensions', link: '/extensions' },

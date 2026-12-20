@@ -1572,6 +1572,36 @@ zvm_bindkey vicmd gA ai_fix
 
 <!-- #endregion async -->
 
+Packs
+--------
+<!-- #region packs -->
+
+zsh-vi-mode comes with a few packs: extensions that are part of it and
+tested with it, as Vim's optional packages are, but loaded only when you
+turn them on. Name them in `ZVM_PACKS`, in your `.zshrc` (before or after
+the plugin is loaded) or in `zvm_config`:
+
+```zsh
+ZVM_PACKS=(argument exchange calc)
+```
+
+| Pack | What it adds |
+| --- | --- |
+| `argument` | `ia`/`aa` text objects for the arguments of a command, quotes and all (`cia`, `daa`) |
+| `exchange` | `cx{motion}` twice swaps two pieces of text, as vim-exchange |
+| `replace` | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
+| `calc` | `g={motion}` replaces arithmetic with its value (`1024*64` → `65536`) |
+| `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
+| `toggle` | `Ctrl-A`/`Ctrl-X` also cycle words such as `GET` → `POST` and `dev` → `staging` |
+
+A pack added in a running shell (`ZVM_PACKS+=(case)`) loads at the next
+prompt. To leave one out for a while, put it in `ZVM_DISABLED_EXTENSIONS`.
+The packs are in the `packs` directory next to `zsh-vi-mode.zsh`; a
+package that installs only the two `.zsh` files has none, and zsh-vi-mode
+says so.
+
+<!-- #endregion packs -->
+
 Extensions
 --------
 <!-- #region extensions -->
@@ -1619,11 +1649,9 @@ For complete ones to start from, see the
 [example extensions](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples)
 (also on the website, with what each one shows): an AI fixing your
 command line (`ai`), a warning about risky commands as you type them
-(`danger`), text objects for arguments (`argument`), swapping two pieces
-of text (`exchange`), replacing text with a register (`replace`), `sudo`
-before the line (`sudo`), working out arithmetic (`calc`), converting
-names between cases (`case`), cycling words with `Ctrl-A` (`toggle`), and
-keeping a command's output in a register (`capture`).
+(`danger`), `sudo` before the line (`sudo`), and keeping a command's
+output in a register (`capture`). The [packs](https://github.com/jeffreytse/zsh-vi-mode/tree/master/packs)
+are complete extensions too.
 
 zsh-vi-mode sets up the extensions once it has started, in the order they
 were added, over its own keys and under yours (a key you bind in your
