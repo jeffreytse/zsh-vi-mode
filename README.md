@@ -1620,8 +1620,10 @@ For complete ones to start from, see the
 (also on the website, with what each one shows): an AI fixing your
 command line (`ai`), a warning about risky commands as you type them
 (`danger`), text objects for arguments (`argument`), swapping two pieces
-of text (`exchange`), replacing text with a register (`replace`), and
-`sudo` before the line (`sudo`).
+of text (`exchange`), replacing text with a register (`replace`), `sudo`
+before the line (`sudo`), working out arithmetic (`calc`), converting
+names between cases (`case`), cycling words with `Ctrl-A` (`toggle`), and
+keeping a command's output in a register (`capture`).
 
 zsh-vi-mode sets up the extensions once it has started, in the order they
 were added, over its own keys and under yours (a key you bind in your

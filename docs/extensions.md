@@ -36,6 +36,10 @@ extension's code before you install it: it runs in your shell.
 | [exchange](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/exchange) | `cx{motion}` twice swaps two pieces of text, as vim-exchange (an [example](/guide/example-extensions#exchange), comes with zsh-vi-mode) |
 | [replace](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/replace) | `gr{motion}` replaces text with a register, as ReplaceWithRegister (an [example](/guide/example-extensions#replace), comes with zsh-vi-mode) |
 | [sudo](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/sudo) | `gS` puts `sudo` before the line, or takes it away (an [example](/guide/example-extensions#sudo), comes with zsh-vi-mode) |
+| [calc](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/calc) | `g={motion}` replaces arithmetic with its value (`1024*64` → `65536`) (an [example](/guide/example-extensions#calc), comes with zsh-vi-mode) |
+| [case](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/case) | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE (an [example](/guide/example-extensions#case), comes with zsh-vi-mode) |
+| [toggle](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/toggle) | `Ctrl-A`/`Ctrl-X` cycle words such as `GET`→`POST` and `dev`→`staging` (an [example](/guide/example-extensions#toggle), comes with zsh-vi-mode) |
+| [capture](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples/capture) | `:Capture` keeps the output of the command line in a register, to put in the next one (an [example](/guide/example-extensions#capture), comes with zsh-vi-mode) |
 
 ## Sharing yours
 
