@@ -35,7 +35,7 @@ with `ZVM_PACKS=(argument calc)`: see [Packs](/guide/packs).
 | [replace](/guide/packs#replace) | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
 | [calc](/guide/packs#calc) | `g={motion}` replaces arithmetic with its value (`1024*64` → `65536`) |
 | [case](/guide/packs#case) | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
-| [toggle](/guide/packs#toggle) | `Ctrl-A`/`Ctrl-X` cycle words such as `GET`→`POST` and `dev`→`staging` |
+| [switch](/guide/packs#switch) | `Ctrl-A`/`Ctrl-X` also switch words: `true`→`false`, `&&`→`\|\|`, weekdays, months, `GET`→`POST`, `dev`→`staging` |
 
 ## Examples
 

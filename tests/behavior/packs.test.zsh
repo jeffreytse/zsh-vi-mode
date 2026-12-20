@@ -1,12 +1,12 @@
 # The packs (packs/), turned on with ZVM_PACKS: argument (the ia and aa
 # text objects), calc (g={motion} works out arithmetic), case (crs, crc,
 # crk, cru convert names), exchange (cx{motion} swaps two texts), replace
-# (gr{motion} replaces text with a register) and toggle (Ctrl-A and
+# (gr{motion} replaces text with a register) and switch (Ctrl-A and
 # Ctrl-X cycle words such as GET and POST); and how they are loaded
 
 source $ZT_ROOT/tests/lib/session.zsh
 
-PACKS=(argument calc case exchange replace toggle)
+PACKS=(argument calc case exchange replace switch)
 
 setup_file() {
   ZS_DUMP_VARS=(out)
@@ -174,9 +174,9 @@ test_replace_lines_and_selection() {
   assert_eq "$zs_buffer" 'aXdef' "in visual mode"
 }
 
-# --- toggle --------------------------------------------------------------
+# --- switch --------------------------------------------------------------
 
-test_toggle_cycles_words() {
+test_switch_cycles_words() {
   zs_reset 'curl -X GET api' 8 n
   zs_keys '<C-a>'
   assert_eq "$zs_buffer" 'curl -X POST api' "Ctrl-A"
@@ -190,12 +190,49 @@ test_toggle_cycles_words() {
   assert_eq "$zs_buffer" 'Info' "a capital first is kept"
 }
 
-test_toggle_groups_of_your_own() {
-  zs_eval 'TOGGLE_GROUPS+=("red green blue")'
+test_switch_switches_what_the_core_used_to() {
+  zs_reset 'if true && x' 3 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'if false && x' "a boolean"
+  zs_reset 'if true && x' 8 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'if true || x' "an operator"
+  zs_reset 'Monday Jan' 0 n
+  zs_keys '<C-a>w<C-x>'
+  assert_eq "$zs_buffer" 'Tuesday Dec' "a weekday and a month"
+  zs_reset 'true 5' 0 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'false 5' "the word before the number"
+}
+
+test_switch_groups_of_your_own() {
+  zs_eval 'SWITCH_GROUPS+=("red green blue")'
   zs_reset 'color red' 6 n
   zs_keys '<C-a>'
   assert_eq "$zs_buffer" 'color green'
   zs_reset 'echo true' 5 n
   zs_keys '<C-a>'
   assert_eq "$zs_buffer" 'echo false' "the built-in switches still work"
+}
+
+test_switch_groups_in_a_zshrc() {
+  # (in .zshrc, before the pack is loaded: a group of yours, a longer one
+  # of its own, and its y/n and t/f taken out once it is loaded)
+  ZS_DUMP_VARS=(out)
+  zs_start 'ZVM_PACKS=(switch)' \
+    "SWITCH_GROUPS+=('red green blue' 'dev test staging prod')" \
+    "zvm_after_init_commands+=('SWITCH_GROUPS=(\${SWITCH_GROUPS:#(y n|t f)})')" ||
+    return
+  zs_reset 'color red' 6 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'color green' "a group of yours"
+  zs_reset 'deploy dev' 7 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'deploy test' "yours comes first"
+  zs_reset 'echo true y' 10 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'echo true y' "y/n taken out"
+  zs_reset 'echo true y' 5 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'echo false y' "the rest of its own"
 }

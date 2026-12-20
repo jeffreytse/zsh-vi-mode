@@ -1,0 +1,22 @@
+# Ctrl-A / Ctrl-X with octal numbers (a leading 0), as Vim's default 'nrformats'
+@setup ZVM_NRFORMATS=bin,octal,hex
+@nvim-cmd set nrformats=bin,octal,hex
+
+<C-a> 0 007
+<C-x> 0 010
+<C-a> 0 017
+<C-a> 0 089
+<C-a> 0 0089
+<C-a> 0 019
+<C-x> 0 01
+<C-x> 0 000
+5<C-x> 0 03
+<C-a> 0 -010
+<C-a> 0 0
+<C-a> 0 x 007 y
+<C-a> 2 x 007 y
+<C-a> 0 0x0f
+<C-a> 0 0b11
+<C-a> 0 9
+<C-x> 0 -1
+<C-a>. 0 06

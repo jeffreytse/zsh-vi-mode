@@ -1,0 +1,9 @@
+# Ctrl-A / Ctrl-X with decimal numbers only (an empty 'nrformats')
+@setup ZVM_NRFORMATS=
+@nvim-cmd set nrformats=
+
+<C-a> 0 0x0f
+<C-a> 0 0b11
+<C-a> 0 007
+<C-x> 0 -1
+<C-a> 3 0x0f

@@ -1,0 +1,19 @@
+# Ctrl-A / Ctrl-X with single letters ('nrformats' alpha)
+@setup ZVM_NRFORMATS=alpha
+@nvim-cmd set nrformats=alpha
+
+<C-a> 0 a
+<C-x> 0 b
+<C-a> 0 z
+<C-x> 0 A
+30<C-a> 0 a
+30<C-x> 0 Q
+<C-a> 0 x 12
+<C-a> 3 x 12
+<C-a> 0 12 b
+<C-a> 0 -a
+<C-a> 2 abc
+<C-a> 1 a1b2
+3<C-a> 0 Hello
+<C-a> 0 0x0f
+<C-a>. 0 a

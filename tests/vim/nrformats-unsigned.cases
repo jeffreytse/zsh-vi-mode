@@ -1,0 +1,12 @@
+# Ctrl-A / Ctrl-X with unsigned numbers: a - is never a sign ('nrformats' unsigned)
+@setup ZVM_NRFORMATS=unsigned
+@nvim-cmd set nrformats=unsigned
+
+<C-a> 0 -5
+<C-x> 0 -5
+<C-x> 0 x-5
+<C-x> 0 x0
+9<C-x> 0 x5
+<C-a> 0 file-2
+<C-x> 0 0x0f
+<C-a> 0 007

@@ -25,3 +25,7 @@
 <C-a>. 0 1
 <C-a> 0 007
 <C-x> 0 010
+# Words are the switch pack's: without it, only the number changes
+<C-a> 0 true 5
+<C-a> 0 if true && x 9
+<C-x> 0 Monday 1

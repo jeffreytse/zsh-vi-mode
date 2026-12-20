@@ -26,3 +26,6 @@
 <C-a>.	0	1	0	n	3
 <C-a>	0	007	2	n	008
 <C-x>	0	010	2	n	009
+<C-a>	0	true 5	5	n	true 6
+<C-a>	0	if true && x 9	14	n	if true && x 10
+<C-x>	0	Monday 1	7	n	Monday 0
