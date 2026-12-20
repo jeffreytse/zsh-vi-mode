@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.14.0](https://github.com/jeffreytse/zsh-vi-mode/compare/v0.13.0...v0.14.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* the default highlight changes from white on red to a gray background. To keep the old look, set ZVM_VI_HIGHLIGHT_FOREGROUND=#eeeeee and ZVM_VI_HIGHLIGHT_BACKGROUND=#cc0000.
+
+### ✨ Features
+
+* add blank lines above and below with [&lt;Space&gt; and ]&lt;Space&gt; ([#503](https://github.com/jeffreytse/zsh-vi-mode/issues/503)) ([62ea58b](https://github.com/jeffreytse/zsh-vi-mode/commit/62ea58bcc12fb34c25448739d6788e05a6922ef4))
+* background jobs of their own for each name, with zvm_async -n ([#533](https://github.com/jeffreytse/zsh-vi-mode/issues/533)) ([a48e543](https://github.com/jeffreytse/zsh-vi-mode/commit/a48e543ba0f104b0b82d2c70c5bcd2dee8fbe461)), refs [#530](https://github.com/jeffreytse/zsh-vi-mode/issues/530)
+* choose the characters of a word with ZVM_VI_WORD_CHARS ([#506](https://github.com/jeffreytse/zsh-vi-mode/issues/506)) ([2cdd562](https://github.com/jeffreytse/zsh-vi-mode/commit/2cdd562827f7cc5db8d807cbef00ffbf1a1fd355))
+* choose the surround prefix with ZVM_VI_SURROUND_PREFIX ([#493](https://github.com/jeffreytse/zsh-vi-mode/issues/493)) ([dab1541](https://github.com/jeffreytse/zsh-vi-mode/commit/dab1541827a210645769896ff581f4cbede680a0))
+* comment out lines with gc{motion} and gcc, as in Neovim ([#540](https://github.com/jeffreytse/zsh-vi-mode/issues/540)) ([5068280](https://github.com/jeffreytse/zsh-vi-mode/commit/5068280d0b6dbf2484fb165e39d1d410f39cecd3))
+* compile the plugin itself, loading it about 7x faster ([#546](https://github.com/jeffreytse/zsh-vi-mode/issues/546)) ([c424a86](https://github.com/jeffreytse/zsh-vi-mode/commit/c424a86cd0c7bdf715a9843c842b33b681d35792))
+* define operators of your own, as Vim's operatorfunc and g@ ([#531](https://github.com/jeffreytse/zsh-vi-mode/issues/531)) ([18392b6](https://github.com/jeffreytse/zsh-vi-mode/commit/18392b6a95cadce1e06db02d01fc4f3f0b55456a)), refs [#528](https://github.com/jeffreytse/zsh-vi-mode/issues/528)
+* force an operator's motion with v, V or ctrl-v (o_v) ([#482](https://github.com/jeffreytse/zsh-vi-mode/issues/482)) ([07ee951](https://github.com/jeffreytse/zsh-vi-mode/commit/07ee951c67160dfaa6c76995aaa7f679faedbc6f)), refs [#293](https://github.com/jeffreytse/zsh-vi-mode/issues/293)
+* highlight in a neutral gray by default, keeping the text's colors ([#489](https://github.com/jeffreytse/zsh-vi-mode/issues/489)) ([2451e1f](https://github.com/jeffreytse/zsh-vi-mode/commit/2451e1f151086b69dfcd69f62191e366679c105f))
+* highlight the text just yanked (ZVM_VI_HIGHLIGHT_YANK_DURATION) ([#475](https://github.com/jeffreytse/zsh-vi-mode/issues/475)) ([ff2f41b](https://github.com/jeffreytse/zsh-vi-mode/commit/ff2f41b4c7bc6a654fb393be2d3456ee16f13261)), refs [#312](https://github.com/jeffreytse/zsh-vi-mode/issues/312)
+* hooks for a line starting, changing and being accepted ([#537](https://github.com/jeffreytse/zsh-vi-mode/issues/537)) ([460ded6](https://github.com/jeffreytse/zsh-vi-mode/commit/460ded6efb67e874ef7c94d5a0b83cef3a4006dd))
+* insert the word under the cursor or a register with Ctrl-R on : ([#497](https://github.com/jeffreytse/zsh-vi-mode/issues/497)) ([fd52060](https://github.com/jeffreytse/zsh-vi-mode/commit/fd52060649f8d10b6b792e1d997f1eb811995457))
+* let . repeat a widget of your own with zvm_repeatable ([#532](https://github.com/jeffreytse/zsh-vi-mode/issues/532)) ([32c904f](https://github.com/jeffreytse/zsh-vi-mode/commit/32c904fecd56a3243c2ddb67a3449231dc7edd84)), refs [#529](https://github.com/jeffreytse/zsh-vi-mode/issues/529)
+* let users define their own : commands ([#462](https://github.com/jeffreytse/zsh-vi-mode/issues/462)) ([1158444](https://github.com/jeffreytse/zsh-vi-mode/commit/1158444e2fddc1d09d09b446b1df6b1a6128c585))
+* load extensions from an extensions directory ([#466](https://github.com/jeffreytse/zsh-vi-mode/issues/466)) ([71d892e](https://github.com/jeffreytse/zsh-vi-mode/commit/71d892ef3f4f4de7804b308e81c4c86bdd6850aa))
+* load extensions with a lifecycle, and show who defined what ([#464](https://github.com/jeffreytse/zsh-vi-mode/issues/464)) ([43c2615](https://github.com/jeffreytse/zsh-vi-mode/commit/43c26158478439352b2a78defe0a738a80f1da44))
+* open vim, neovim and emacs at the cursor in vv ([#518](https://github.com/jeffreytse/zsh-vi-mode/issues/518)) ([f97b4fc](https://github.com/jeffreytse/zsh-vi-mode/commit/f97b4fc0d19f22708201120ff86eed7ad54f5af7)), refs [#144](https://github.com/jeffreytse/zsh-vi-mode/issues/144)
+* operators follow movement keys remapped in normal mode ([#523](https://github.com/jeffreytse/zsh-vi-mode/issues/523)) ([f38db6a](https://github.com/jeffreytse/zsh-vi-mode/commit/f38db6a4d47595888f5a3b7def14fd39e88f3d28)), refs [#95](https://github.com/jeffreytse/zsh-vi-mode/issues/95)
+* read and write registers from widgets and operators ([#536](https://github.com/jeffreytse/zsh-vi-mode/issues/536)) ([63eac61](https://github.com/jeffreytse/zsh-vi-mode/commit/63eac612731c4785b8e4fb8b11ab46fefed11988)), refs [#534](https://github.com/jeffreytse/zsh-vi-mode/issues/534)
+* run commands in the background for extensions ([#469](https://github.com/jeffreytse/zsh-vi-mode/issues/469)) ([bcfc5d4](https://github.com/jeffreytse/zsh-vi-mode/commit/bcfc5d4ff54a0b730bb18efe0a53682e05b7508a))
+* search the buffer with / ? n N, with ZVM_VI_SEARCH_IN_BUFFER ([#519](https://github.com/jeffreytse/zsh-vi-mode/issues/519)) ([968f36f](https://github.com/jeffreytse/zsh-vi-mode/commit/968f36f8541611d34cf4cbda1f2037f36945e95d)), refs [#141](https://github.com/jeffreytse/zsh-vi-mode/issues/141)
+* several escape keys of a mode, separated by spaces ([#524](https://github.com/jeffreytse/zsh-vi-mode/issues/524)) ([6338dab](https://github.com/jeffreytse/zsh-vi-mode/commit/6338dabe32183873e410db721d6619cea972a66c)), refs [#79](https://github.com/jeffreytse/zsh-vi-mode/issues/79)
+* show how long each extension took to set up in the report ([#538](https://github.com/jeffreytse/zsh-vi-mode/issues/538)) ([b5b2532](https://github.com/jeffreytse/zsh-vi-mode/commit/b5b2532df7c7f21963a24b7c49de594497067dc0))
+* trace keys with ZVM_DEBUG ([#468](https://github.com/jeffreytse/zsh-vi-mode/issues/468)) ([8aff77d](https://github.com/jeffreytse/zsh-vi-mode/commit/8aff77d9f756bd937b18bb4ebb59a2157a280096))
+* use tmate's buffer as the clipboard, and tmux's on any version ([#487](https://github.com/jeffreytse/zsh-vi-mode/issues/487)) ([4fa6089](https://github.com/jeffreytse/zsh-vi-mode/commit/4fa6089439ffd920a6216b8ac182b14a2159eded))
+
+
+### 🐛 Bug Fixes
+
+* a key code that starts a longer binding waits for the rest ([#525](https://github.com/jeffreytse/zsh-vi-mode/issues/525)) ([e655805](https://github.com/jeffreytse/zsh-vi-mode/commit/e655805f99dd620db7324fd3a92774a1853c88f8)), refs [#18](https://github.com/jeffreytse/zsh-vi-mode/issues/18)
+* a text object starting at the cursor cuts all of its text ([#542](https://github.com/jeffreytse/zsh-vi-mode/issues/542)) ([bda3006](https://github.com/jeffreytse/zsh-vi-mode/commit/bda300606485864b17d3e121e17ca2a7a1f12eff))
+* delete words with ctrl-w in insert mode as Vim does ([#488](https://github.com/jeffreytse/zsh-vi-mode/issues/488)) ([96b3015](https://github.com/jeffreytse/zsh-vi-mode/commit/96b3015c75f5b618d06b37eb8d55d294e7ac0bca))
+* don't hide zle's $widgets from the find motions of an operator ([#481](https://github.com/jeffreytse/zsh-vi-mode/issues/481)) ([8ec69de](https://github.com/jeffreytse/zsh-vi-mode/commit/8ec69deca50a2ad64c93d1af2815f7f4d919e01c)), refs [#480](https://github.com/jeffreytse/zsh-vi-mode/issues/480)
+* don't run an unbound key code as Esc and normal mode commands ([#483](https://github.com/jeffreytse/zsh-vi-mode/issues/483)) ([c917871](https://github.com/jeffreytse/zsh-vi-mode/commit/c917871c15d64f8d8a0837306066c098761aecc5)), refs [#288](https://github.com/jeffreytse/zsh-vi-mode/issues/288)
+* don't wait for more keys after Esc read with [ or O ([#485](https://github.com/jeffreytse/zsh-vi-mode/issues/485)) ([c4f52ac](https://github.com/jeffreytse/zsh-vi-mode/commit/c4f52ac56b850c9532c0707968e46f379481f000))
+* have zsh-autosuggestions wrap zsh-vi-mode's widgets when it starts ([#492](https://github.com/jeffreytse/zsh-vi-mode/issues/492)) ([f04d7d7](https://github.com/jeffreytse/zsh-vi-mode/commit/f04d7d71681dbce08d86e697e500c1cd28f5c43c))
+* keep j and jj in normal mode with ZVM_VI_ESCAPE_BINDKEY=jj ([#496](https://github.com/jeffreytse/zsh-vi-mode/issues/496)) ([7193dff](https://github.com/jeffreytse/zsh-vi-mode/commit/7193dff34ac65b526fe3a90b1a5546cc236fdab1))
+* keep keys bound to zle's builtins after the plugin is sourced ([#500](https://github.com/jeffreytse/zsh-vi-mode/issues/500)) ([dbb626d](https://github.com/jeffreytse/zsh-vi-mode/commit/dbb626df90f54c3b45555801a629ed33b6ffcf87))
+* keep keys read with Esc in visual mode, and make zvm_async cancels reliable ([#473](https://github.com/jeffreytse/zsh-vi-mode/issues/473)) ([7a51b5f](https://github.com/jeffreytse/zsh-vi-mode/commit/7a51b5f6fb9e5338d451ef5822ffe56f8e0e241e))
+* keep other plugins' zle-line-init named after the widget ([#491](https://github.com/jeffreytse/zsh-vi-mode/issues/491)) ([1caf39f](https://github.com/jeffreytse/zsh-vi-mode/commit/1caf39f71925b4f39d8fe6f50e0a98cb1d166f71))
+* put the text of ctrl-u and ctrl-k in insert mode in the kill ring, and list the insert mode keys ([#511](https://github.com/jeffreytse/zsh-vi-mode/issues/511)) ([84a6138](https://github.com/jeffreytse/zsh-vi-mode/commit/84a6138a798f4d21a9b4cb7439de4e9f2005866f)), refs [#189](https://github.com/jeffreytse/zsh-vi-mode/issues/189)
+* send cursor shapes in Vim 9's terminal, and test Neovim's and Vim's ([#505](https://github.com/jeffreytse/zsh-vi-mode/issues/505)) ([59b941d](https://github.com/jeffreytse/zsh-vi-mode/commit/59b941d7771ac6af2e8f2b28e5571c80b94ffef8))
+* send one ESC before a cursor colour, which kitty needs ([#495](https://github.com/jeffreytse/zsh-vi-mode/issues/495)) ([996c606](https://github.com/jeffreytse/zsh-vi-mode/commit/996c60693b54a69d0d4e379a1b290bf15fb79795))
+* send y, d and c to the readkey handler with s-prefix surrounds ([#474](https://github.com/jeffreytse/zsh-vi-mode/issues/474)) ([fce574a](https://github.com/jeffreytse/zsh-vi-mode/commit/fce574abd5b11373dcf05eb3687c980c0d644917)), refs [#470](https://github.com/jeffreytse/zsh-vi-mode/issues/470)
+* start each line in zvm's mode when another zle-line-init edits it ([#477](https://github.com/jeffreytse/zsh-vi-mode/issues/477)) ([dc3a0dd](https://github.com/jeffreytse/zsh-vi-mode/commit/dc3a0ddff48192322e52f554add340335979e55f)), refs [#309](https://github.com/jeffreytse/zsh-vi-mode/issues/309)
+* take the escape key set in zvm_config for every mode ([#499](https://github.com/jeffreytse/zsh-vi-mode/issues/499)) ([c830163](https://github.com/jeffreytse/zsh-vi-mode/commit/c830163a3e3f0131167fde7115776a68b1d0c44c))
+* text objects of an extension's own no longer break iw and the like ([#539](https://github.com/jeffreytse/zsh-vi-mode/issues/539)) ([41a3c33](https://github.com/jeffreytse/zsh-vi-mode/commit/41a3c3332d232c97a9e31c865876a546088803cc))
+* write the cursor sequences with zsh's own print, not echo ([#479](https://github.com/jeffreytse/zsh-vi-mode/issues/479)) ([44e367f](https://github.com/jeffreytse/zsh-vi-mode/commit/44e367f1ec77c54cef79b56bf856cfa701aa4040)), refs [#297](https://github.com/jeffreytse/zsh-vi-mode/issues/297)
+
+
+### ⚡ Performance
+
+* K opens man pages about 4x faster, running man once ([#543](https://github.com/jeffreytse/zsh-vi-mode/issues/543)) ([9d01797](https://github.com/jeffreytse/zsh-vi-mode/commit/9d01797a2a610bb820c5dc4aabd96fad7e51203e))
+
 ## [0.13.0](https://github.com/jeffreytse/zsh-vi-mode/compare/v0.12.0...v0.13.0) (2026-12-11)
 
 
