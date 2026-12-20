@@ -1,11 +1,11 @@
 ---
 title: "Example Extensions"
-description: "Six complete zsh-vi-mode extensions to use and start from: an AI fixing your command line, a risky-command warning, argument text objects, exchange, replace with a register, and sudo."
+description: "Ten complete zsh-vi-mode extensions to use and start from: an AI fixing your command line, a risky-command warning, argument text objects, exchange, replace with a register, sudo, arithmetic, case conversion, keyword cycling and capturing a command's output."
 ---
 
 # Example Extensions
 
-Six small, complete extensions, each useful on its own and each showing a
+Ten small, complete extensions, each useful on its own and each showing a
 different part of the [public API](/reference/api). None is longer than a
 hundred lines. They come with zsh-vi-mode, in
 [`examples/`](https://github.com/jeffreytse/zsh-vi-mode/tree/master/examples),
@@ -19,6 +19,10 @@ and are tested with it.
 | [exchange](#exchange) | `cx{motion}` twice swaps two pieces of text | an operator keeping state, highlights |
 | [replace](#replace) | `gr{motion}` replaces text with a register | an operator, the registers |
 | [sudo](#sudo) | `gS` puts `sudo` before the line, or takes it away | a widget, `.` to repeat |
+| [calc](#calc) | `g={motion}` replaces arithmetic with its value | an operator changing text |
+| [case](#case) | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase… | several operators, one function |
+| [toggle](#toggle) | `Ctrl-A`/`Ctrl-X` cycle `GET`→`POST`, `dev`→`staging`… | a keyword switch handler |
+| [capture](#capture) | `:Capture` keeps the output of the line in a register | a named background job, writing a register |
 
 To try one, copy its directory into the extensions directory, or `source`
 its file in your `.zshrc`:
@@ -113,3 +117,51 @@ It shows the simplest extension there is: a widget
 `.` does it again.
 
 <<< ../../examples/sudo/sudo.plugin.zsh
+
+## calc: work out arithmetic {#calc}
+
+`g={motion}` replaces each arithmetic expression of a motion or text
+object with its value: `g=iW` on `bs=1024*64` gives `bs=65536`, and `g==`
+works out the whole line (`sleep $((60*15))` becomes `sleep $((900))`).
+With a `.` or a `/`, it keeps decimals (`7/2` gives `3.5`).
+
+It shows an operator that changes text (`zvm_define_operator`), with `.`
+repeating it. Only numbers and operators are evaluated, so no command can
+run.
+
+<<< ../../examples/calc/calc.plugin.zsh
+
+## case: convert names {#case}
+
+`crs`, `crc`, `crk` and `cru`, followed by a motion, convert names to
+snake_case, camelCase, kebab-case and UPPER_CASE: `cruiw` on `myApiKey`
+gives `MY_API_KEY`, and `crkiW` on `--dry_run` gives `--dry-run`.
+
+It shows several operators sharing one function, which tells them apart
+by their keys (`ZVM_OP_KEYS`).
+
+<<< ../../examples/case/case.plugin.zsh
+
+## toggle: cycle words with Ctrl-A {#toggle}
+
+`Ctrl-A` and `Ctrl-X` in normal mode cycle words that are often switched
+in commands: `GET` → `POST` → `PUT`, `dev` → `staging` → `prod`, `debug` →
+`info` → `warn`, `start` → `stop`… The case is kept, and you add groups of
+your own to `TOGGLE_GROUPS`.
+
+It shows a handler for the keyword switches (`zvm_switch_keyword_handlers`),
+which works with counts and `.` like the built-in ones.
+
+<<< ../../examples/toggle/toggle.plugin.zsh
+
+## capture: keep a command's output {#capture}
+
+`:Capture` runs the command line and keeps what it prints in the unnamed
+register, so `p` puts it into the next command (`git rev-parse --short
+HEAD`, then `git show ` and `p`). `:Capture a` keeps it in register `a`.
+
+It shows a `:` command (`zvm_define_command`), a background job of its
+own name (`zvm_async -n`), so it never cancels another extension's, and
+writing a register (`zvm_register_set`).
+
+<<< ../../examples/capture/capture.plugin.zsh

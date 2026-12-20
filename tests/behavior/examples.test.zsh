@@ -1,11 +1,14 @@
 # The example extensions (examples/): ai (gA and :Ai, with a fake AI),
-# argument (the ia and aa text objects), danger (risky commands
-# highlighted as you type), exchange (cx{motion} swaps two texts), replace
-# (gr{motion} replaces text with a register) and sudo (gS)
+# argument (the ia and aa text objects), calc (g={motion} works out
+# arithmetic), capture (:Capture keeps the output of the line in a
+# register), case (crs, crc, crk, cru convert names), danger (risky
+# commands highlighted as you type), exchange (cx{motion} swaps two
+# texts), replace (gr{motion} replaces text with a register), sudo (gS)
+# and toggle (Ctrl-A and Ctrl-X cycle words such as GET and POST)
 
 source $ZT_ROOT/tests/lib/session.zsh
 
-EXAMPLES=(ai argument danger exchange replace sudo)
+EXAMPLES=(ai argument calc capture case danger exchange replace sudo toggle)
 
 setup_file() {
   ZS_DUMP_VARS=(out)
@@ -74,6 +77,71 @@ test_argument_text_objects() {
   zs_reset 'echo foo bar' 5 n
   zs_keys 'diw'
   assert_eq "$zs_buffer" 'echo  bar' "the built-in iw still works"
+}
+
+# --- calc ----------------------------------------------------------------
+
+test_calc_works_out_arithmetic() {
+  zs_reset 'dd bs=1024*64 count=2' 6 n
+  zs_keys 'g=iW'
+  assert_eq "$zs_buffer" 'dd bs=65536 count=2' "only the expression"
+  zs_reset 'sleep $((60*15)) && echo 7/2' 0 n
+  zs_keys 'g=='
+  assert_eq "$zs_buffer" 'sleep $((900)) && echo 3.5' "the line, with decimals"
+  zs_reset 'a 1+1 b 2*3' 2 n
+  zs_keys 'g=iWWW.'
+  assert_eq "$zs_buffer" 'a 2 b 6' ". repeats it"
+  zs_reset 'ls -la' 0 n
+  zs_keys 'g=='
+  assert_eq "$zs_buffer" 'ls -la' "nothing to work out"
+}
+
+# --- capture -------------------------------------------------------------
+
+# Wait until a register has some text (the command runs in the background)
+wait_register() {
+  local -F until=$(( EPOCHREALTIME + 3 ))
+  while (( EPOCHREALTIME < until )); do
+    zs_eval "out=\${ZVM_REGISTERS[$1]}"
+    [[ -n ${zs_v[out]} ]] && return 0
+    zs_sleep 0.05
+  done
+  return 1
+}
+
+test_capture_keeps_the_output() {
+  zs_reset 'print -r -- abc123' 0 n
+  zs_keys ':Capture a<CR>'
+  assert_true wait_register a
+  assert_eq "${zs_v[out]}" 'abc123' "one line, as text"
+  assert_eq "$zs_buffer" 'print -r -- abc123' "the line stays"
+  zs_keys 'Sgit show <Esc>"ap'
+  assert_eq "$zs_buffer" 'git show abc123' "put in the next command"
+}
+
+test_capture_lines() {
+  zs_reset 'print -l one two' 0 n
+  zs_keys ':Capture b<CR>'
+  assert_true wait_register b
+  assert_eq "${zs_v[out]}" $'one\ntwo\n' "whole lines"
+}
+
+# --- case ----------------------------------------------------------------
+
+test_case_converts_names() {
+  zs_reset 'export myApiKey=1' 8 n
+  zs_keys 'cruiw'
+  assert_eq "$zs_buffer" 'export MY_API_KEY=1' "cru"
+  zs_keys 'crsiw'
+  assert_eq "$zs_buffer" 'export my_api_key=1' "crs"
+  zs_keys 'crciw'
+  assert_eq "$zs_buffer" 'export myApiKey=1' "crc"
+  zs_reset 'run --dry_run' 4 n
+  zs_keys 'crkiW'
+  assert_eq "$zs_buffer" 'run --dry-run' "crk keeps the dashes of an option"
+  zs_reset 'a_b c_d' 0 n
+  zs_keys 'crciww.'
+  assert_eq "$zs_buffer" 'aB cD' ". repeats it"
 }
 
 # --- danger --------------------------------------------------------------
@@ -163,4 +231,30 @@ test_sudo_toggles() {
   assert_eq "$zs_cursor" 9 "the cursor stays on its character"
   zs_keys '.'
   assert_eq "$zs_buffer" 'apt update' ". takes it away again"
+}
+
+# --- toggle --------------------------------------------------------------
+
+test_toggle_cycles_words() {
+  zs_reset 'curl -X GET api' 8 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'curl -X POST api' "Ctrl-A"
+  zs_keys '<C-x><C-x>'
+  assert_eq "$zs_buffer" 'curl -X DELETE api' "Ctrl-X goes round"
+  zs_reset 'deploy --env dev' 13 n
+  zs_keys '2<C-a>'
+  assert_eq "$zs_buffer" 'deploy --env prod' "a count, in lowercase"
+  zs_reset 'Debug' 0 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'Info' "a capital first is kept"
+}
+
+test_toggle_groups_of_your_own() {
+  zs_eval 'TOGGLE_GROUPS+=("red green blue")'
+  zs_reset 'color red' 6 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'color green'
+  zs_reset 'echo true' 5 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'echo false' "the built-in switches still work"
 }
