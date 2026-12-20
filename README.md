@@ -695,71 +695,42 @@ Increment and Decrement
 --------
 <!-- #region increment-decrement -->
 
-In normal mode, typing `ctrl-a` will increase to the next keyword, and typing
-`ctrl-x` will decrease to the next keyword. The keyword can be at the cursor,
-or to the right of the cursor (on the same line). Like Vim, a count adds that
-much (`5 ctrl-a`), leading zeros are kept (`007` => `008`), and `.` repeats it. The keyword could be as
-below:
-
-- Number (Decimal, Hexadecimal, Binary...)
-- Boolean (True or False, Yes or No, On or Off...)
-- Weekday (Sunday, Monday, Tuesday, Wednesday...)
-- Month (January, February, March, April, May...)
-- Operator (&&, ||, ++, --, ==, !==, and, or...)
-- ...
-
-For example:
-
-1. Increment
+In normal mode, `ctrl-a` adds one to the number at or after the cursor (on
+the same line), and `ctrl-x` subtracts one, as in Vim and Neovim. A count
+adds that much (`5 ctrl-a`), leading zeros are kept (`007` => `008`), and
+`.` repeats it.
 
 - `9` => `10`
 - `aa99bb` => `aa100bb`
-- `aa100bc` => `aa101bc`
-- `0xDe` => `0xdf`
-- `0Xdf` => `0Xe0`
+- `-1` => `0`
+- `0xDe` => `0xdf` (the case of the last letter is kept)
+- `0X9` => `0XA`
 - `0b101` => `0b110`
-- `0B11` => `0B101`
-- `true` => `false`
-- `yes` => `no`
-- `on` => `off`
-- `T` => `F`
-- `Fri` => `Sat`
-- `Oct` => `Nov`
-- `Monday` => `Tuesday`
-- `January` => `February`
-- `+` => `-`
-- `++` => `--`
-- `==` => `!=`
-- `!==` => `===`
-- `&&` => `||`
-- `and` => `or`
-- ...
+- `100` (`ctrl-x`) => `99`
+- `0` (`ctrl-x`) => `-1`
+- `0x0` (`ctrl-x`) => `0xffffffffffffffff`
 
-2. Decrement:
+Which kinds of number it knows is `ZVM_NRFORMATS`, as Vim's `'nrformats'`:
+a list separated by commas of
 
-- `100` => `99`
-- `aa100bb` => `aa99bb`
-- `0` => `-1`
-- `0xdE0` => `0xDDF`
-- `0xffFf0` => `0xfffef`
-- `0xfffF0` => `0xFFFEF`
-- `0x0` => `0xffffffffffffffff`
-- `0Xf` => `0Xe`
-- `0b100` => `0b010`
-- `0B100` => `0B011`
-- `True` => `False`
-- `On` => `Off`
-- `Sun` => `Sat`
-- `Jan` => `Dec`
-- `Monday` => `Sunday`
-- `August` => `July`
-- `/` => `*`
-- `++` => `--`
-- `==` => `!=`
-- `!==` => `===`
-- `||` => `&&`
-- `or` => `and`
-- ...
+| Kind | What it changes | Example `ctrl-a` |
+| --- | --- | --- |
+| `bin` | binary numbers | `0b101` => `0b110` |
+| `hex` | hexadecimal numbers | `0x0f` => `0x10` |
+| `octal` | octal numbers: a leading `0` and only digits 0 to 7 | `007` => `010` |
+| `alpha` | a single letter, which stops at `a` and `z` | `x` => `y` |
+| `unsigned` | numbers without a sign: a `-` before one is left, and it stops at `0` | `x-5` => `x-6` |
+| `blank` | a `-` is a sign only after a blank or at the start | `file-2` => `file-3` |
+
+Decimal numbers are always changed. The default is `bin,hex`, as Neovim;
+for Vim's default:
+
+```zsh
+ZVM_NRFORMATS=bin,octal,hex
+```
+
+Words such as `true` => `false`, `&&` => `||`, `Monday` => `Tuesday` and
+`Jan` => `Feb` are switched by the [`switch` pack](#packs).
 
 <!-- #endregion increment-decrement -->
 
@@ -1592,7 +1563,7 @@ ZVM_PACKS=(argument exchange calc)
 | `replace` | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
 | `calc` | `g={motion}` replaces arithmetic with its value (`1024*64` → `65536`) |
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
-| `toggle` | `Ctrl-A`/`Ctrl-X` also cycle words such as `GET` → `POST` and `dev` → `staging` |
+| `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging` |
 
 A pack added in a running shell (`ZVM_PACKS+=(case)`) loads at the next
 prompt. To leave one out for a while, put it in `ZVM_DISABLED_EXTENSIONS`.
@@ -1712,10 +1683,11 @@ Keyword switch handlers
 --------
 <!-- #region keyword-switch-handlers -->
 
-`Ctrl-A` and `Ctrl-X` in normal mode switch the keyword under the cursor
-(numbers, `true`/`false`, `&&`/`||`, weekdays, months...). Each kind of
-keyword is a handler in the `zvm_switch_keyword_handlers` array, tried in
-order. Add your own:
+`Ctrl-A` and `Ctrl-X` in normal mode switch the keyword under the cursor,
+or else add to the number at or after it. Each kind of keyword is a
+handler in the `zvm_switch_keyword_handlers` array, tried in order (the
+[`switch` pack](#packs) adds booleans, operators, weekdays, months and
+more). Add your own:
 
 ```zsh
 # A handler gets the word under the cursor and "true" (Ctrl-A) or

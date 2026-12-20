@@ -18,7 +18,7 @@ part of the [public API](/reference/api), like the
 | [replace](#replace) | an operator, the registers |
 | [calc](#calc) | an operator changing text |
 | [case](#case) | several operators, one function |
-| [toggle](#toggle) | a keyword switch handler |
+| [switch](#switch) | a keyword switch handler, driven by data |
 
 ## argument: text objects for arguments {#argument}
 
@@ -81,14 +81,38 @@ by their keys (`ZVM_OP_KEYS`).
 
 <<< ../../packs/case/case.plugin.zsh
 
-## toggle: cycle words with Ctrl-A {#toggle}
+## switch: words with Ctrl-A {#switch}
 
-`Ctrl-A` and `Ctrl-X` in normal mode cycle words that are often switched
-in commands: `GET` → `POST` → `PUT`, `dev` → `staging` → `prod`, `debug` →
-`info` → `warn`, `start` → `stop`… The case is kept, and you add groups of
-your own to `TOGGLE_GROUPS`.
+Without it, `Ctrl-A` and `Ctrl-X` in normal mode add to numbers only, as in
+Vim and Neovim. With it, they also switch the word under the cursor:
+
+- booleans: `true` → `false`, `yes` → `no`, `on` → `off`;
+- operators: `&&` → `||`, `==` → `!=`, `and` → `or`, `+` → `-` → `*` → `/`;
+- weekdays and months, in full or in three letters: `Monday` → `Tuesday`,
+  `Jan` → `Feb`;
+- words often switched in commands: `GET` → `POST` → `PUT`, `dev` →
+  `staging` → `prod`, `debug` → `info` → `warn`, `start` → `stop`…
+
+Each is a group of words in `SWITCH_GROUPS`, which `Ctrl-A` goes through in
+order and round. The case is kept, and so are the dashes of an option
+(`--no` → `--yes`).
+
+Add groups of your own in your `.zshrc`. They come before its own, and the
+first group with the word is the one it switches in, so one of yours can
+also change one of its own:
+
+```zsh
+SWITCH_GROUPS+=('red green blue' 'dev test staging prod')
+```
+
+Its own groups are added when it is loaded, as zsh-vi-mode starts. To take
+some out (here `y`/`n` and `t`/`f`), do it then:
+
+```zsh
+zvm_after_init_commands+=('SWITCH_GROUPS=(${SWITCH_GROUPS:#(y n|t f)})')
+```
 
 It shows a handler for the keyword switches (`zvm_switch_keyword_handlers`),
-which works with counts and `.` like the built-in ones.
+which works with counts and `.` like the numbers.
 
-<<< ../../packs/toggle/toggle.plugin.zsh
+<<< ../../packs/switch/switch.plugin.zsh

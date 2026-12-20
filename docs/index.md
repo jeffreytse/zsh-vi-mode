@@ -50,8 +50,8 @@ features:
     link: /reference/command-line
     linkText: Commands
   - icon: 🧽
-    title: "Flip <code>true</code> to <code>false</code> with <code>ctrl-a</code>"
-    details: "ctrl-a and ctrl-x also step numbers (hex and binary too), operators, weekdays and months."
+    title: "Step <code>0x0f</code> to <code>0x10</code> with <code>ctrl-a</code>"
+    details: "ctrl-a and ctrl-x add to numbers as Vim does: decimal, hex, binary, and octal or letters if you like. The switch pack flips true to false, weekdays and months too."
     link: /reference/increment-decrement
     linkText: Details
 ---

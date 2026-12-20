@@ -1,0 +1,11 @@
+# Ctrl-A / Ctrl-X where a - is a sign only after a blank ('nrformats' blank)
+@setup ZVM_NRFORMATS=blank
+@nvim-cmd set nrformats=blank
+
+<C-a> 0 a-5
+<C-a> 0 a -5
+<C-a> 0 -5
+9<C-x> 0 a-5
+<C-x> 0 file-2
+<C-x> 0 x -1
+<C-a> 0 a\t-5

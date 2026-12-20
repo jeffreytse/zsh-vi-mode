@@ -77,6 +77,13 @@
 # 'iskeyword'). E.g. '[:alnum:]' makes _ a word boundary, so w stops at
 # each part of FOO_BAR; '[:alnum:]_-' keeps foo-bar one word.
 #
+# ZVM_NRFORMATS:
+# the kinds of number ctrl-a and ctrl-x add to, as Vim's 'nrformats',
+# separated by commas: bin (0b101), hex (0x1f), octal (017, a leading
+# zero), alpha (a single letter), unsigned (a - is never a sign) and
+# blank (a - is a sign only after a blank); decimal numbers always
+# (default is 'bin,hex', as Neovim)
+#
 # ZVM_VI_INSERT_MODE_LEGACY_UNDO:
 # using legacy undo behavior in vi insert mode (default is false)
 #
@@ -317,7 +324,7 @@
 #
 # ZVM_PACKS
 # the packs to load, by name: extensions that come with zsh-vi-mode, in
-# its packs directory, as Vim's optional packages, e.g. (calc toggle);
+# its packs directory, as Vim's optional packages, e.g. (calc switch);
 # one added in a running shell loads at the next prompt (default is
 # empty: none)
 #
@@ -612,6 +619,7 @@ fi
 
 : ${ZVM_VI_INSERT_MODE_LEGACY_UNDO:=false}
 : ${ZVM_VI_WORD_CHARS:=[:alnum:]_}
+: ${ZVM_NRFORMATS=bin,hex}
 : ${ZVM_VI_SURROUND_BINDKEY:=classic}
 : ${ZVM_VI_SURROUND_PREFIX:=s}
 # / ? n N in normal and visual mode search the command line, as in Vim,
@@ -672,12 +680,10 @@ for commands_array_name in $commands_array_names; do
 done
 
 # All the handlers for switching keyword
+# (numbers only, as Vim and Neovim; the switch pack adds words such as
+# true/false, &&/||, weekdays and months)
 zvm_switch_keyword_handlers=(
   zvm_switch_number
-  zvm_switch_boolean
-  zvm_switch_operator
-  zvm_switch_weekday
-  zvm_switch_month
 )
 
 # History for switching keyword
@@ -6596,8 +6602,8 @@ function zvm_switch_keyword() {
   local widget=zvm_switch_keyword_increase
   $increase || widget=zvm_switch_keyword_decrease
 
-  # A keyword under the cursor (e.g. true, Monday, &&), switched count
-  # times, or else a number at or after the cursor like Vim
+  # A keyword under the cursor (of a handler such as the switch pack's),
+  # switched count times, or else a number at or after the cursor like Vim
   for ((n=0; n<count; n++)); do
     zvm_switch_keyword_once $increase || break
   done
@@ -6706,58 +6712,152 @@ function zvm_switch_keyword_once() {
   return 1
 }
 
-# Add a count to the number at or after the cursor on the line, like
-# Vim's Ctrl-A and Ctrl-X: decimal (a - right before it is its sign, the
-# width of leading zeros is kept), hexadecimal (0x) and binary (0b)
+# Add a count to the number at or after the cursor on the line, as Vim's
+# Ctrl-A and Ctrl-X with the kinds of number of ZVM_NRFORMATS: decimal (a
+# - right before it is its sign), hexadecimal (0x), binary (0b), octal
+# (a leading 0) or a single letter, the width of leading zeros kept. It
+# finds the number as Vim does (do_addsub in its ops.c).
 function zvm_switch_number_on_line() {
+  setopt localoptions case_match
   local MATCH MBEGIN MEND match mbegin mend
-  local increase=$1 count=${2:-1}
-  local ls=$CURSOR le=$CURSOR
+  local increase=$1
+  local -i count=${2:-1}
+  local -a nf=(${(s:,:)${ZVM_NRFORMATS// /,}})
+  local dobin=false dohex=false dooct=false doalp=false
+  local dounsigned=false doblank=false
+  (( ${nf[(Ie)bin]} )) && dobin=true
+  (( ${nf[(Ie)hex]} )) && dohex=true
+  (( ${nf[(Ie)octal]} )) && dooct=true
+  (( ${nf[(Ie)alpha]} )) && doalp=true
+  (( ${nf[(Ie)unsigned]} )) && dounsigned=true
+  (( ${nf[(Ie)blank]} )) && doblank=true
+
+  local -i ls=$CURSOR le=$CURSOR
   while (( ls > 0 )) && [[ ${BUFFER:$((ls-1)):1} != $'\n' ]]; do ((ls--)); done
   while (( le < $#BUFFER )) && [[ ${BUFFER:$le:1} != $'\n' ]]; do ((le++)); done
-  local line=${BUFFER:$ls:$((le-ls))} col=$((CURSOR-ls))
-  local rest=$line off=0 token= bpos= epos=
-  while [[ -n $rest && $rest =~ '0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+' ]]; do
-    bpos=$((off+MBEGIN-1)) epos=$((off+MEND))
-    if (( epos > col )); then
-      token=$MATCH
-      break
-    fi
-    rest=${rest:$MEND}
-    off=$epos
-  done
-  [[ -n $token ]] || return 1
+  local line=${BUFFER:$ls:$((le-ls))}
+  local -i pos=$((CURSOR-ls)) col=$((CURSOR-ls))
 
-  local new=$token i=
-  case $token in
-    0[xX]*|0[bB]*)
-      local -a ret
-      for ((i=0; i<count; i++)); do
-        ret=($(zvm_switch_number $new $increase))
-        new=${ret[1]}
-      done
-      ;;
-    *)
-      local negative=false
-      if (( bpos > 0 )) && [[ ${line:$((bpos-1)):1} == - ]]; then
-        negative=true
-        ((bpos--))
-      fi
-      local -i value=$(( 10#$token ))
-      $negative && value=$(( -value ))
-      if $increase; then
-        value=$(( value + count ))
+  # Back to the start of a hexadecimal or binary number the cursor is in
+  if $dobin; then
+    while (( col > 0 )) && [[ ${line:$col:1} == [01] ]]; do ((col--)); done
+  fi
+  if $dohex; then
+    while (( col > 0 )) && [[ ${line:$col:1} == [0-9a-fA-F] ]]; do
+      ((col--))
+    done
+  fi
+  # (on the x of a hexadecimal number)
+  local hexstart=false
+  if (( col > 0 )) && [[ ${line:$col:1} == [xX] &&
+    ${line:$((col-1)):1} == 0 && ${line:$((col+1)):1} == [0-9a-fA-F] ]]; then
+    hexstart=true
+  fi
+  if $dobin && $dohex && ! $hexstart; then
+    # (a binary number is hexadecimal digits too: look again)
+    col=pos
+    while (( col > 0 )) && [[ ${line:$col:1} == [0-9] ]]; do ((col--)); done
+  fi
+  if { $dohex && (( col > 0 )) && [[ ${line:$col:1} == [xX] &&
+      ${line:$((col-1)):1} == 0 && ${line:$((col+1)):1} == [0-9a-fA-F] ]] } ||
+    { $dobin && (( col > 0 )) && [[ ${line:$col:1} == [bB] &&
+      ${line:$((col-1)):1} == 0 && ${line:$((col+1)):1} == [01] ]] }; then
+    ((col--))
+  else
+    # Forward to a digit (or a letter), then back to the start of its number
+    col=pos
+    while (( col < $#line )) && [[ ${line:$col:1} != [0-9] ]] &&
+      ! { $doalp && [[ ${line:$col:1} == [a-zA-Z] ]] }; do
+      ((col++))
+    done
+    while (( col > 0 )) && [[ ${line:$((col-1)):1} == [0-9] ]] &&
+      ! { $doalp && [[ ${line:$col:1} == [a-zA-Z] ]] }; do
+      ((col--))
+    done
+  fi
+
+  local first=${line:$col:1} new= i=
+  local -i bpos=col epos=col+1
+  if $doalp && [[ $first == [a-zA-Z] ]]; then
+    # A letter, which stops at a and z
+    local base=a
+    [[ $first == [A-Z] ]] && base=A
+    local -i ord=$(( #first - #base ))
+    if $increase; then
+      (( ord = 25 - ord < count ? 25 : ord + count ))
+    else
+      (( ord = ord < count ? 0 : ord - count ))
+    fi
+    local -i code=$(( #base + ord ))
+    new=${(#)code}
+  elif [[ $first == [0-9] ]]; then
+    local negative=false blank_unsigned=false
+    if (( col > 0 )) && [[ ${line:$((col-1)):1} == - ]] && ! $dounsigned; then
+      if $doblank && (( col >= 2 )) &&
+        [[ ${line:$((col-2)):1} != [[:blank:]] ]]; then
+        # (a - right after a word, as in file-2, is no sign)
+        blank_unsigned=true
       else
-        value=$(( value - count ))
+        negative=true
       fi
-      local digits=${value#-}
-      if [[ $token == 0?* ]] && (( ${#digits} < ${#token} )); then
-        digits=${(l:${#token}::0:)digits}
-      fi
-      new=$digits
-      (( value < 0 )) && new="-$digits"
-      ;;
-  esac
+    fi
+
+    local rest=${line:$col} pre=
+    if $dohex && [[ $rest =~ '^0[xX][0-9a-fA-F]+' ]]; then
+      pre=x
+    elif $dobin && [[ $rest =~ '^0[bB][01]+' ]]; then
+      pre=b
+    elif $dooct && [[ $rest =~ '^0[0-7]+' ]] &&
+      [[ ${rest:$MEND:1} != [89] ]]; then
+      # (only octal digits after the 0: 017, not 019)
+      pre=0
+    else
+      [[ $rest =~ '^[0-9]+' ]]
+    fi
+    local token=$MATCH
+    epos=$((col + $#token))
+
+    case $pre in
+      x|b)
+        # (no sign: a - before them is left alone)
+        local -a ret
+        new=$token
+        for ((i=0; i<count; i++)); do
+          ret=($(zvm_switch_number $new $increase))
+          new=${ret[1]}
+        done
+        ;;
+      0)
+        local -i n=$(( 8#${token:1} ))
+        if $increase; then (( n += count )); else (( n -= count )); fi
+        # (below zero, it wraps around as an unsigned 64-bit number)
+        local digits=
+        printf -v digits '%o' $n
+        (( $#digits < $#token - 1 )) && digits=${(l:$(($#token-1))::0:)digits}
+        new=0$digits
+        ;;
+      *)
+        local -i n=$(( 10#$token ))
+        $negative && (( n = -n ))
+        if $increase; then (( n += count )); else (( n -= count )); fi
+        # (unsigned: it stops at zero)
+        if (( n < 0 )) && { $dounsigned || $blank_unsigned }; then
+          n=0
+        fi
+        local digits=${n#-}
+        # (leading zeros, but not where it would look octal)
+        if [[ $first == 0 ]] && ! $dooct && (( $#digits < $#token )); then
+          digits=${(l:$#token::0:)digits}
+        fi
+        new=$digits
+        (( n < 0 )) && new=-$digits
+        $negative && ((bpos--))
+        ;;
+    esac
+  else
+    return 1
+  fi
+
   BUFFER="${BUFFER:0:$((ls+bpos))}${new}${BUFFER:$((ls+epos))}"
   CURSOR=$((ls + bpos + ${#new} - 1))
 }
@@ -6942,238 +7042,6 @@ function zvm_switch_number {
   if [[ $result ]]; then
     echo $result $bpos $epos
   fi
-}
-
-# Switch boolean keyword
-function zvm_switch_boolean() {
-  setopt local_options case_match
-  local MATCH MBEGIN MEND match mbegin mend
-  local word=$1
-  local increase=$2
-  local result=
-  local bpos=0 epos=$#word
-
-  # Remove option prefix
-  if [[ $word =~ (^[+-]{0,2}) ]]; then
-    local prefix=${match[1]}
-    bpos=$mend
-    word=${word:$bpos}
-  fi
-
-  case ${(L)word} in
-    true) result=false;;
-    false) result=true;;
-    yes) result=no;;
-    no) result=yes;;
-    on) result=off;;
-    off) result=on;;
-    y) result=n;;
-    n) result=y;;
-    t) result=f;;
-    f) result=t;;
-    *) return;;
-  esac
-
-  # Transform the case
-  if [[ $word =~ ^[A-Z]+$ ]]; then
-    result=${(U)result}
-  elif [[ $word =~ ^[A-Z] ]]; then
-    result=${(U)result:0:1}${result:1}
-  fi
-
-  echo $result $bpos $epos
-}
-
-# Switch weekday keyword
-function zvm_switch_weekday() {
-  setopt local_options case_match
-  local MATCH MBEGIN MEND match mbegin mend
-  local word=$1
-  local increase=$2
-  local result=${(L)word}
-  local weekdays=(
-    sunday
-    monday
-    tuesday
-    wednesday
-    thursday
-    friday
-    saturday
-  )
-
-  local i=1
-
-  for ((; i<=${#weekdays[@]}; i++)); do
-    if [[ ${weekdays[i]:0:$#result} == ${result} ]]; then
-      result=${weekdays[i]}
-      break
-    fi
-  done
-
-  # Return if no match
-  if (( i > ${#weekdays[@]} )); then
-    return
-  fi
-
-  if $increase; then
-    if (( i == ${#weekdays[@]} )); then
-      i=1
-    else
-      i=$((i+1))
-    fi
-  else
-    if (( i == 1 )); then
-      i=${#weekdays[@]}
-    else
-      i=$((i-1))
-    fi
-  fi
-
-  # Abbreviation
-  if (( $#result == $#word )); then
-    result=${weekdays[i]}
-  else
-    result=${weekdays[i]:0:$#word}
-  fi
-
-  # Transform the case
-  if [[ $word =~ ^[A-Z]+$ ]]; then
-    result=${(U)result}
-  elif [[ $word =~ ^[A-Z] ]]; then
-    result=${(U)result:0:1}${result:1}
-  fi
-
-  echo $result 0 $#word
-}
-
-# Switch operator keyword
-function zvm_switch_operator() {
-  setopt local_options case_match
-  local MATCH MBEGIN MEND match mbegin mend
-  local word=$1
-  local increase=$2
-  local result=
-
-  case ${(L)word} in
-    '&&') result='||';;
-    '||') result='&&';;
-    '++') result='--';;
-    '--') result='++';;
-    '==') result='!=';;
-    '!=') result='==';;
-    '===') result='!==';;
-    '!==') result='===';;
-    '+') result='-';;
-    '-') result='*';;
-    '*') result='/';;
-    '/') result='+';;
-    'and') result='or';;
-    'or') result='and';;
-    *) return;;
-  esac
-
-  # Transform the case
-  if [[ $word =~ ^[A-Z]+$ ]]; then
-    result=${(U)result}
-  elif [[ $word =~ ^[A-Z] ]]; then
-    result=${(U)result:0:1}${result:1}
-  fi
-
-  # Since the `echo` command can not print the character
-  # `-`, here we use `printf` command alternatively.
-  printf "%s 0 $#word" "${result}"
-}
-
-# Switch month keyword
-function zvm_switch_month() {
-  setopt local_options case_match
-  local MATCH MBEGIN MEND match mbegin mend
-  local word=$1
-  local increase=$2
-  local result=${(L)word}
-  local months=(
-    january
-    february
-    march
-    april
-    may
-    june
-    july
-    august
-    september
-    october
-    november
-    december
-  )
-
-  local i=1
-
-  for ((; i<=${#months[@]}; i++)); do
-    if [[ ${months[i]:0:$#result} == ${result} ]]; then
-      result=${months[i]}
-      break
-    fi
-  done
-
-  # Return if no match
-  if (( i > ${#months[@]} )); then
-    return
-  fi
-
-  if $increase; then
-    if (( i == ${#months[@]} )); then
-      i=1
-    else
-      i=$((i+1))
-    fi
-  else
-    if (( i == 1 )); then
-      i=${#months[@]}
-    else
-      i=$((i-1))
-    fi
-  fi
-
-  #####################
-  # Abbreviation
-  local lastlen=0
-  local last="${zvm_switch_keyword_history[-1]}"
-  local funcmark="${funcstack[1]}:"
-  if [[ "$last" =~ "^${funcmark}" ]]; then
-    lastlen=$(($#last - $#funcmark))
-  fi
-
-  # Use cases:
-  #
-  #  May -> June
-  #  Apr -> May -> Jun
-  #  April -> May -> June
-  #  January -> Feb(Munual changing) -> Mar
-  #  Jan -> February(Munual changing) -> March
-  #
-  if [[ "$result" == "may" ]]; then
-    if (($lastlen == 3)); then
-      result=${months[i]:0:3}
-    else
-      result=${months[i]}
-    fi
-  else
-    if (($#word == 3)); then
-      result=${months[i]:0:3}
-    else
-      result=${months[i]}
-    fi
-  fi
-
-  #####################
-  # Transform the case
-  if [[ $word =~ ^[A-Z]+$ ]]; then
-    result=${(U)result}
-  elif [[ $word =~ ^[A-Z] ]]; then
-    result=${(U)result:0:1}${result:1}
-  fi
-
-  echo $result 0 $#word
 }
 
 # Whether zsh takes #rrggbb colours in highlight styles (zsh 5.7+)
