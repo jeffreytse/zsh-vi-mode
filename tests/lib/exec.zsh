@@ -111,6 +111,13 @@ zt_run_cases() {
 
 # --- Function test files --------------------------------------------------
 zt_run_functions() {
+  # (a syntax error would stop the file there, its tests after it unseen)
+  local err
+  if ! err=$(zsh -n $file 2>&1); then
+    ZT_DIAG=("syntax error: ${err:-?}")
+    zt_report syntax fail
+    return 0
+  fi
   source $file
   # Discover tests in definition order
   local -a tests

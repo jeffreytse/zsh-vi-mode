@@ -105,3 +105,35 @@ test_the_register_named_for_an_operator() {
   zs_keys 'w.'
   assert_eq "$zs_buffer" 'echo XY XY' ". with it too"
 }
+
+# --- the expression register (=), with ZVM_EXPRESSION_FUNC -------------
+
+test_the_expression_register() {
+  zs_reset 'echo ' 4 n
+  zs_keys '"=x<CR>p'
+  assert_eq "$zs_buffer" 'echo ' "no function: nothing (and Enter doesn't run the line)"
+  zs_eval 'ZVM_EXPRESSION_FUNC=test_expr
+test_expr() { [[ $1 == ok* ]] || { REPLY="bad: $1"; return 1; }; REPLY="<${1#ok}>"; }'
+  zs_reset 'echo ' 4 n
+  zs_mark
+  zs_type '"=ok'
+  assert_contains "$ZS_OUT" '=ok_' "read below the line, as : is"
+  zs_keys '1<CR>p'
+  assert_eq "$zs_buffer" 'echo <1>' "its value, for p"
+  zs_keys '"=<CR>P'
+  assert_eq "$zs_buffer" 'echo <1<1>>' "Enter on nothing: the last one again"
+  zs_keys '"=no<CR>p'
+  assert_eq "$zs_buffer" 'echo <1<1>>' "it failed: nothing"
+  zs_keys '"=ok2<Esc>p'
+  assert_eq "$zs_buffer" 'echo <1<1>>' "Esc cancels"
+  zs_reset 'echo ' 4 n
+  zs_keys '"=ok5<CR>2p.'
+  assert_eq "$zs_buffer" 'echo <5><5><5><5>' ". works it out again, as Vim's"
+  zs_reset 'a foo b' 2 n
+  zs_keys 'viw"=ok3<CR>p'
+  assert_eq "$zs_buffer" 'a <3> b' "in visual mode"
+  zs_reset 'x' 0 n
+  zs_keys ':s/x/<C-r>=ok4<CR>/<CR>'
+  assert_eq "$zs_buffer" '<4>' "<C-r>= on the : line"
+  zs_eval 'ZVM_EXPRESSION_FUNC='
+}

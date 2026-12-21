@@ -128,7 +128,7 @@ smile suddenly appeared on your face like regaining a good life.
 - 💡 Text Objects (A word, inner word, etc.).
 - 🔎 Searching history.
 - ❇️  Undo, Redo, Cut, Copy, Paste, and Delete.
-- 🗂️ Registers (`"a`–`"z`, `"A`–`"Z` to append, `"0`, `"1`–`"9`, `"-`, `"_`, `"+` and `"*`).
+- 🗂️ Registers (`"a`–`"z`, `"A`–`"Z` to append, `"0`, `"1`–`"9`, `"-`, `"_`, `"+` and `"*`; `"=` with the `calc` pack).
 - 🧱 Visual block mode (`ctrl-v`): insert, append or change on many lines at once.
 - #️⃣ Comment out lines with `gc{motion}` and `gcc`, as in Neovim.
 - 🪐 Better surrounds functionality (Add, Replace, Delete, Move Around, and Highlight).
@@ -1064,7 +1064,8 @@ On the command line, `Enter` runs it, `Esc` or `Ctrl-C` cancel it,
 `Backspace`, `Ctrl-W` and `Ctrl-U` delete, and `Up` and `Down` go through
 the command lines run before (those starting with what was typed). As in
 Vim, `Ctrl-R` inserts the word under the cursor (`Ctrl-R Ctrl-W`), the
-`WORD` (`Ctrl-R Ctrl-A`) or a register (`Ctrl-R "`, `Ctrl-R a`, `Ctrl-R +`).
+`WORD` (`Ctrl-R Ctrl-A`) or a register (`Ctrl-R "`, `Ctrl-R a`, `Ctrl-R +`;
+`Ctrl-R =` an expression, with the `calc` pack).
 E.g. to replace every `darkman` on the line, with the cursor on one:
 `:s/<C-r><C-w>/direnv/g`.
 
@@ -1391,8 +1392,15 @@ Widgets and operators can use the registers, as Vim's `getreg()`,
 - `zvm_register_name` puts in `REPLY` the register named for the key
   running now (`"x` before it), or `"` (the unnamed one) when none was;
   `.` repeats the change with it
+- `zvm_register_expression` reads an expression on a line below and
+  works it out into the `=` register (returning 1 when it was cancelled
+  or failed), for `zvm_register_get =`
 
-The names are those of Vim: `a`-`z`, `0`-`9`, `-`, `"`, `_`, `+` and `*`.
+The names are those of Vim: `a`-`z`, `0`-`9`, `-`, `"`, `_`, `+` and `*`,
+and `=` (read only). `"=` reads an expression on a line below, as `:` does,
+and an extension works it out: the function `ZVM_EXPRESSION_FUNC` names
+gets the expression, and puts its value in `REPLY` (or why it failed,
+returning 1), as the `calc` pack does.
 For example, `gs` saves the word under the cursor in the register named
 before it (`"ags`), then `"ap` puts it:
 
@@ -1513,7 +1521,9 @@ One job of each name runs at a time: starting another one with the same
 name cancels it, and so does `zvm_async_cancel [name]`. Leaving the line
 (Enter, `Ctrl-C`) cancels every job. Jobs started without `-n` all count
 as one name, so an extension should name its jobs (e.g. after itself):
-then other extensions' jobs don't cancel them.
+then other extensions' jobs don't cancel them. A cancelled job's callback
+never runs; its command is stopped at once (older zsh, such as 5.5, lets
+a function of yours run on until it ends).
 
 For example, `gA` in normal mode asks an AI tool to fix the command line
 (any command reading a prompt on its input works: `llm`, `ollama run
@@ -1561,7 +1571,7 @@ ZVM_PACKS=(argument exchange calc)
 | `argument` | `ia`/`aa` text objects for the arguments of a command, quotes and all (`cia`, `daa`) |
 | `exchange` | `cx{motion}` twice swaps two pieces of text, as vim-exchange |
 | `replace` | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
-| `calc` | `g={motion}` replaces arithmetic with its value (`1024*64` → `65536`) |
+| `calc` | a calculator: `= 2*(3+4)` + Enter, the expression register (`"=2*21<CR>p`, `Ctrl-R =` on the `:` line), `g={motion}` replaces arithmetic with its value |
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
 | `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging` |
 
@@ -1728,7 +1738,7 @@ Functions:
 | `zvm_define_command <Name> <function>` | add a `:` command |
 | `zvm_define_operator <keys> <function>` | add an operator, as Vim's `operatorfunc` and `g@` |
 | `zvm_repeatable [keys]` | let `.` repeat the widget running now |
-| `zvm_register_get <name>`, `zvm_register_set <name> <text> [char\|line]`, `zvm_register_name` | read and write registers, and the one named for the key running now |
+| `zvm_register_get <name>`, `zvm_register_set <name> <text> [char\|line]`, `zvm_register_name`, `zvm_register_expression` | read and write registers, the one named for the key running now, and read an expression for `=` |
 | `zvm_async [-n <name>] <callback> <command> [args...]`, `zvm_async_cancel [name]` | run a command in the background |
 | `zvm_whence <keymap> <keys>`, `zvm_whence :<Name>` | show what a key or command runs, and who defined it |
 | `zvm_debug_log <message>` | write to the debug log, when `ZVM_DEBUG` is on |
