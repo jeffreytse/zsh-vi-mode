@@ -7285,27 +7285,41 @@ function zvm_highlight() {
 
     # Remove old region highlight
     local rawhighlight=()
-    local i= j=
+    local h=
     if [[ -n $ZVM_REGION_HIGHLIGHT_MEMO ]]; then
       # Remove exactly our own (tagged) entries
       rawhighlight=("${(@)region_highlight:#*${ZVM_REGION_HIGHLIGHT_MEMO}}")
     else
       # Without memo support, match our entries by their range
-      for ((i=1; i<=${#region_highlight[@]}; i++)); do
-        local raw=true
-        local spl=(${(@s/ /)region_highlight[i]})
-        local pat="${spl[1]} ${spl[2]}"
-        for ((j=1; j<=${#ZVM_REGION_HIGHLIGHT[@]}; j++)); do
-          if [[ "$pat" == "${ZVM_REGION_HIGHLIGHT[j]:0:$#pat}" ]]; then
-            raw=false
-            break
-          fi
-        done
-        if $raw; then
-          rawhighlight+=("${region_highlight[i]}")
-        fi
+      local -A ours=()
+      for h in "${ZVM_REGION_HIGHLIGHT[@]}"; do
+        ours[${${(s: :)h}[1,2]}]=1
+      done
+      for h in "${region_highlight[@]}"; do
+        (( ${+ours[${${(s: :)h}[1,2]}]} )) || rawhighlight+=("$h")
       done
     fi
+
+    # One entry a character: zsh (5.9 too), redrawing the whole line
+    # (reset-prompt, as a mode change does), ends a bold character (a
+    # syntax highlighter's) with sgr0 and doesn't send the background
+    # again, so a selection over it lost its background after it; a new
+    # entry starts it again. (Where a highlighter puts bold is unknown
+    # here: it may highlight after us. Not for a long selection)
+    local -a split=() f=()
+    local r= rb= re=
+    for r in "${region[@]}"; do
+      f=(${=r})
+      rb=${f[1]} re=${f[2]} r=${${r#* }#* }
+      if (( re - rb > 1 && re - rb <= 512 )); then
+        for ((; rb < re; rb++)); do
+          split+=("$rb $(( rb + 1 )) $r")
+        done
+      else
+        split+=("$rb $re $r")
+      fi
+    done
+    region=("${split[@]}")
 
     # Assign new region highlight
     ZVM_REGION_HIGHLIGHT=("${region[@]}")
@@ -7880,6 +7894,17 @@ function zvm_select_vi_mode() {
   # This aspect provides you a moment to do something, such as
   # update the cursor, prompt and so on.
   zvm_exec_commands 'after_select_vi_mode'
+
+  # The selection's highlight before the reset-prompt's redraw (of the
+  # whole line), not after it by the redraw hook: drawn by zle's region
+  # alone, a bold character in it (a syntax highlighter's) ends its
+  # background there (see zvm_highlight), and the highlight set after
+  # changes nothing zsh would draw again
+  case $ZVM_MODE in
+    $ZVM_MODE_VISUAL|$ZVM_MODE_VISUAL_LINE|$ZVM_MODE_VISUAL_BLOCK)
+      zvm_highlight mode noredraw
+      ;;
+  esac
 
   # Stop postponing reset-prompt, and trigger it if asked. Always stop
   # it, otherwise every later reset-prompt in this line (e.g. from fzf

@@ -271,3 +271,55 @@ test_default_highlight_is_gray_without_a_foreground() {
   zs_stop
   setup_file
 }
+
+# A selection over a bold character of another plugin (a syntax
+# highlighter's): zsh, redrawing the whole line, ends the bold with sgr0
+# and doesn't send the background again; zvm has an entry for each
+# character, so the background comes back after it
+test_selection_over_another_plugins_bold() {
+  zs_eval 'bold_first() { region_highlight=("${(@)region_highlight:#0 1 *bold}" "0 1 fg=blue,bold") }
+autoload -Uz add-zle-hook-widget; add-zle-hook-widget line-pre-redraw bold_first'
+  zs_reset 'xa bc de' 7 n
+  zs_mark
+  zs_keys 'V'
+  local -a raw=(${zs_region_highlight_raw:#*fg=blue,bold})
+  assert_eq "${(j:|:)raw[1,2]}" "0 1 fg=white,bg=red$ZS_MEMO|1 2 fg=white,bg=red$ZS_MEMO"
+  assert_eq "$#raw" 8 "an entry for each character"
+  zvm_entries
+  reply=(${reply:#*fg=blue,bold})
+  assert_eq "${(j:|:)reply}" "0 8 fg=white,bg=red$ZS_MEMO" "(joined by the tests)"
+  # (V's redraw of the whole line, its prompt reset, then another one:
+  # after x, the background again)
+  local drawn=${ZS_OUT##*\$ }
+  assert_contains "$drawn" 'x' "V redraws the line"
+  assert_not_contains "$drawn" $'\e[0m\e[39ma' "V: a without the background"
+  zs_mark
+  zs_eval 'zle reset-prompt'
+  zs_sleep 0.2
+  drawn=${ZS_OUT##*\$ }
+  assert_contains "$drawn" 'x' "reset-prompt redraws the line"
+  assert_not_contains "$drawn" $'\e[0m\e[39ma' "reset-prompt: a without the background"
+  zs_keys '<Esc>'
+  zs_eval 'add-zle-hook-widget -d line-pre-redraw bold_first; region_highlight=()'
+}
+
+# The selection is highlighted before the mode switch's reset-prompt
+# redraws the whole line (not after, by the redraw hook: zle's region
+# alone is drawn then, which a bold character cuts short)
+test_selection_highlighted_before_the_prompt_reset() {
+  zs_eval 'reset_was=${widgets[reset-prompt]#user:}
+record_reset() {
+  print -r -- ${#${(M)region_highlight:#*bg=red*}} >> $ZT_DIR/at_reset
+  zle .reset-prompt -- "$@"
+}
+zle -N reset-prompt record_reset'
+  : > $ZS_DIR/at_reset
+  zs_reset 'abc def' 0 n
+  : > $ZS_DIR/at_reset
+  zs_keys 'V'
+  local -a at=(${(f)"$(<$ZS_DIR/at_reset)"})
+  assert_ne "${at[1]:-none}" none "the prompt reset"
+  assert_ne "${at[1]:-0}" 0 "highlighted when the prompt was reset"
+  zs_keys '<Esc>'
+  zs_eval 'zle -N reset-prompt $reset_was'
+}

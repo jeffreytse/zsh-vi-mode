@@ -21,6 +21,9 @@
 #   zs_buffer zs_cursor zs_mode zs_mark zs_region_active zs_cutbuffer
 #   zs_keymap zs_last_widget zs_redraw_hook
 #   zs_region_highlight (array) zs_v (assoc, see ZS_DUMP_VARS)
+# (zs_region_highlight with zvm's entries of one character each joined
+# into ranges again, see zs_join_highlight; zs_region_highlight_raw as
+# they are)
 # and ZS_OUT holds the raw terminal output since the last zs_mark.
 
 zmodload zsh/zpty zsh/datetime zsh/zselect 2>/dev/null
@@ -34,7 +37,7 @@ typeset -gi ZS_SEQ=0
 typeset -gi ZS_RESET_RESENT=0 ZS_DUMP_RESENT=0
 typeset -ga ZS_DUMP_VARS=() ZS_ENV=() ZS_POST_SETUP=()
 typeset -gA zs_v
-typeset -ga zs_region_highlight
+typeset -ga zs_region_highlight zs_region_highlight_raw
 typeset -g ZS_TERM=${ZS_TERM:-xterm-256color}
 # zvm tags its region_highlight entries with memo=zsh-vi-mode, which
 # zsh supports from 5.9 on; before that its entries carry no tag
@@ -257,6 +260,7 @@ zs_dump() {
     zs_wait 0.01
   done
   ZS_DUMP_RESENT=$extra
+  zs_join_highlight
   # On a busy machine the first ^T was only slow, not dropped, so the
   # extra ones are still queued. Wait for them to be answered: left in
   # the queue, they would sit ahead of the next keys the test sends and
@@ -270,6 +274,28 @@ zs_dump() {
     done
   fi
   ZS_SEQ=$zs_seq
+}
+
+# zvm highlights a selection with an entry for each character (see
+# zvm_highlight): join entries next to each other in the same style back
+# into one, for the tests to compare ranges
+zs_join_highlight() {
+  zs_region_highlight_raw=("${zs_region_highlight[@]}")
+  local -a joined=() f=() g=()
+  local h=
+  for h in "${zs_region_highlight[@]}"; do
+    f=(${=h})
+    if (( $#joined )); then
+      g=(${=joined[-1]})
+      if [[ ${g[1]} == <-> && ${f[1]} == ${g[2]} &&
+        ${${joined[-1]#* }#* } == ${${h#* }#* } ]]; then
+        joined[-1]="${g[1]} ${f[2]} ${${h#* }#* }"
+        continue
+      fi
+    fi
+    joined+=("$h")
+  done
+  zs_region_highlight=("${joined[@]}")
 }
 
 # zs_eval <code>  -- run code inside a widget, then read state
