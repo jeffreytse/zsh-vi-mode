@@ -1050,6 +1050,9 @@ In `Normal mode`, `:` opens a command line, as Vim's Ex commands:
   to `\9` its groups and `\r` a new line.
 - `:{N}` goes to the line `N` (`:$` to the last one), and `:q` abandons the
   line.
+- `:cd dir` changes the directory, the line being typed kept and the prompt
+  redrawn (`:cd` goes home, `:cd -` back), and `:pwd` shows it. The `jump`
+  pack adds keywords to it.
 - Commands take a range of lines: `:2,3s/a/b/`, `:%s/a/b/g` (every line),
   `:.,$w file`, `:.+1s/a/b/`. With a count, `3:` starts with `.,.+2`
   (three lines); in `Visual mode`, `:` starts with `'<,'>` (the lines of the
@@ -1572,6 +1575,7 @@ ZVM_PACKS=(argument exchange calc)
 | `replace` | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
 | `calc` | a calculator: `= 2*(3+4)` + Enter, the expression register (`"=2*21<CR>p`, `Ctrl-R =` on the `:` line), `g={motion}` replaces arithmetic with its value |
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
+| `jump` | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |
 | `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging` |
 
 A pack added in a running shell (`ZVM_PACKS+=(case)`) loads at the next
@@ -1739,6 +1743,7 @@ Functions:
 | `zvm_repeatable [keys]` | let `.` repeat the widget running now |
 | `zvm_register_get <name>`, `zvm_register_set <name> <text> [char\|line]`, `zvm_register_name`, `zvm_register_expression` | read and write registers, the one named for the key running now, and read an expression for `=` |
 | `zvm_async [-n <name>] <callback> <command> [args...]`, `zvm_async_cancel [name]` | run a command in the background |
+| `zvm_cd <directory>` | change the directory from a widget: the prompt shows it, the line stays |
 | `zvm_whence <keymap> <keys>`, `zvm_whence :<Name>` | show what a key or command runs, and who defined it |
 | `zvm_debug_log <message>` | write to the debug log, when `ZVM_DEBUG` is on |
 | `zvm_select_vi_mode <mode> [reset-prompt]` | switch the vi mode (one of the `ZVM_MODE_*` values) |
@@ -1754,6 +1759,7 @@ Variables:
 | `ZVM_DISABLED_EXTENSIONS`, `ZVM_EXTENSIONS_DIR`, `ZVM_QUIET_CONFLICTS` | which extensions load, from where, and conflict warnings |
 | `ZVM_DEBUG`, `ZVM_DEBUG_FILE` | the key trace |
 | `zvm_switch_keyword_handlers` | the `Ctrl-A`/`Ctrl-X` handlers |
+| `ZVM_EXPRESSION_FUNC`, `ZVM_CD_FUNC` | the functions an extension gives for the `=` register and for `:cd` |
 | the options documented in [Configuration](#configuration-function) | settings |
 
 Hooks, each a function you define or an array of commands:

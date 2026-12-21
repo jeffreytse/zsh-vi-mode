@@ -384,3 +384,67 @@ test_command_lists_the_user_commands() {
   assert_contains "$ZS_OUT" 'Upper  upper_cmd'
   assert_not_contains "$ZS_OUT" 'Fail  fail_cmd' "only the names starting with the argument"
 }
+
+# :cd as Vim's (home, -, a directory, ~ and parameters), the line kept,
+# the prompt's hooks run; :pwd
+test_cd_and_pwd() {
+  # (PWD has no // as ZS_DIR may, from TMPDIR)
+  local d=${ZS_DIR//\/\//\/}
+  mkdir -p $ZS_DIR/cd1/sub $ZS_DIR/cd2
+  zs_eval 'cd_pre() { print -r -- "pre $PWD" >> $ZT_DIR/pre }; precmd_functions+=(cd_pre)
+here() { print -r -- $PWD > $ZT_DIR/out }'
+  : > $ZS_DIR/pre
+  zs_reset 'echo hi' 2 n
+  ex 'cd $ZT_DIR/cd1'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d/cd1" ":cd {dir}"
+  assert_eq "$zs_buffer" 'echo hi' "the line kept"
+  assert_contains "$(<$ZS_DIR/pre)" "pre $d/cd1" "the prompt's hooks run"
+  ex 'cd sub'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d/cd1/sub" "a relative one"
+  ex 'cd -'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d/cd1" ":cd -"
+  ex 'cd ~/cd2'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d/cd2" "~ (HOME is the session's dir)"
+  ex 'cd'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d" ":cd: home"
+  ex 'cd nowhere'
+  assert_contains "$ZS_OUT" 'E344: Can'"'"'t find directory "nowhere"'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d" "where it was"
+  ex 'cd a b'
+  assert_contains "$ZS_OUT" 'E172: Only one directory name allowed'
+  ex 'cd cd1'
+  ex 'pwd'
+  assert_contains "$ZS_OUT" 'cd1' "the directory shown"
+  zs_eval 'precmd_functions=(${precmd_functions:#cd_pre}); builtin cd'
+}
+
+# ZVM_CD_FUNC (an extension's) chooses the directory of :cd first
+test_cd_func() {
+  local d=${ZS_DIR//\/\//\/}
+  mkdir -p $ZS_DIR/cdf
+  zs_eval 'here() { print -r -- $PWD > $ZT_DIR/out }
+pick_dir() {
+  case $1 in
+    x) REPLY=$ZT_DIR/cdf;;
+    bad) REPLY="no such: $1"; return 1;;
+    *) return 2;;
+  esac
+}
+ZVM_CD_FUNC=pick_dir; builtin cd'
+  zs_reset '' 0 n
+  ex 'cd x'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d/cdf" "chosen by it"
+  ex 'cd bad'
+  assert_contains "$ZS_OUT" 'no such: bad' "its reason"
+  ex 'cd'
+  zs_eval here
+  assert_eq "$(<$ZS_DIR/out)" "$d" "left to :cd"
+  zs_eval 'ZVM_CD_FUNC='
+}

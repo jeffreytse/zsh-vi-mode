@@ -1,6 +1,6 @@
 ---
 title: "Packs"
-description: "Extensions that come with zsh-vi-mode, loaded when you turn them on: argument text objects, exchange, replace with a register, arithmetic, case conversion and keyword cycling."
+description: "Extensions that come with zsh-vi-mode, loaded when you turn them on: argument text objects, exchange, replace with a register, arithmetic, case conversion, directory jumps and keyword cycling."
 ---
 
 # Packs
@@ -18,6 +18,7 @@ part of the [public API](/reference/api), like the
 | [replace](#replace) | an operator, the registers |
 | [calc](#calc) | line hooks, an operator, the expression register |
 | [case](#case) | several operators, one function |
+| [jump](#jump) | keys, `:cd` (`ZVM_CD_FUNC`), zsh's `chpwd` hook |
 | [switch](#switch) | a keyword switch handler, driven by data |
 
 ## argument: text objects for arguments {#argument}
@@ -167,6 +168,63 @@ It shows several operators sharing one function, which tells them apart
 by their keys (`ZVM_OP_KEYS`).
 
 <<< ../../packs/case/case.plugin.zsh
+
+## jump: go to the directories you use {#jump}
+
+Directories from normal mode and `:cd`, the line being typed kept:
+
+- `Ctrl-O` and `Ctrl-I` go back and forward through the directories of the
+  shell, as Vim's jump list (`3 Ctrl-O`: three back). Going to a new one
+  drops those after where you were, as in Vim.
+- `gf` goes to the directory under the cursor; on a file, it opens it with
+  `$EDITOR`, as Vim's `gf`.
+- `:cd {keywords}` goes to the best directory you have been to whose path
+  has the keywords in order, the last one in its name: `:cd proj api` goes
+  to `~/work/project/api`. Best is most used, and lately: the last hour
+  counts four times, the last day twice. The keywords match whatever their
+  case, unless one has a capital; a `/` in the last one matches the last
+  parts of the path (`:cd project/api`). A directory that exists is gone to
+  as it is.
+- `:cd` alone picks one of them (HOME first, then the best), `:cd -` one of
+  the latest, `:cd ..` one of the parents.
+
+Picking uses [fzf](https://github.com/junegunn/fzf) when it is installed,
+or the command in `ZVM_JUMP_FILTER` (it reads the directories, one a line,
+and prints the one picked); else a numbered list shows under the line,
+and its key goes there.
+
+The directories are kept in a file, a line each, as you go to them (with
+`cd` too; in the background, so that a `cd` never waits on it). Their ranks shrink as they add up, so that directories not used
+any more are forgotten; one that is gone is forgotten when found.
+
+| Option | Default | |
+| --- | --- | --- |
+| `ZVM_JUMP_FILE` | `~/.local/share/zsh-vi-mode/jump` | where the directories are kept (under `XDG_DATA_HOME` when set) |
+| `ZVM_JUMP_FILTER` | fzf's, when installed | the command picking a directory |
+| `ZVM_JUMP_IGNORE` | none | patterns of directories not kept, e.g. `('/tmp/*' '*/node_modules/*')`; HOME and `/` never are |
+| `ZVM_JUMP_COMMAND` | none | shell commands to define, e.g. `z` (see below) |
+
+At the prompt, `ZVM_JUMP_COMMAND=z` defines two commands:
+
+- `z proj api` goes to the best directory for the keywords. Otherwise `z`
+  works as `cd`: `z` alone goes home, and `z dir`, `z ..`, `z -` and
+  `z -P dir` are `cd`'s. `cd` itself is left as it is.
+- `zi [keywords]` picks one of the directories (of those the keywords
+  match), best first.
+- `Tab` after `z` completes the directories `cd` would, then the best
+  ones for the word.
+
+Coming from another tool, add its history once: `zvm_jump_import file`
+reads `path|rank|time` lines (the format of a common data file), and
+`zvm_jump_import -` reads `score path` lines from its input, such as a
+tool's list of directories with their scores. Ranks add up, and
+directories that are gone are left out.
+
+It shows keys bound in normal mode, `:cd`'s `ZVM_CD_FUNC` (it gets the
+arguments and chooses the directory) with `zvm_cd`, and zsh's `chpwd`
+hook.
+
+<<< ../../packs/jump/jump.plugin.zsh
 
 ## switch: words with Ctrl-A {#switch}
 
