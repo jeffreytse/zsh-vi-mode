@@ -509,6 +509,11 @@ typeset -ga ZVM_EX_HISTORY ZVM_EX_VISUAL
 # The user commands of `:` (zvm_define_command): name -> function
 typeset -gA ZVM_EX_USER_COMMANDS
 
+# The expression register (=): the function working out its expressions,
+# given by an extension (the calc pack), and the expressions read
+typeset -g ZVM_EXPRESSION_FUNC=${ZVM_EXPRESSION_FUNC-}
+typeset -ga ZVM_EXPRESSION_HISTORY
+
 # Extensions (see zvm_load_extensions). Set by extensions and the user,
 # maybe before this file is sourced (typeset keeps their values):
 #   ZVM_EXTENSIONS            "name version setup-function [min-version]"
@@ -857,14 +862,24 @@ function zvm_async_cancel_job() {
   zvm_async_forget $job
   zvm_debug_log "async: cancelled ${job#:} (fd $fd, pid $pid)"
   if (( pid )); then
-    # Its processes, the command's own too, found by their parents (the
-    # job may have no process group of its own, e.g. zsh 5.3)
-    local -a reply=()
-    zvm_async_processes $pid
-    # By the kill program: zsh 5.3's builtin doesn't reach them
-    local kill=${commands[kill]:-kill}
-    $kill -TERM $reply 2>/dev/null || kill -TERM $reply 2>/dev/null
-    zvm_debug_log "async: killed $reply"
+    if zvm_zsh_is_at_least 5 7; then
+      # Its subshell only, which kills what it started itself (its TERM
+      # trap): finding those here (pgrep, some 35 ms a call on macOS)
+      # would hold up each key of a line that cancels a job as it changes
+      kill -TERM $pid 2>/dev/null ||
+        ${commands[kill]:-kill} -TERM $pid 2>/dev/null
+      zvm_debug_log "async: killed $pid"
+    else
+      # Older zsh runs the subshell's trap only when the command it waits
+      # for ends: its processes, the command's own too, found here by
+      # their parents (the job has no process group of its own)
+      local -a reply=()
+      zvm_async_processes $pid
+      # By the kill program: zsh 5.3's builtin doesn't reach them
+      local kill=${commands[kill]:-kill}
+      $kill -TERM $reply 2>/dev/null || kill -TERM $reply 2>/dev/null
+      zvm_debug_log "async: killed $reply"
+    fi
   fi
   zle -F $fd 2>/dev/null
   exec {fd}<&-
@@ -2102,14 +2117,20 @@ function zvm_vi_kill_eol() {
 # Name the register for the next command (", then its name): a-z, A-Z
 # to append to a-z, 0 (the last yank), 1-9 (the last deletes), - (the
 # last delete within a line), _ (the black hole), + and * (the system
-# clipboard) and " (the unnamed one). A count typed before it still
-# counts for the command.
+# clipboard), " (the unnamed one) and = (an expression, worked out, with
+# an extension that gives ZVM_EXPRESSION_FUNC). A count typed before it
+# still counts for the command.
 function zvm_vi_set_register() {
   local key=
   read -k 1 key || return 1
   case $key in
     [a-zA-Z0-9_+*-]) ZVM_REGISTER=$key;;
     '"') ZVM_REGISTER=;;
+    =)
+      ZVM_REGISTER=
+      zvm_register_expression || return 1
+      ZVM_REGISTER==
+      ;;
     *) ZVM_REGISTER=; return 1;;
   esac
   ZVM_REGISTER_AGE=0 ZVM_REGISTER_USED= ZVM_REGISTER_SAVED=$CUTBUFFER
@@ -2187,6 +2208,39 @@ function zvm_register_append() {
   ZVM_REGISTERS[$1]=$old$new
 }
 
+# The expression register (=), as Vim's: an expression read on the line
+# below (as : is; Up and Down for the ones before, Enter on nothing for
+# the last one again), worked out by the function ZVM_EXPRESSION_FUNC
+# names, its value in ZVM_REGISTERS[=]. Return 1 when cancelled, without
+# such a function, or when it fails (its reason shown). The function
+# gets the expression, and puts its value in REPLY, or its reason for
+# failing (returning 1) - as the calc pack's does. Public: a widget can
+# read an expression with it, then take its value with zvm_register_get =
+#   zvm_register_expression
+function zvm_register_expression() {
+  local REPLY= expr=
+  # (read even without such a function: the keys typed are for it)
+  zvm_ex_read -p = -h ZVM_EXPRESSION_HISTORY || return 1
+  expr=$REPLY
+  if [[ -z $ZVM_EXPRESSION_FUNC ]] ||
+    (( ! ${+functions[$ZVM_EXPRESSION_FUNC]} )); then
+    zle -M "no expression register: no extension works out expressions"
+    return 1
+  fi
+  if [[ -z ${expr//[[:space:]]/} ]]; then
+    expr=${ZVM_EXPRESSION_HISTORY[-1]-}
+    [[ -n $expr ]] || return 1
+  elif [[ $expr != "${ZVM_EXPRESSION_HISTORY[-1]-}" ]]; then
+    ZVM_EXPRESSION_HISTORY+=("$expr")
+  fi
+  REPLY=
+  if ! $ZVM_EXPRESSION_FUNC "$expr"; then
+    zle -M "${REPLY:-the expression failed}"
+    return 1
+  fi
+  ZVM_REGISTERS[=]=$REPLY
+}
+
 # The register named for the command running now ("x before its keys),
 # for a widget or operator of yours to use, as Vim's v:register: in REPLY,
 # " (the unnamed one) when none was named. It is used then: . repeats the
@@ -2210,7 +2264,7 @@ function zvm_register_get() {
     _) ;;
     # (keeping a last newline: the clipboard has lines then)
     [+*]) text=$(zvm_clipboard_get; print -n x); text=${text%x};;
-    [a-zA-Z0-9-]) text=${ZVM_REGISTERS[${(L)name}]};;
+    [a-zA-Z0-9=-]) text=${ZVM_REGISTERS[${(L)name}]};;
     *)
       print -u2 -r -- "usage: zvm_register_get <register>"
       return 2
@@ -5438,17 +5492,28 @@ function zvm_ex_cursor_word() {
 # Down go through the command lines run before that start with what was
 # typed. Ctrl-R inserts a register (Ctrl-R ", Ctrl-R a...), the word under
 # the cursor (Ctrl-R Ctrl-W) or the WORD (Ctrl-R Ctrl-A), as in Vim. The
-# line in REPLY.
-#   zvm_ex_read [text]
+# line in REPLY. Another prompt than : (-p) and another history than the
+# command lines' (-h, the name of an array) make it read other lines the
+# same way, such as the expression of Ctrl-R = (the calc pack).
+#   zvm_ex_read [-p prompt] [-h history] [text]
 function zvm_ex_read() {
   setopt localoptions extendedglob
+  local prompt=: histname=ZVM_EX_HISTORY
+  while [[ $1 == -[ph] ]]; do
+    case $1 in
+      -p) prompt=$2;;
+      -h) histname=$2;;
+    esac
+    shift 2
+  done
+  local -a history_=("${(@P)histname}")
   local input=$1 typed=$1 key= k= i=
   local ZVM_REGISTER= ZVM_REGISTER_USED=
-  local -i hist=$(( $#ZVM_EX_HISTORY + 1 )) n
+  local -i hist=$(( $#history_ + 1 )) n
   while :; do
     # (zle -R: shown now, zle only writes it out when it redraws, and
     # where it expects it to be, below the line)
-    zle -M ":${input}_"
+    zle -M "${prompt}${input}_"
     zle -R
     read -k 1 key || return 1
     case $key in
@@ -5463,24 +5528,24 @@ function zvm_ex_read() {
           return 1
         fi
         read -t $ZVM_ESCAPE_KEYTIMEOUT -k 1 k
-        (( hist > $#ZVM_EX_HISTORY )) && typed=$input
+        (( hist > $#history_ )) && typed=$input
         case $k in
           A)
             for (( n = hist - 1; n > 0; n-- )); do
-              [[ ${ZVM_EX_HISTORY[n]} == ${(b)typed}* ]] || continue
-              hist=$n input=${ZVM_EX_HISTORY[n]}
+              [[ ${history_[n]} == ${(b)typed}* ]] || continue
+              hist=$n input=${history_[n]}
               break
             done
             ;;
           B)
-            for (( n = hist + 1; n <= $#ZVM_EX_HISTORY; n++ )); do
-              [[ ${ZVM_EX_HISTORY[n]} == ${(b)typed}* ]] && break
+            for (( n = hist + 1; n <= $#history_; n++ )); do
+              [[ ${history_[n]} == ${(b)typed}* ]] && break
             done
             hist=$n
-            if (( n > $#ZVM_EX_HISTORY )); then
+            if (( n > $#history_ )); then
               input=$typed
             else
-              input=${ZVM_EX_HISTORY[n]}
+              input=${history_[n]}
             fi
             ;;
         esac
@@ -5497,7 +5562,7 @@ function zvm_ex_read() {
       $'\x16') read -k 1 k && input+=$k;;
       $'\x12')
         # (shown as Vim does while it waits for the register)
-        zle -M ":${input}\""
+        zle -M "${prompt}${input}\""
         zle -R
         read -k 1 k || return 1
         REPLY=
@@ -5509,6 +5574,11 @@ function zvm_ex_read() {
             zvm_register_content
             # (no newline a line's text ends with: it would run the line)
             REPLY=${REPLY%$'\n'}
+            ;;
+          =)
+            # (an expression, read below as this line is, then its value)
+            REPLY=
+            zvm_register_expression && REPLY=${ZVM_REGISTERS[=]}
             ;;
         esac
         input+=$REPLY
@@ -6546,6 +6616,9 @@ function zvm_repeat_change() {
     ZVM_CHANGE_KEYS=\"$(( ${ZVM_CHANGE_KEYS[2]} + 1 ))${ZVM_CHANGE_KEYS:2}
   fi
   local keys=$count$ZVM_CHANGE_KEYS
+  # One naming the expression register works out its last expression
+  # again (Enter on an empty = line), as in Vim
+  [[ $ZVM_CHANGE_KEYS == \"=* ]] && keys=${keys/\"=/\"=$'\r'}
   if $ZVM_CHANGE_ENTERS_INSERT; then
     ZVM_REPLAY_TEXT=$ZVM_CHANGE_TEXT ZVM_REPLAY_DELETED=$ZVM_CHANGE_DELETED
     keys+=${(g:ce:)ZVM_REPLAY_INSERT_KEY}${(g:ce:)ZVM_REPLAY_EXIT_KEY}

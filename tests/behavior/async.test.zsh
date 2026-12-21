@@ -118,6 +118,29 @@ test_another_job_cancels_the_first() {
   assert_eq "${zs_v[got]}" '0:second' "the first one never calls back"
 }
 
+test_a_cancel_does_not_wait() {
+  # (a slow pgrep, as macOS's is: the shell must not wait for it, the
+  # job's subshell finds its processes itself; before zsh 5.7 the shell
+  # does, its trap waiting for the command)
+  autoload -Uz is-at-least
+  is-at-least 5.7 || { skip "zsh before 5.7 finds the job's processes itself"; return; }
+  mkdir -p $ZS_DIR/slowbin
+  print -r -- "#!/bin/sh
+sleep 0.5; exec $commands[pgrep] \"\$@\"" > $ZS_DIR/slowbin/pgrep
+  chmod +x $ZS_DIR/slowbin/pgrep
+  zs_reset 'abc' 3 i
+  zs_eval "path=($ZS_DIR/slowbin \$path); hash -r; got=
+zvm_async msg_cb slow_fn 30; pid=\$ZVM_ASYNC_PID
+zmodload zsh/datetime; local -F t=\$EPOCHREALTIME
+zvm_async msg_cb print second
+pid2=\$(( (EPOCHREALTIME - t) * 1000 ))
+path=(\${path:#$ZS_DIR/slowbin}); hash -r"
+  assert_true test "${zs_v[pid2]%.*}" -lt 300
+  assert_true ends ${zs_v[pid]}
+  wait_got
+  assert_eq "${zs_v[got]}" '0:second'
+}
+
 test_the_line_ending_cancels_it() {
   zs_reset 'abc' 3 i
   # (a job outliving any slow machine's new line)
