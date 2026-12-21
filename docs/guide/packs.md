@@ -7,9 +7,10 @@ description: "Extensions that come with zsh-vi-mode, loaded when you turn them o
 
 <!--@include: ../../README.md#packs-->
 
-Each pack is a complete extension, under a hundred lines, and shows a
-part of the [public API](/reference/api), like the
-[example extensions](/guide/example-extensions):
+Each pack is a complete extension, and shows a part of the
+[public API](/reference/api), like the
+[example extensions](/guide/example-extensions). Its source is under its
+section, folded:
 
 | Pack | What it shows |
 | --- | --- |
@@ -33,7 +34,11 @@ It shows text objects: widgets that select text by setting `MARK` and
 `CURSOR`, bound in operator pending mode (`viopp`) and visual mode. The
 shell's own parser (`${(z)}`) does the hard part.
 
+::: details Source: packs/argument/argument.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/argument/argument.plugin.zsh)
+
 <<< ../../packs/argument/argument.plugin.zsh
+:::
 
 ## exchange: swap two pieces of text {#exchange}
 
@@ -45,7 +50,11 @@ It shows an operator that keeps state between two uses, and the
 `line_change` and `line_init` hooks forgetting it when it no longer
 holds.
 
+::: details Source: packs/exchange/exchange.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/exchange/exchange.plugin.zsh)
+
 <<< ../../packs/exchange/exchange.plugin.zsh
+:::
 
 ## replace: replace text with a register {#replace}
 
@@ -56,7 +65,11 @@ keeps its text, so you can replace again and again.
 It shows `zvm_define_operator` and the register API (`zvm_register_name`,
 `zvm_register_get`); `.` repeats it, with the same register.
 
+::: details Source: packs/replace/replace.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/replace/replace.plugin.zsh)
+
 <<< ../../packs/replace/replace.plugin.zsh
+:::
 
 ## calc: a calculator on the command line {#calc}
 
@@ -156,7 +169,11 @@ zsh's own hooks (`zshaddhistory`, `precmd`), an operator
 (`zvm_define_operator`), and the expression register
 (`ZVM_EXPRESSION_FUNC`).
 
+::: details Source: packs/calc/calc.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/calc/calc.plugin.zsh)
+
 <<< ../../packs/calc/calc.plugin.zsh
+:::
 
 ## case: convert names {#case}
 
@@ -167,7 +184,11 @@ gives `MY_API_KEY`, and `crkiW` on `--dry_run` gives `--dry-run`.
 It shows several operators sharing one function, which tells them apart
 by their keys (`ZVM_OP_KEYS`).
 
+::: details Source: packs/case/case.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/case/case.plugin.zsh)
+
 <<< ../../packs/case/case.plugin.zsh
+:::
 
 ## jump: go to the directories you use {#jump}
 
@@ -224,7 +245,11 @@ It shows keys bound in normal mode, `:cd`'s `ZVM_CD_FUNC` (it gets the
 arguments and chooses the directory) with `zvm_cd`, and zsh's `chpwd`
 hook.
 
+::: details Source: packs/jump/jump.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/jump/jump.plugin.zsh)
+
 <<< ../../packs/jump/jump.plugin.zsh
+:::
 
 ## switch: words with Ctrl-A {#switch}
 
@@ -260,4 +285,8 @@ zvm_after_init_commands+=('ZVM_SWITCH_GROUPS=(${ZVM_SWITCH_GROUPS:#(y n|t f)})')
 It shows a handler for the keyword switches (`zvm_switch_keyword_handlers`),
 which works with counts and `.` like the numbers.
 
+::: details Source: packs/switch/switch.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/switch/switch.plugin.zsh)
+
 <<< ../../packs/switch/switch.plugin.zsh
+:::
