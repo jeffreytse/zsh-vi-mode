@@ -19,6 +19,7 @@ major release.
 | A `:` command, with a range, `!` and arguments | `zvm_define_command` |
 | Text from or into a register, or the one named (`"x`) | `zvm_register_get`, `zvm_register_set`, `zvm_register_name` |
 | Expressions for the `=` register (`"=`, `Ctrl-R =` on the `:` line) | `ZVM_EXPRESSION_FUNC`; `zvm_register_expression` to read one |
+| Where `:cd` goes, or a widget that changes the directory | `ZVM_CD_FUNC`; `zvm_cd` |
 | Something to run when zsh-vi-mode starts, the mode changes, or a line starts, changes or is accepted | the hooks |
 | A new kind of keyword for `Ctrl-A`/`Ctrl-X` | `zvm_switch_keyword_handlers` |
 | Slow work, such as an AI tool | `zvm_async` |

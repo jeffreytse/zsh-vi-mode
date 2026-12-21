@@ -35,6 +35,7 @@ with `ZVM_PACKS=(argument calc)`: see [Packs](/guide/packs).
 | [replace](/guide/packs#replace) | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
 | [calc](/guide/packs#calc) | a calculator: `= 2*(3+4)` + Enter, the expression register (`"=2*21<CR>p`, `Ctrl-R =` on the `:` line), `g={motion}` replaces arithmetic with its value |
 | [case](/guide/packs#case) | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
+| [jump](/guide/packs#jump) | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |
 | [switch](/guide/packs#switch) | `Ctrl-A`/`Ctrl-X` also switch words: `true`→`false`, `&&`→`\|\|`, weekdays, months, `GET`→`POST`, `dev`→`staging` |
 
 ## Examples

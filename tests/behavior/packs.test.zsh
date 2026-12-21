@@ -1,13 +1,13 @@
 # The packs (packs/), turned on with ZVM_PACKS: argument (the ia and aa
 # text objects), calc (= lines, "= and g= work out arithmetic), case
 # (crs, crc, crk, cru convert names), exchange (cx{motion} swaps two
-# texts), replace (gr{motion} replaces text with a register) and switch
+# texts), jump (directories: tested in jump.test.zsh), replace (gr{motion} replaces text with a register) and switch
 # (Ctrl-A and Ctrl-X cycle words such as GET and POST); and how they are
 # loaded
 
 source $ZT_ROOT/tests/lib/session.zsh
 
-PACKS=(argument calc case exchange replace switch)
+PACKS=(argument calc case exchange jump replace switch)
 
 setup_file() {
   ZS_DUMP_VARS=(out)

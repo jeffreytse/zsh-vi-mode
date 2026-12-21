@@ -514,6 +514,10 @@ typeset -gA ZVM_EX_USER_COMMANDS
 typeset -g ZVM_EXPRESSION_FUNC=${ZVM_EXPRESSION_FUNC-}
 typeset -ga ZVM_EXPRESSION_HISTORY
 
+# The function choosing the directory of `:cd`, given by an extension
+# (the jump pack; see zvm_ex_cd)
+typeset -g ZVM_CD_FUNC=${ZVM_CD_FUNC-}
+
 # Extensions (see zvm_load_extensions). Set by extensions and the user,
 # maybe before this file is sourced (typeset keeps their values):
 #   ZVM_EXTENSIONS            "name version setup-function [min-version]"
@@ -5938,11 +5942,71 @@ function zvm_ex_run() {
     q|quit)
       zle send-break
       ;;
+    cd|chd|chdir)
+      local -a args
+      [[ -n ${arg//[[:space:]]/} ]] && args=("${(@Q)${(z)arg}}")
+      zvm_ex_cd "${args[@]}"
+      ;;
+    pw|pwd)
+      zle -M "${(D)PWD}"
+      ;;
     *)
       zle -M "E492: Not an editor command: ${1##[[:space:]:]#}"
       return 1
       ;;
   esac
+}
+
+# Change the directory from a widget, as `cd` would at the prompt: the
+# prompt shows it at once (its precmd hooks run, then reset-prompt),
+# the line being typed stays. Return 1 with the reason shown when it
+# can't (Vim's E344)
+#   zvm_cd <directory>
+function zvm_cd() {
+  local dir=$1 f=
+  if [[ ! -d $dir ]]; then
+    zle -M "E344: Can't find directory \"$dir\""
+    return 1
+  fi
+  if ! builtin cd -- "$dir" >/dev/null 2>&1; then
+    zle -M "E472: Command failed (cd $dir)"
+    return 1
+  fi
+  # (zsh-vi-mode's own precmd hooks are for a new prompt only)
+  for f in precmd $precmd_functions; do
+    [[ $f != zvm_* ]] && (( ${+functions[$f]} )) && $f
+  done
+  zle reset-prompt
+  return 0
+}
+
+# :cd as Vim's: no directory goes home, - to the last one, else to the
+# directory (~ and parameters expanded, as :w's file). ZVM_CD_FUNC, when
+# an extension sets it, chooses first: it gets the arguments and puts a
+# directory in REPLY (return 0), fails with its reason in REPLY (return
+# 1), or leaves it to :cd (return 2)
+#   zvm_ex_cd [arguments...]
+function zvm_ex_cd() {
+  local REPLY= dir=
+  if [[ -n $ZVM_CD_FUNC ]] && (( ${+functions[$ZVM_CD_FUNC]} )); then
+    $ZVM_CD_FUNC "$@"
+    case $? in
+      0) zvm_cd "$REPLY"; return;;
+      1) [[ -n $REPLY ]] && zle -M "$REPLY"; return 1;;
+    esac
+  fi
+  case $# in
+    0) dir=$HOME;;
+    1)
+      case $1 in
+        -) dir=$OLDPWD;;
+        *) dir=${~${(e)1}};;
+      esac
+      ;;
+    *) zle -M "E172: Only one directory name allowed"; return 1;;
+  esac
+  [[ -n $dir ]] || { zle -M "E186: No previous directory"; return 1; }
+  zvm_cd "$dir"
 }
 
 # `:` in normal and visual mode: read a command line and run it. From
