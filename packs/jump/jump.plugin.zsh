@@ -75,6 +75,8 @@ function zvm_jump_load() {
     lines=(${(f)"$(<$ZVM_JUMP_FILE)"})
   fi
   lines=(${(M)lines:#[0-9.]##\|[0-9]##\|/*})
+  # (none: zsh before 5.4 zips two empty arrays into one empty word)
+  (( $#lines )) || return 0
   local -a dirs=("${(@)lines#[^|]#\|[^|]#\|}")
   local -a values=("${(@M)lines##[^|]#\|[^|]#}")
   ZVM_JUMP_DIRS=("${(@)dirs:^values}")
@@ -87,6 +89,10 @@ function zvm_jump_forget() {
   setopt localoptions extendedglob
   local -a gone=("$@") dirs=("${(@k)ZVM_JUMP_DIRS}")
   dirs=("${(@)dirs:|gone}")
+  if (( ! $#dirs )); then
+    ZVM_JUMP_DIRS=()
+    return
+  fi
   local -a values=("${(@)dirs/(#m)*/${ZVM_JUMP_DIRS[$MATCH]}}")
   ZVM_JUMP_DIRS=("${(@)dirs:^values}")
 }

@@ -111,3 +111,16 @@ garbage" > $T/old
   assert_not_contains "$db" "gone" "not one gone"
   assert_false zvm_jump_import $T/nothing
 }
+
+# An empty file, and all of them forgotten (zsh before 5.4 zipped two
+# empty arrays into one empty word, which no associative array takes)
+test_none_kept() {
+  : >| $ZVM_JUMP_FILE
+  assert_eq "$(zvm_jump_load 2>&1; print ${#ZVM_JUMP_DIRS})" 0 "an empty file"
+  zvm_jump_add $HOME/code/Api
+  assert_eq "$(<$ZVM_JUMP_FILE)" "1.00|$EPOCHSECONDS|$HOME/code/Api" "then one added"
+  keep 1 0 gone/x 1 0 gone/y
+  local out=$(query x 2>&1; zvm_jump_query 2>&1; print "n=${#ZVM_JUMP_DIRS}")
+  assert_eq "$out" 'n=0' "all gone: forgotten, quietly"
+  assert_eq "$(<$ZVM_JUMP_FILE)" '' "and the file emptied"
+}
