@@ -120,7 +120,10 @@ test_another_job_cancels_the_first() {
 
 test_a_cancel_does_not_wait() {
   # (a slow pgrep, as macOS's is: the shell must not wait for it, the
-  # job's subshell finds its processes itself)
+  # job's subshell finds its processes itself; before zsh 5.7 the shell
+  # does, its trap waiting for the command)
+  autoload -Uz is-at-least
+  is-at-least 5.7 || { skip "zsh before 5.7 finds the job's processes itself"; return; }
   mkdir -p $ZS_DIR/slowbin
   print -r -- "#!/bin/sh
 sleep 0.5; exec $commands[pgrep] \"\$@\"" > $ZS_DIR/slowbin/pgrep

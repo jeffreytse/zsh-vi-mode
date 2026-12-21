@@ -123,7 +123,9 @@ test_calc_works_out_a_line_starting_with_equals() {
 
 test_calc_line_errors_and_other_lines() {
   zs_run '= 1/0'
-  zs_wait_output 'calc: not a finite number: inf' || return
+  # (the message by the zsh build)
+  zs_wait_output 'calc: ' || return
+  assert_true eval '[[ $ZS_OUT == *"calc: "("not a finite number: inf"|"division by zero")* ]]'
   zs_run 'print -r -- still here'
   zs_wait_output 'still here' || return
   # (=word, no space: run as zsh does)

@@ -1522,8 +1522,7 @@ name cancels it, and so does `zvm_async_cancel [name]`. Leaving the line
 (Enter, `Ctrl-C`) cancels every job. Jobs started without `-n` all count
 as one name, so an extension should name its jobs (e.g. after itself):
 then other extensions' jobs don't cancel them. A cancelled job's callback
-never runs; its command is stopped at once (older zsh, such as 5.5, lets
-a function of yours run on until it ends).
+never runs, and its command is stopped.
 
 For example, `gA` in normal mode asks an AI tool to fix the command line
 (any command reading a prompt on its input works: `llm`, `ollama run

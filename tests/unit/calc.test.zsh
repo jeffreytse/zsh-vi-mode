@@ -77,8 +77,17 @@ test_going_on_from_the_last_result() {
 }
 
 test_errors() {
-  expect_calc '1/0' 'ERR: not a finite number: inf'
-  expect_calc 'log(0)' 'ERR: not a finite number: -inf'
+  # (zsh's own error, or a result that isn't a number: by the zsh build)
+  local REPLY= expr= msg=
+  for expr msg in '1/0' '(not a finite number: inf|division by zero)' \
+    'log(0)' '(not a finite number: -inf|argument to log out of range)'; do
+    ZVM_CALC_ERROR=
+    if zvm_calc_eval "$expr"; then
+      assert_eq "$REPLY" 'an error' "= $expr"
+    else
+      assert_true eval "[[ \$ZVM_CALC_ERROR == $msg ]]"
+    fi
+  done
   expect_calc '2+' 'ERR: operand expected at end of string'
   expect_calc 'foo(2)' 'ERR: unknown name: foo'
   expect_calc 'sqrt' 'ERR: unknown name: sqrt'

@@ -862,14 +862,24 @@ function zvm_async_cancel_job() {
   zvm_async_forget $job
   zvm_debug_log "async: cancelled ${job#:} (fd $fd, pid $pid)"
   if (( pid )); then
-    # Its subshell only, which kills what it started itself (its TERM
-    # trap): finding those here (pgrep, some 35 ms a call on macOS) would
-    # hold up each key of a line that cancels a job as it changes. (Older
-    # zsh, such as 5.5, runs the trap only when a function the job runs
-    # ends: its callback is dropped all the same)
-    kill -TERM $pid 2>/dev/null ||
-      ${commands[kill]:-kill} -TERM $pid 2>/dev/null
-    zvm_debug_log "async: killed $pid"
+    if zvm_zsh_is_at_least 5 7; then
+      # Its subshell only, which kills what it started itself (its TERM
+      # trap): finding those here (pgrep, some 35 ms a call on macOS)
+      # would hold up each key of a line that cancels a job as it changes
+      kill -TERM $pid 2>/dev/null ||
+        ${commands[kill]:-kill} -TERM $pid 2>/dev/null
+      zvm_debug_log "async: killed $pid"
+    else
+      # Older zsh runs the subshell's trap only when the command it waits
+      # for ends: its processes, the command's own too, found here by
+      # their parents (the job has no process group of its own)
+      local -a reply=()
+      zvm_async_processes $pid
+      # By the kill program: zsh 5.3's builtin doesn't reach them
+      local kill=${commands[kill]:-kill}
+      $kill -TERM $reply 2>/dev/null || kill -TERM $reply 2>/dev/null
+      zvm_debug_log "async: killed $reply"
+    fi
   fi
   zle -F $fd 2>/dev/null
   exec {fd}<&-
