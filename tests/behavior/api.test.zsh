@@ -252,6 +252,63 @@ test_operator_waits_for_its_object() {
   assert_eq "$zs_buffer" 'a "X" d' 'c i, a pause, "'
 }
 
+test_g_and_other_keys_wait_for_the_rest() {
+  # g of gu, gU, g~ and gc, d of dw and i of a visual iw are no command
+  # yet: no timeout for the next key, as in Vim (gu typed slowly was g
+  # timed out, then u an undo)
+  if [[ $ZVM_TEST_ENGINE == zle ]]; then
+    skip "zle times out the rest of a key sequence"; return
+  fi
+  zs_start 'ZVM_KEYTIMEOUT=0.3' || return
+  zs_reset 'AB CD' 0 n
+  zs_mark
+  type_apart 0.5 g u u
+  assert_eq "$zs_buffer" 'ab cd' 'g, u, u with pauses'
+  assert_not_contains "$ZS_OUT" 'No such widget'
+  zs_reset 'ab cd' 0 n
+  type_apart 0.5 g U U
+  assert_eq "$zs_buffer" 'AB CD' 'g, U, U'
+  zs_reset 'ab cd' 0 n
+  type_apart 0.5 g '~' i w
+  assert_eq "$zs_buffer" 'AB cd' 'g, ~, i, w'
+  zs_reset 'ab' 0 n
+  type_apart 0.5 g c c
+  assert_eq "$zs_buffer" '# ab' 'g, c, c'
+  zs_reset $'a\nb' 2 n
+  type_apart 0.5 g g
+  assert_eq "$zs_cursor" 0 'g, g'
+  zs_reset 'ab cd' 0 n
+  type_apart 0.5 d w
+  assert_eq "$zs_buffer" 'cd' 'd, w'
+  zs_reset 'ab cd' 0 n
+  type_apart 0.5 v i w U
+  assert_eq "$zs_buffer" 'AB cd' 'v, i, w, U'
+}
+
+test_macros_typed_as_in_a_terminal() {
+  # zsh's own guu, gUU and g~~ are macros (bindkey -s: gugu...), as is a
+  # user's: their keys are typed, not run as a widget named "gugu". Keys
+  # a few ms apart, as from a terminal, reach zvm's reader one by one
+  if [[ $ZVM_TEST_ENGINE == zle ]]; then
+    skip "zle runs a macro itself"; return
+  fi
+  zs_start 'zvm_after_init_commands+=("bindkey -M vicmd -s zx \"A, two\"")' || return
+  zs_reset 'AB CD' 0 n
+  zs_mark
+  type_apart 0.05 g u u
+  assert_eq "$zs_buffer" 'ab cd' 'g u u, 50 ms apart'
+  assert_not_contains "$ZS_OUT" 'No such widget'
+  zs_reset 'ab cd' 0 n
+  type_apart 0.05 g U U
+  assert_eq "$zs_buffer" 'AB CD' 'g U U'
+  zs_reset 'ab cd' 0 n
+  type_apart 0.05 g '~' '~'
+  assert_eq "$zs_buffer" 'AB CD' 'g ~ ~'
+  zs_reset 'one' 0 n
+  type_apart 0.05 z x
+  assert_eq "$zs_buffer" 'one, two' 'a macro of the user, with a space'
+}
+
 test_slow_typing_of_a_two_key_escape() {
   # A pause longer than ZVM_KEYTIMEOUT between the keys of a jj escape
   # types them; without one, they leave insert mode
