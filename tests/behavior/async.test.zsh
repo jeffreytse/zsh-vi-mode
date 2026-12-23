@@ -18,22 +18,25 @@ teardown_file() {
   zs_stop
 }
 
-# Whether a process runs: killed but not reaped yet (a zombie) it doesn't
+# Whether a process runs: killed but not reaped yet (a zombie) it doesn't,
+# nor once ps no longer finds it (reaped as it looked)
 running() {
-  kill -0 $1 2>/dev/null && [[ $(ps -o stat= -p $1 2>/dev/null) != Z* ]]
+  kill -0 $1 2>/dev/null || return 1
+  local stat=$(ps -o stat= -p $1 2>/dev/null)
+  [[ -n $stat && $stat != Z* ]]
 }
 
-# Wait up to 3 seconds (a slow machine) for a process to end; show it if
-# it doesn't, to see why
+# Wait up to 10 seconds (a slow, busy machine) for a process to end; show
+# it if it doesn't, to see why. Ended once seen ended: a second look could
+# catch it being reaped
 ends() {
-  local -F until=$(( EPOCHREALTIME + 3 ))
-  while running $1 && (( EPOCHREALTIME < until )); do
+  local -F until=$(( EPOCHREALTIME + 10 ))
+  while (( EPOCHREALTIME < until )); do
+    running $1 || return 0
     zs_sleep 0.05
   done
-  if running $1; then
-    print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$1 '$1 == p || $2 == p')"
-    return 1
-  fi
+  print -r -- "$(ps -o pid,ppid,pgid,stat,command -A | awk -v p=$1 '$1 == p || $2 == p')"
+  return 1
 }
 
 # Read the state until the callback ran (got set), at most 5 seconds

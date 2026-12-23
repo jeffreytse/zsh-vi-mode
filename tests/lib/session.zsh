@@ -168,10 +168,16 @@ _zt_dump() {
   # work while input is pending (zsh-syntax-highlighting's) skipped it,
   # and nothing is queued behind this ^T now. (Each hook widget is run
   # itself: run as a widget, add-zle-hook-widget's dispatcher doesn't
-  # get to them.)
+  # get to them. A hook bound as the widget itself, as zvm's is, is run
+  # too: zvm draws its highlight there, which a ^T queued behind the
+  # last keys would otherwise read stale.)
   local -a _zt_hooks; local _zt_hook
   zstyle -a zle-line-pre-redraw widgets _zt_hooks
   for _zt_hook in \${(@on)_zt_hooks}; do zle \${_zt_hook#*:}; done
+  if [[ \${widgets[zle-line-pre-redraw]} == user:* &&
+    \${widgets[zle-line-pre-redraw]} != user:azhw:* ]]; then
+    zle zle-line-pre-redraw
+  fi
   local v
   {
     print -r -- "zs_buffer=\${(qq)BUFFER}"
