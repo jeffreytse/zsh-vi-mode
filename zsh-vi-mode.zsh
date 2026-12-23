@@ -1067,8 +1067,11 @@ function zvm_find_bindkey_widget() {
 
   # Each line bindkey lists is "keys" widget, the keys in its notation
   # quoted as in a double-quoted string: unquote, then turn the notation
-  # (^X, \M-x, \\...) into the characters
+  # (^X, \M-x, \\...) into the characters. A macro (bindkey -s, as zsh's
+  # own guu: gugu) is "keys" "string": its string stays quoted, which
+  # tells it from a widget
   local line= k= lines=
+  local -a words
   if $prefix_mode; then
     # The binding of the keys and the longer ones starting with them
     # (bindkey -p leaves out the keys' own)
@@ -1091,9 +1094,10 @@ function zvm_find_bindkey_widget() {
   local start=${(b)keys}
   for line in ${(f)lines}; do
     [[ $line == \"* ]] || continue
-    k=${(g:ce:)${(Q)${line% *}}}
+    words=(${(z)line})
+    k=${(g:ce:)${(Q)words[1]}}
     [[ $k == ${~start}* ]] || continue
-    retval+=("$k" ${line##* })
+    retval+=("$k" "${words[2]}")
   done
 }
 
@@ -1273,8 +1277,17 @@ function zvm_readkeys() {
       fi
       # Nothing longer is bound
       (( $#result == 2 )) && break
-      # Wait for a longer binding, at most ZVM_KEYTIMEOUT
-      read -t $ZVM_KEYTIMEOUT -k 1 key || break
+      if $mapped || [[ $keymap == viins ]]; then
+        # Wait for a longer binding, at most ZVM_KEYTIMEOUT (in insert
+        # mode the keys are text: j of a jj escape)
+        read -t $ZVM_KEYTIMEOUT -k 1 key || break
+      else
+        # Keys of zvm's own that are not a command yet (g of gu, d of
+        # dw, i of a visual iw): wait for the next key, as Vim does, with
+        # no time out (else g, then u after a pause, is an undo)
+        [[ $keymap == vicmd && $keys == [cdy] ]] && zvm_enter_oppend_mode
+        read -k 1 key
+      fi
     elif $mapped; then
       # The keys only start longer bindings: wait for the rest at most
       # ZVM_KEYTIMEOUT, as Vim does for a mapping, then run the binding
@@ -3324,6 +3337,9 @@ function zvm_readkeys_handler() {
       # prompt resetting.
       zvm_postpone_reset_prompt false
     fi
+  elif [[ $widget == \"* ]]; then
+    # A macro (bindkey -s): its keys are typed, then the key after them
+    zle -U -- "${(g:ce:)${(Q)widget}}$key"
   else
     zle $widget
     # A key that didn't extend the matched keys (e.g. X after s, which
