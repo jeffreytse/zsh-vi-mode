@@ -6851,8 +6851,9 @@ function zvm_switch_keyword_once() {
 
   local word=${BUFFER:$bpos:$((epos-bpos))}
 
-  # Execute extra commands
-  local handler
+  # Execute extra commands. (A handler gets the word; one that looks
+  # around it, e.g. at a date, finds it in BUFFER from ZVM_SWITCH_START)
+  local handler ZVM_SWITCH_START=$bpos
   for handler in $zvm_switch_keyword_handlers; do
     if [[ $handler == zvm_switch_number ]] || ! zvm_exist_command ${handler}; then
       continue
@@ -6876,7 +6877,9 @@ function zvm_switch_keyword_once() {
     zvm_switch_keyword_history=("${zvm_switch_keyword_history[@]: -10}")
 
     BUFFER="${BUFFER:0:$bpos}${result[1]}${BUFFER:$epos}"
-    CURSOR=$((bpos + ${#result[1]} - 1))
+    # (on its last character, or where the handler says, e.g. on the
+    # same part of a date for the next of a count)
+    CURSOR=$((bpos + ${result[4]:-$(( ${#result[1]} - 1 ))}))
     return 0
   done
   return 1

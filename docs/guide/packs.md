@@ -306,6 +306,15 @@ Vim and Neovim. With it, they also switch the word under the cursor:
   `Jan` → `Feb`;
 - words often switched in commands: `GET` → `POST` → `PUT`, `dev` →
   `staging` → `prod`, `debug` → `info` → `warn`, `start` → `stop`…
+- dates (`YYYY-MM-DD`), by the calendar, the part under the cursor:
+  `2026-12-31` → `2027-01-01` on the day, `2027-01-31` → `2027-02-28` on
+  the month;
+- versions (`major.minor.patch`, with a `v`, `-rc.1` or `+build` or
+  not), as a release goes: `v1.2.3` → `v1.3.0` on the `2` (the parts after
+  it start again at 0); `Ctrl-X` changes only the part under the cursor.
+
+A count goes on with the same part (`3 Ctrl-A` on the day: three days
+on). An address such as `10.0.0.5` is left to the numbers, as before.
 
 Each is a group of words in `ZVM_SWITCH_GROUPS`, which `Ctrl-A` goes through in
 order and round. The case is kept, and so are the dashes of an option

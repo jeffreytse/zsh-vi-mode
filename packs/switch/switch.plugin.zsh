@@ -16,6 +16,17 @@
 # letters), and words often switched in commands. Without this pack,
 # Ctrl-A and Ctrl-X change only numbers, as in Vim and Neovim.
 #
+# Dates and versions too, the part under the cursor:
+#
+#   --since 2026-12-31   Ctrl-A on 31  ->  2027-01-01 (and on 12: 2027-01-31)
+#   image:v1.2.3         Ctrl-A on 2   ->  v1.3.0 (the parts after it: 0)
+#
+# A date (YYYY-MM-DD) goes by the calendar: a day after the last of a
+# month is the first of the next, and a month on keeps the day if it can
+# (2027-01-31 -> 2027-02-28). A version (major.minor.patch, with a v,
+# -pre or +build or not) goes up as a release does: the parts after the
+# one going up start again at 0; going down changes only that one.
+#
 # The case of the word is kept (get -> post, Get -> Post), and so are
 # the dashes of an option (--no -> --yes). A count switches several times
 # (3 Ctrl-A), and . repeats it.
@@ -101,13 +112,106 @@ function zvm_switch_groups() {
   done
 }
 
+# The days of a month of a year, in REPLY
+function zvm_switch_days() {
+  local -i y=$1 m=$2
+  case $m in
+    2) REPLY=$(( (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 29 : 28 ));;
+    4|6|9|11) REPLY=30;;
+    *) REPLY=31;;
+  esac
+}
+
+# The handlers of dates and versions: the one under the cursor (they
+# look around the word, from ZVM_SWITCH_START), printed as the switch
+# handlers do, with where the cursor goes in it (the same part, for the
+# next of a count)
+function zvm_switch_date() {
+  local increase=$2 MATCH REPLY
+  local -a match mbegin mend
+  local -i MBEGIN MEND off=0 b e p y m d days delta
+  $increase && delta=1 || delta=-1
+  while [[ ${BUFFER:$off} =~ '([0-9]{4})-([0-9]{2})-([0-9]{2})' ]]; do
+    (( b = off + MBEGIN - 1, e = off + MEND, off = e ))
+    (( CURSOR >= e )) && continue
+    (( CURSOR < b )) && return
+    # (not in a longer number)
+    (( b > 0 )) && [[ ${BUFFER[b]} == [0-9] ]] && return
+    [[ ${BUFFER[e+1]} == [0-9] ]] && return
+    (( y = 10#$match[1], m = 10#$match[2], d = 10#$match[3] ))
+    zvm_switch_days $y $m; days=$REPLY
+    (( m >= 1 && m <= 12 && d >= 1 && d <= days )) || return
+    (( p = CURSOR - b ))
+    if (( p < 4 )); then
+      (( y += delta ))
+    elif (( p < 7 )); then
+      (( m += delta ))
+      (( m > 12 )) && (( m = 1, y++ ))
+      (( m < 1 )) && (( m = 12, y-- ))
+    else
+      (( d += delta ))
+      if (( d > days )); then
+        (( d = 1, m++ ))
+        (( m > 12 )) && (( m = 1, y++ ))
+      elif (( d < 1 )); then
+        (( m-- ))
+        (( m < 1 )) && (( m = 12, y-- ))
+        zvm_switch_days $y $m; d=$REPLY
+      fi
+    fi
+    (( y >= 0 && y <= 9999 )) || return
+    zvm_switch_days $y $m
+    (( d > REPLY )) && d=$REPLY
+    print -r -- ${(l:4::0:)y}-${(l:2::0:)m}-${(l:2::0:)d} \
+      $(( b - ZVM_SWITCH_START )) $(( e - ZVM_SWITCH_START )) $p
+    return
+  done
+}
+
+function zvm_switch_version() {
+  local increase=$2 MATCH
+  local -a match mbegin mend parts
+  local -i MBEGIN MEND off=0 b e p i n at
+  while [[ ${BUFFER:$off} =~ '[0-9]+\.[0-9]+\.[0-9]+' ]]; do
+    (( b = off + MBEGIN - 1, e = off + MEND, off = e ))
+    (( CURSOR >= e )) && continue
+    (( CURSOR < b )) && return
+    # (three parts, not more: 1.2.3.4 is no version, nor 10.0.0.1)
+    (( b > 0 )) && [[ ${BUFFER[b]} == [0-9.] ]] && return
+    [[ ${BUFFER[e+1]} == [0-9] || ${BUFFER:$e:2} == .[0-9] ]] && return
+    parts=(${(s:.:)MATCH})
+    # (the part under the cursor; on a dot, the one after it)
+    (( p = CURSOR - b, at = 0 ))
+    for (( i = 1; i <= 3; i++ )); do
+      (( at += $#parts[i] + 1 ))
+      (( p < at - 1 )) && break
+    done
+    (( i > 3 )) && i=3
+    if $increase; then
+      (( parts[i] = 10#$parts[i] + 1 ))
+      for (( n = i + 1; n <= 3; n++ )); do parts[n]=0; done
+    else
+      (( parts[i] = 10#$parts[i] > 0 ? 10#$parts[i] - 1 : 0 ))
+    fi
+    # (the cursor on the last digit of that part)
+    (( p = 0 ))
+    for (( n = 1; n <= i; n++ )); do (( p += $#parts[n] + 1 )); done
+    print -r -- ${(j:.:)parts} $(( b - ZVM_SWITCH_START )) \
+      $(( e - ZVM_SWITCH_START )) $(( p - 2 ))
+    return
+  done
+}
+
 function zvm_switch_setup() {
   if (( ! ${+zvm_switch_keyword_handlers} )); then
     print -u2 "switch: needs a zsh-vi-mode with zvm_switch_keyword_handlers"
     return 1
   fi
-  (( ${zvm_switch_keyword_handlers[(Ie)zvm_switch_groups]} )) ||
-    zvm_switch_keyword_handlers+=(zvm_switch_groups)
+  local handler
+  for handler in zvm_switch_date zvm_switch_version zvm_switch_groups; do
+    (( ${zvm_switch_keyword_handlers[(Ie)$handler]} )) ||
+      zvm_switch_keyword_handlers+=($handler)
+  done
 }
 
 ZVM_EXTENSIONS+=('switch 1.0.0 zvm_switch_setup')
