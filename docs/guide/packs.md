@@ -18,7 +18,7 @@ section, folded:
 | [exchange](#exchange) | an operator keeping state, highlights |
 | [replace](#replace) | an operator, the registers |
 | [calc](#calc) | line hooks, an operator, the expression register |
-| [case](#case) | several operators, one function |
+| [case](#case) | several keys, one widget, `.` |
 | [jump](#jump) | keys, `:cd` (`ZVM_CD_FUNC`), zsh's `chpwd` hook |
 | [split](#split) | a key changing the line with the shell's own parser, `.` |
 | [switch](#switch) | a keyword switch handler, driven by data |
@@ -178,12 +178,13 @@ zsh's own hooks (`zshaddhistory`, `precmd`), an operator
 
 ## case: convert names {#case}
 
-`crs`, `crc`, `crk` and `cru`, followed by a motion, convert names to
-snake_case, camelCase, kebab-case and UPPER_CASE: `cruiw` on `myApiKey`
-gives `MY_API_KEY`, and `crkiW` on `--dry_run` gives `--dry-run`.
+`crs`, `crc`, `crk` and `cru` convert the name under the cursor to
+snake_case, camelCase, kebab-case and UPPER_CASE: `cru` on `myApiKey`
+gives `MY_API_KEY`, and `crk` on `--dry_run` gives `--dry-run`. `.`
+repeats it: `crs` then `w.` converts the next name too.
 
-It shows several operators sharing one function, which tells them apart
-by their keys (`ZVM_OP_KEYS`).
+It shows several keys sharing one widget, which tells them apart by the
+keys typed, and `zvm_repeatable` for `.`.
 
 ::: details Source: packs/case/case.plugin.zsh
 [On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/case/case.plugin.zsh)

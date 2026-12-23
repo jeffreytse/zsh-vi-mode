@@ -1,24 +1,23 @@
 # case: convert names between snake_case, camelCase, kebab-case and
 # UPPER_CASE. A zsh-vi-mode pack, which also shows how to write an
-# extension with several operators sharing one function.
+# extension with several keys sharing one widget, repeated with .
 #
-#   crs{motion}   to snake_case   (crsiw: the word)
-#   crc{motion}   to camelCase
-#   crk{motion}   to kebab-case
-#   cru{motion}   to UPPER_CASE
+#   crs   to snake_case
+#   crc   to camelCase
+#   crk   to kebab-case
+#   cru   to UPPER_CASE
 #
-#   export myApiKey=...   cruiw  ->  export MY_API_KEY=...
-#   --dry_run             crkiW  ->  --dry-run
+#   export myApiKey=...   cru  ->  export MY_API_KEY=...
+#   --dry_run             crk  ->  --dry-run
 #
-# Typed twice for the line (crss), or in visual mode on the selection.
-# Each name in the text is converted; - before a name (an option's) is
-# kept. . repeats it.
+# On the name under the cursor: letters, digits, _ and - (a - before it,
+# an option's, is kept). . repeats it, so crs then w. converts the next.
 #
 # Turn it on in your .zshrc (before or after zsh-vi-mode is loaded):
 #
 #   ZVM_PACKS+=(case)
 
-# One name in REPLY, in the case of the operator's last key (s, c, k, u)
+# One name in REPLY, in the case of a key: s, c, k or u
 function zvm_case_convert() {
   setopt localoptions extendedglob
   local name=$1 to=$2
@@ -35,36 +34,35 @@ function zvm_case_convert() {
   esac
 }
 
-# The operators (crs, crc, crk, cru): the text runs from ZVM_OP_START to
-# ZVM_OP_END, and the last key of ZVM_OP_KEYS says which case
-function zvm_case_operator() {
+# crs, crc, crk, cru: the name under the cursor (letters, digits, _ and
+# -, after any - of an option), in the case of the last key; on a blank,
+# nothing
+function zvm_case_name() {
   setopt localoptions extendedglob
-  if [[ $ZVM_OP_TYPE == block ]]; then
-    zle -M "case: not for a block"
-    return 1
-  fi
-  local to=${ZVM_OP_KEYS[-1]} REPLY
-  local text=${BUFFER:$ZVM_OP_START:$((ZVM_OP_END - ZVM_OP_START))}
-  local out= rest=$text
-  # (each name: letters, digits, _ and -, after any - of an option)
-  while [[ $rest == (#b)([^[:alnum:]_-]#)(-#)([[:alnum:]][[:alnum:]_-]#)(*) ]]; do
-    out+=$match[1]$match[2]
-    rest=$match[4]
-    zvm_case_convert $match[3] $to
-    out+=$REPLY
-  done
-  BUFFER=${BUFFER:0:$ZVM_OP_START}$out$rest${BUFFER:$ZVM_OP_END}
-  CURSOR=$ZVM_OP_START
+  local keys=${ZVM_KEYS:-$KEYS} REPLY
+  local -i start=$CURSOR end
+  [[ ${BUFFER[CURSOR+1]} == [[:alnum:]_-] ]] || return 1
+  while [[ ${BUFFER[start]} == [[:alnum:]_-] ]]; do (( start-- )); done
+  while [[ ${BUFFER[start+1]} == - ]]; do (( start++ )); done
+  (( end = start ))
+  while [[ ${BUFFER[end+1]} == [[:alnum:]_-] ]]; do (( end++ )); done
+  (( end > start )) || return 1
+  zvm_case_convert ${BUFFER:$start:$((end - start))} ${keys[-1]}
+  BUFFER=${BUFFER:0:$start}$REPLY${BUFFER:$end}
+  CURSOR=$start
+  zvm_repeatable cr${keys[-1]}
 }
 
 function zvm_case_setup() {
-  if (( ! ${+functions[zvm_define_operator]} )); then
-    print -u2 "case: needs a zsh-vi-mode with zvm_define_operator"
+  if (( ! ${+functions[zvm_repeatable]} )); then
+    print -u2 "case: needs a zsh-vi-mode with zvm_repeatable"
     return 1
   fi
+  zvm_define_widget zvm_case_name
+  # (not in visual mode, where c changes the selection at once)
   local key
   for key in s c k u; do
-    zvm_define_operator cr$key zvm_case_operator
+    zvm_bindkey vicmd cr$key zvm_case_name
   done
 }
 

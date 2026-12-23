@@ -238,19 +238,29 @@ test_calc_insert_mode_ctrl_r_of_the_guide() {
 # --- case ----------------------------------------------------------------
 
 test_case_converts_names() {
-  zs_reset 'export myApiKey=1' 8 n
-  zs_keys 'cruiw'
-  assert_eq "$zs_buffer" 'export MY_API_KEY=1' "cru"
-  zs_keys 'crsiw'
+  zs_reset 'export myApiKey=1' 10 n
+  zs_keys 'cru'
+  assert_eq "$zs_buffer" 'export MY_API_KEY=1' "cru, on the name under the cursor"
+  assert_eq "$zs_cursor" 7 "the cursor at its start"
+  zs_keys 'crs'
   assert_eq "$zs_buffer" 'export my_api_key=1' "crs"
-  zs_keys 'crciw'
+  zs_keys 'crc'
   assert_eq "$zs_buffer" 'export myApiKey=1' "crc"
   zs_reset 'run --dry_run' 4 n
-  zs_keys 'crkiW'
+  zs_keys 'crk'
   assert_eq "$zs_buffer" 'run --dry-run' "crk keeps the dashes of an option"
+  zs_reset 'run --dry_run' 3 n
+  zs_keys 'crk'
+  assert_eq "$zs_buffer" 'run --dry_run' "on a blank: nothing"
   zs_reset 'a_b c_d' 0 n
-  zs_keys 'crciww.'
+  zs_keys 'crcw.'
   assert_eq "$zs_buffer" 'aB cD' ". repeats it"
+  zs_reset 'a_b c_d' 0 n
+  zs_keys 'vecfoo<Esc>'
+  assert_eq "$zs_buffer" 'foo c_d' "c in visual mode, as before"
+  zs_reset $'x\ny' 1 n
+  zs_keys 'crs'
+  assert_eq "$zs_buffer" $'x\ny' "no name: nothing"
 }
 
 # --- exchange ------------------------------------------------------------
