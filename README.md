@@ -1053,6 +1053,9 @@ In `Normal mode`, `:` opens a command line, as Vim's Ex commands:
 - `:cd dir` changes the directory, the line being typed kept and the prompt
   redrawn (`:cd` goes home, `:cd -` back), and `:pwd` shows it. The `jump`
   pack adds keywords to it.
+- `:registers` (or `:display`) lists the registers that have text: their
+  type (`c` characters, `l` lines), name and text; `:reg a1` only `"a` and
+  `"1`.
 - Commands take a range of lines: `:2,3s/a/b/`, `:%s/a/b/g` (every line),
   `:.,$w file`, `:.+1s/a/b/`. With a count, `3:` starts with `.,.+2`
   (three lines); in `Visual mode`, `:` starts with `'<,'>` (the lines of the

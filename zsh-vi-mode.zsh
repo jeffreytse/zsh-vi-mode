@@ -5942,6 +5942,9 @@ function zvm_ex_run() {
     q|quit)
       zle send-break
       ;;
+    reg|regi|regis|regist|registe|register|registers|di|dis|disp|displ|displa|display)
+      zvm_ex_registers "$arg"
+      ;;
     cd|chd|chdir)
       local -a args
       [[ -n ${arg//[[:space:]]/} ]] && args=("${(@Q)${(z)arg}}")
@@ -5955,6 +5958,36 @@ function zvm_ex_run() {
       return 1
       ;;
   esac
+}
+
+# :registers (or :display) as Vim's: the registers that have text, with
+# their type (c: characters, l: lines) and text (^J for a new line, cut
+# to the width of the terminal); only those named when some are (:reg a1
+# or :reg a 1)
+#   zvm_ex_registers [names]
+function zvm_ex_registers() {
+  setopt localoptions extendedglob
+  local names=${1//[[:space:]]/} name text type REPLY
+  local -a reply out=('Type Name Content')
+  local -i width=$(( ${COLUMNS:-80} - 11 ))
+  (( width < 10 )) && width=10
+  for name in '"' {0..9} {a..z} - + '*' =; do
+    [[ -z $names || ${(L)names} == *${(b)name}* ]] || continue
+    # (the clipboard only when asked for, or when there is a tool for it)
+    if [[ $name == [+*] && -z $names ]]; then
+      zvm_clipboard_available 2>/dev/null || continue
+    fi
+    zvm_register_get $name 2>/dev/null || continue
+    [[ -n $REPLY ]] || continue
+    type=${reply[1][1]}
+    text=$REPLY
+    [[ $type == l ]] && text+=$'\n'
+    # (control characters as ^X, Vim's way: a new line is ^J)
+    text=${text//(#m)[[:cntrl:]]/^${(#)$(( #MATCH == 127 ? 63 : #MATCH + 64 ))}}
+    (( $#text > width )) && text=${text[1,width]}
+    out+=("  $type  \"$name   $text")
+  done
+  zle -M "${(pj:\n:)out}"
 }
 
 # Change the directory from a widget, as `cd` would at the prompt: the
