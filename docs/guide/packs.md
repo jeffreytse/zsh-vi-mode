@@ -20,6 +20,7 @@ section, folded:
 | [calc](#calc) | line hooks, an operator, the expression register |
 | [case](#case) | several operators, one function |
 | [jump](#jump) | keys, `:cd` (`ZVM_CD_FUNC`), zsh's `chpwd` hook |
+| [split](#split) | a key changing the line with the shell's own parser, `.` |
 | [switch](#switch) | a keyword switch handler, driven by data |
 
 ## argument: text objects for arguments {#argument}
@@ -249,6 +250,49 @@ hook.
 [On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/jump/jump.plugin.zsh)
 
 <<< ../../packs/jump/jump.plugin.zsh
+:::
+
+## split: split a command into lines {#split}
+
+`gS` in normal mode splits a long command into lines, and on a line of a
+split command, joins it back into one. Each press works on the line of
+the cursor:
+
+- a line with `|`, `|&`, `&&` or `||` at its top is split after each of
+  them, where the shell goes on without a `\`; `;` ends a line:
+
+  ```zsh
+  find . -name '*.log' | xargs grep -l error && echo found
+  # gS
+  find . -name '*.log' |
+    xargs grep -l error &&
+    echo found
+  ```
+
+- a line of one command is split before each option, a `\` ending the
+  line before:
+
+  ```zsh
+  docker run --rm -it -v "$PWD":/src -w /src node:22 npm test
+  # gS
+  docker run \
+    --rm \
+    -it \
+    -v "$PWD":/src \
+    -w /src node:22 npm test
+  ```
+
+What is in `( )`, `{ }`, `$( )` and quotes is never split, and the text
+is kept as it is: the line is only cut. `.` repeats it, `u` undoes it.
+`ZVM_SPLIT_INDENT` (default `2`) is the spaces before a line going on.
+
+It shows a key changing the line, with the shell's own parser
+(`${(z)}`) finding the words, and `zvm_repeatable` for `.`.
+
+::: details Source: packs/split/split.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/split/split.plugin.zsh)
+
+<<< ../../packs/split/split.plugin.zsh
 :::
 
 ## switch: words with Ctrl-A {#switch}

@@ -1,13 +1,14 @@
 # The packs (packs/), turned on with ZVM_PACKS: argument (the ia and aa
 # text objects), calc (= lines, "= and g= work out arithmetic), case
 # (crs, crc, crk, cru convert names), exchange (cx{motion} swaps two
-# texts), jump (directories: tested in jump.test.zsh), replace (gr{motion} replaces text with a register) and switch
+# texts), jump (directories: tested in jump.test.zsh), split (gS splits
+# a command into lines and joins it back), replace (gr{motion} replaces text with a register) and switch
 # (Ctrl-A and Ctrl-X cycle words such as GET and POST); and how they are
 # loaded
 
 source $ZT_ROOT/tests/lib/session.zsh
 
-PACKS=(argument calc case exchange jump replace switch)
+PACKS=(argument calc case exchange jump replace split switch)
 
 setup_file() {
   ZS_DUMP_VARS=(out)
@@ -367,4 +368,38 @@ test_switch_groups_in_a_zshrc() {
   zs_reset 'echo true y' 5 n
   zs_keys '<C-a>'
   assert_eq "$zs_buffer" 'echo false y' "the rest of its own"
+}
+
+# --- split -------------------------------------------------------------
+
+test_split_at_the_operators_and_back() {
+  zs_reset 'a | b && (c; d) || e; f' 0 n
+  zs_keys 'gS'
+  assert_eq "$zs_buffer" $'a |\n  b &&\n  (c; d) ||\n  e\nf' "after |, && and ||; ; ends a line; ( ) kept"
+  assert_eq "$zs_cursor" 0
+  zs_keys 'j'
+  zs_keys 'gS'
+  assert_eq "$zs_buffer" $'a | b && (c; d) || e\nf' "joined back, from any of its lines"
+  zs_keys 'u'
+  assert_eq "$zs_buffer" $'a |\n  b &&\n  (c; d) ||\n  e\nf' "u undoes it"
+}
+
+test_split_a_command_at_its_options() {
+  zs_reset '  docker run --rm -v "a b":/x $(pwd) img' 5 n
+  zs_keys 'gS'
+  assert_eq "$zs_buffer" $'  docker run \\\n    --rm \\\n    -v "a b":/x $(pwd) img' "\\ ending each line, the indent kept"
+  zs_keys 'jjgS'
+  assert_eq "$zs_buffer" '  docker run --rm -v "a b":/x $(pwd) img' "joined back"
+  zs_mark
+  zs_reset 'ls' 0 n
+  zs_keys 'gS'
+  assert_contains "$ZS_OUT" 'split: nothing to split'
+  assert_eq "$zs_buffer" 'ls'
+}
+
+test_split_repeats() {
+  zs_reset $'git log --oneline -n 5\necho a | cat' 0 n
+  zs_keys 'gS'
+  zs_keys 'G.'
+  assert_eq "$zs_buffer" $'git log \\\n  --oneline \\\n  -n 5\necho a |\n  cat' ". splits the next"
 }

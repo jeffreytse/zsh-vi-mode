@@ -1576,6 +1576,7 @@ ZVM_PACKS=(argument exchange calc)
 | `calc` | a calculator: `= 2*(3+4)` + Enter, the expression register (`"=2*21<CR>p`, `Ctrl-R =` on the `:` line), `g={motion}` replaces arithmetic with its value |
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
 | `jump` | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |
+| `split` | `gS` splits a long command into lines (after `\|`, `&&`, `\|\|`, `;`, or before each option with ` \`), and joins it back |
 | `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging` |
 
 A pack added in a running shell (`ZVM_PACKS+=(case)`) loads at the next
