@@ -79,7 +79,7 @@ test_setup_adds_the_handler_once() {
   local -a zvm_switch_keyword_handlers=(zvm_switch_number)
   zvm_switch_setup
   zvm_switch_setup
-  assert_eq "$zvm_switch_keyword_handlers" 'zvm_switch_number zvm_switch_groups'
+  assert_eq "$zvm_switch_keyword_handlers" 'zvm_switch_number zvm_switch_date zvm_switch_version zvm_switch_groups'
 }
 
 test_abbreviations_and_may() {
@@ -121,4 +121,42 @@ test_all_with_no_case_match() {
   for t in ${(ok)functions[(I)test_*]}; do
     [[ $t == $0 ]] || $t
   done
+}
+
+# expect_at <handler> <line with | at the cursor> <increase> <expected>
+# (the word starting where the cursor is, as ZVM_SWITCH_START)
+expect_at() {
+  local BUFFER=${2/|/} ZVM_SWITCH_START
+  local -i CURSOR=${#2%%\|*}
+  ZVM_SWITCH_START=$CURSOR
+  assert_eq "$($1 x $3)" "$4" "$1 '$2' $3"
+}
+
+test_dates() {
+  expect_at zvm_switch_date '--since 2026-12-3|1' true '2027-01-01 -9 1 9'
+  expect_at zvm_switch_date '2026-1|2-31' true '2027-01-31 -6 4 6'
+  expect_at zvm_switch_date '202|6-12-31' true '2027-12-31 -3 7 3'
+  expect_at zvm_switch_date '2027-0|1-31' true '2027-02-28 -6 4 6' "a month on: the last day"
+  expect_at zvm_switch_date '2024-0|1-31' true '2024-02-29 -6 4 6' "a leap year"
+  expect_at zvm_switch_date '2027-03-0|1' false '2027-02-28 -9 1 9' "back: the last of the month before"
+  expect_at zvm_switch_date '2027-01-0|1' false '2026-12-31 -9 1 9'
+  expect_at zvm_switch_date '2027-0|1-15' false '2026-12-15 -6 4 6'
+  expect_at zvm_switch_date '2027-13-0|1' true '' "no date: left to the number"
+  expect_at zvm_switch_date '12027-01-0|1' true '' "in a longer number"
+  expect_at zvm_switch_date 'x |2027-01-01' true '2028-01-01 0 10 0'
+  expect_at zvm_switch_date 'x| 2027-01-01' true '' "not on it"
+}
+
+test_versions() {
+  expect_at zvm_switch_version 'image:v1.|2.3' true '1.3.0 -2 3 2'
+  expect_at zvm_switch_version '|1.2.3' true '2.0.0 0 5 0'
+  expect_at zvm_switch_version '1.2.|9' true '1.2.10 -4 1 5'
+  expect_at zvm_switch_version '1.|9.9' true '1.10.0 -2 3 3' "the cursor on that part's last digit"
+  expect_at zvm_switch_version '1|.9.9' true '1.10.0 -1 4 3' "on a dot: the part after it"
+  expect_at zvm_switch_version '1.|2.3' false '1.1.3 -2 3 2' "down: only that part"
+  expect_at zvm_switch_version '1.|0.3' false '1.0.3 -2 3 2' "not below 0"
+  expect_at zvm_switch_version 'v2.0.0-rc|.1' true '' "-pre: not on the version"
+  expect_at zvm_switch_version 'v2.0.|0-rc.1' true '2.0.1 -4 1 4'
+  expect_at zvm_switch_version 'ping 10.0.|0.1' true '' "four parts: no version"
+  expect_at zvm_switch_version 'x 1.|2' true '' "two parts: no version"
 }

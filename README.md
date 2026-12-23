@@ -1577,7 +1577,7 @@ ZVM_PACKS=(argument exchange calc)
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
 | `jump` | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |
 | `split` | `gS` splits a long command into lines (after `\|`, `&&`, `\|\|`, `;`, or before each option with ` \`), and joins it back |
-| `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging` |
+| `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging`; dates and versions: `2026-12-31` → `2027-01-01`, `v1.2.3` → `v1.3.0` |
 
 A pack added in a running shell (`ZVM_PACKS+=(case)`) loads at the next
 prompt. To leave one out for a while, put it in `ZVM_DISABLED_EXTENSIONS`.
@@ -1719,6 +1719,12 @@ zvm_switch_keyword_handlers+=(my_switch_env)
 ```
 
 With it, `Ctrl-A` on `deploy --to dev` gives `deploy --to staging`.
+
+A handler of more than a word (a date, a version) finds it in `BUFFER`
+around `CURSOR`: the word starts at `ZVM_SWITCH_START`, and the places it
+prints are from there. A fourth one, when printed, is where the cursor
+goes in the replacement (else on its last character), so that a count
+goes on with the same part.
 
 <!-- #endregion keyword-switch-handlers -->
 

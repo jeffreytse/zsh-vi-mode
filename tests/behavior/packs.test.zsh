@@ -323,6 +323,27 @@ test_switch_cycles_words() {
   assert_eq "$zs_buffer" 'Info' "a capital first is kept"
 }
 
+test_switch_dates_and_versions() {
+  zs_reset 'git log --since 2026-12-30' 25 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'git log --since 2026-12-31' "a day"
+  assert_eq "$zs_cursor" 25 "the cursor stays on the day"
+  zs_keys '3<C-a>'
+  assert_eq "$zs_buffer" 'git log --since 2027-01-03' "a count, by the calendar"
+  zs_keys '<C-x>'
+  assert_eq "$zs_buffer" 'git log --since 2027-01-02'
+  zs_keys '.'
+  assert_eq "$zs_buffer" 'git log --since 2027-01-01' ". repeats it"
+  zs_reset 'docker pull app:v1.9.3' 18 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'docker pull app:v1.10.0' "a version: the parts after it at 0"
+  zs_keys '2<C-a>'
+  assert_eq "$zs_buffer" 'docker pull app:v1.12.0' "a count on the same part"
+  zs_reset 'ssh 10.0.0.5' 11 n
+  zs_keys '<C-a>'
+  assert_eq "$zs_buffer" 'ssh 10.0.0.6' "an address: its number, as before"
+}
+
 test_switch_switches_what_the_core_used_to() {
   zs_reset 'if true && x' 3 n
   zs_keys '<C-a>'
