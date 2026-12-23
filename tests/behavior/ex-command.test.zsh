@@ -448,3 +448,26 @@ ZVM_CD_FUNC=pick_dir; builtin cd'
   assert_eq "$(<$ZS_DIR/out)" "$d" "left to :cd"
   zs_eval 'ZVM_CD_FUNC='
 }
+
+# :registers and :display, as Vim's: type, name and text of each register
+# that has some (lines end in ^J), or of those named
+test_registers() {
+  zs_reset 'echo hello world' 5 n
+  zs_keys '"ayiw'
+  zs_keys '"byy'
+  zs_keys 'w"-yiw'
+  ex 'registers'
+  assert_contains "$ZS_OUT" 'Type Name Content'
+  assert_contains "$ZS_OUT" '  c  "a   hello'
+  assert_contains "$ZS_OUT" '  l  "b   echo hello world^J' "a line ends in ^J"
+  assert_contains "$ZS_OUT" '  c  "-   world'
+  assert_contains "$ZS_OUT" '  c  ""   world' "the unnamed one: the last"
+  assert_not_contains "$ZS_OUT" '"c ' "not one without text"
+  ex 'reg a-'
+  assert_contains "$ZS_OUT" '"a   hello'
+  assert_contains "$ZS_OUT" '"-   world'
+  assert_not_contains "$ZS_OUT" '"b ' "only those named"
+  ex 'di B'
+  assert_contains "$ZS_OUT" '"b   echo hello world^J' ":display, A-Z as a-z"
+  assert_not_contains "$ZS_OUT" '"a ' "only b"
+}
