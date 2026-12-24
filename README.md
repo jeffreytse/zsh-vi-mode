@@ -1325,6 +1325,23 @@ function zvm_after_lazy_keybindings() {
 }
 ```
 
+`<Leader>` in the keys is the leader key, as in Vim's mappings: `\` by
+default, or the key in `ZVM_LEADER`, set before the keys are bound (in
+`zvm_config`), as Vim's `mapleader` is before a mapping is defined:
+
+```zsh
+function zvm_config() {
+  ZVM_LEADER=' '    # Space, as many set Vim's
+}
+function zvm_after_lazy_keybindings() {
+  zvm_define_widget my_custom_widget
+  zvm_bindkey vicmd '<Leader>e' my_custom_widget   # Space e
+}
+```
+
+Vim's own keys never start with the leader, so it is the place for keys
+of your own and of extensions.
+
 Motions and text objects bound in the operator pending keymap (`viopp`)
 work with the `c`, `d` and `y` operators. A widget that only moves the
 cursor is a motion: the text up to it is used, but not the character it

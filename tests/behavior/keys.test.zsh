@@ -579,3 +579,33 @@ test_ctrl_u_and_ctrl_k_kill_for_ctrl_y() {
   zs_keys '<C-w><C-k><C-y>'
   assert_eq "$zs_buffer" 'abc' 'ctrl-k at the end of the line'
 }
+
+# leader <ZVM_LEADER> <keys>  -- a session binding <Leader>x (and
+# <leader>y) to my_mark, then keys typed in normal mode
+leader() {
+  zs_start 'my_mark() { BUFFER+=" <mark>" }' \
+    ${1:+"ZVM_LEADER=${(q)1}"} \
+    'zvm_after_init_commands+=(
+       "zvm_define_widget my_mark"
+       "zvm_bindkey vicmd \"<Leader>x\" my_mark"
+       "zvm_bindkey vicmd \"<leader>y\" my_mark")' || return
+  zs_reset 'a' 0 n
+  zs_keys "$2"
+}
+
+test_leader_is_a_backslash_by_default() {
+  leader '' '<bslash>x'
+  assert_eq "$zs_buffer" 'a <mark>' '\x'
+  zs_reset 'a' 0 n
+  zs_keys '<bslash>y'
+  assert_eq "$zs_buffer" 'a <mark>' '<leader> in any case'
+}
+
+test_leader_from_zvm_leader() {
+  leader ' ' ' x'
+  assert_eq "$zs_buffer" 'a <mark>' 'Space x'
+  leader ',' ',x'
+  assert_eq "$zs_buffer" 'a <mark>' ',x'
+  leader '^' '^x'
+  assert_eq "$zs_buffer" 'a <mark>' '^ (special to bindkey) x'
+}
