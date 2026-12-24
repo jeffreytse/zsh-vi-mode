@@ -3,6 +3,19 @@
 
 source $ZT_ROOT/tests/lib/session.zsh
 
+# Lazy bindings (run by eval later) with \ and $ in their keys: \\q is
+# bindkey's notation for \q. And a text object with a \ in its keys, i\q,
+# the whole line
+LAZY_SPECIAL_KEYS=$(cat <<'EOF'
+my_all() { MARK=0; CURSOR=$(( $#BUFFER - 1 )) }
+zvm_after_init_commands+=(
+  'zvm_bindkey vicmd "\\\\q" my_mark'
+  'zvm_bindkey vicmd "\$q" my_mark'
+  'zvm_define_widget my_all'
+  'zvm_bindkey viopp "i\\\\q" my_all')
+EOF
+)
+
 setup_file() {
   zs_start \
     'my_mark() { BUFFER+=" <mark>" }' \
@@ -14,6 +27,7 @@ setup_file() {
        "zvm_bindkey vicmd \"gz\" my_mark"
        "zvm_define_widget my_alt"
        "zvm_bindkey viins \"^[m\" my_alt")' \
+    "$LAZY_SPECIAL_KEYS" \
     'zvm_after_lazy_keybindings_commands+=(
        "zvm_define_widget my_lazy"
        "zvm_bindkey vicmd \"zq\" my_lazy")'
@@ -312,6 +326,29 @@ test_user_widget_bound_lazily() {
   zs_reset 'abc' 0 n
   zs_keys 'zq'
   assert_eq "$zs_buffer" 'abc <lazy>'
+}
+
+test_lazy_bindings_keep_a_backslash_and_a_dollar() {
+  # Bound before normal mode first starts (a lazy binding, which is run
+  # by eval later): \\q (bindkey's notation for \q) and $q as given, not
+  # q and the value of $q
+  zs_reset 'abc' 0 n
+  zs_keys '<bslash>q'
+  assert_eq "$zs_buffer" 'abc <mark>' '\q'
+  zs_reset 'abc' 0 n
+  zs_keys '$q'
+  assert_eq "$zs_buffer" 'abc <mark>' '$q'
+  # (not q itself, which the \ was lost from)
+  zs_run 'bindkey -M vicmd -- q'
+  assert_contains "$ZS_OUT" '"q" undefined-key'
+}
+
+test_text_object_with_a_backslash_in_its_keys() {
+  # i\q after an operator: looked up as typed (i, \ and q), not as
+  # bindkey's notation (\q: q)
+  zs_reset 'abc def' 2 n
+  zs_keys 'di<bslash>q'
+  assert_eq "$zs_buffer" '' 'di\q'
 }
 
 test_prefix_of_user_binding_still_works_alone() {
