@@ -21,6 +21,7 @@ section, folded:
 | [case](#case) | several keys, one widget, `.` |
 | [jump](#jump) | keys, `:cd` (`ZVM_CD_FUNC`), zsh's `chpwd` hook |
 | [split](#split) | a key changing the line with the shell's own parser, `.` |
+| [subword](#subword) | motions, an inclusive one after an operator |
 | [switch](#switch) | a keyword switch handler, driven by data |
 
 ## argument: text objects for arguments {#argument}
@@ -294,6 +295,29 @@ It shows a key changing the line, with the shell's own parser
 [On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/split/split.plugin.zsh)
 
 <<< ../../packs/split/split.plugin.zsh
+:::
+
+## subword: the parts of a name {#subword}
+
+`\w`, `\b` and `\e` move by the parts of a name, as `w`, `b` and `e` do
+by words: in `myApiKey`, `user_id`, `--dry-run` or `HTTPServer`, each
+part (`my`, `Api`, `Key`...) is one. `i\w` is a part and `a\w` a part
+with the `_` or `-` next to it, so `ci\w` on `Api` changes only `Api`,
+and `da\w` on `id` of `user_id` leaves `user`. They take a count and work
+after every operator (`d\w`, `c\e`, `gUi\w`) and in visual mode.
+
+The keys start with the leader key (`<Leader>w`...), `\` by default as
+in Vim, which leaves it free: with `ZVM_LEADER=' '` (set in
+`zvm_config`) they are `Space w`, `Space b`, `Space e`, and `i Space w`.
+
+It shows motions: widgets that move the cursor, bound in normal, visual
+and operator pending mode, and an inclusive one (`\e`) that sets the
+region after an operator, as a text object does.
+
+::: details Source: packs/subword/subword.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/subword/subword.plugin.zsh)
+
+<<< ../../packs/subword/subword.plugin.zsh
 :::
 
 ## switch: words with Ctrl-A {#switch}

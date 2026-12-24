@@ -8,7 +8,7 @@
 
 source $ZT_ROOT/tests/lib/session.zsh
 
-PACKS=(argument calc case exchange jump replace split switch)
+PACKS=(argument calc case exchange jump replace split subword switch)
 
 setup_file() {
   ZS_DUMP_VARS=(out)

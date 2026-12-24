@@ -37,6 +37,7 @@ with `ZVM_PACKS=(argument calc)`: see [Packs](/guide/packs).
 | [case](/guide/packs#case) | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
 | [jump](/guide/packs#jump) | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |
 | [split](/guide/packs#split) | `gS` splits a long command into lines (after `\|`, `&&`, `\|\|`, `;`, or before each option with ` \`), and joins it back |
+| [subword](/guide/packs#subword) | `\w`, `\b`, `\e` and `i\w`, `a\w`: the parts of a name (`myApiKey`, `user_id`, `--dry-run`) |
 | [switch](/guide/packs#switch) | `Ctrl-A`/`Ctrl-X` also switch words: `true`→`false`, `&&`→`\|\|`, weekdays, months, `GET`→`POST`, `dev`→`staging`; dates and versions |
 
 ## Examples
