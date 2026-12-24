@@ -165,6 +165,11 @@
 # ZVM_KEYTIMEOUT:
 # the key input timeout for waiting for next key (default is 0.4 seconds)
 #
+# ZVM_LEADER:
+# the key <Leader> stands for in the keys of zvm_bindkey (default is \, as
+# Vim's mapleader), e.g. ' ' for Space; set it before the keys are bound
+# (in zvm_config), as Vim does when a mapping is defined
+#
 # ZVM_ESCAPE_KEYTIMEOUT:
 # the key input timeout for waiting for next key if it is beginning with
 # an escape character (default is 0.03 seconds), and this option is just
@@ -585,6 +590,7 @@ ZVM_URL_REGEX="${ZVM_URL_SCHEME}${ZVM_URL_HOST}${ZVM_URL_PATH}"
 
 # Set key input timeout (default is 0.4 seconds)
 : ${ZVM_KEYTIMEOUT:=0.4}
+: ${ZVM_LEADER=\\}
 
 # Set the escape key timeout (default is 0.03 seconds)
 : ${ZVM_ESCAPE_KEYTIMEOUT:=0.03}
@@ -1400,6 +1406,15 @@ function zvm_bindkey() {
 
   # We should bind keys with an existing widget
   [[ -z $widget ]] && return
+
+  # <Leader> is ZVM_LEADER, now (as Vim's mapleader, when a mapping is
+  # defined), in bindkey's notation (where \ and ^ are special)
+  # (any case: <leader> too, as in Vim)
+  if [[ $keys == *'<'[Ll][Ee][Aa][Dd][Ee][Rr]'>'* ]]; then
+    local leader=${ZVM_LEADER//'\'/'\\'}
+    leader=${leader//'^'/'\^'}
+    keys=${keys//'<'[Ll][Ee][Aa][Dd][Ee][Rr]'>'/$leader}
+  fi
 
   # Who binds it, for zvm_whence: an extension or the user, not zvm
   # itself (one test for each of zvm's own hundreds of bindings)
