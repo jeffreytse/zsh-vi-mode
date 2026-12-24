@@ -1597,6 +1597,7 @@ ZVM_PACKS=(argument exchange calc)
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
 | `jump` | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |
 | `split` | `gS` splits a long command into lines (after `\|`, `&&`, `\|\|`, `;`, or before each option with ` \`), and joins it back |
+| `subword` | `\w`, `\b`, `\e` move by the parts of a name (`myApiKey`, `user_id`, `--dry-run`); `i\w` and `a\w` select one |
 | `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging`; dates and versions: `2026-12-31` → `2027-01-01`, `v1.2.3` → `v1.3.0` |
 
 A pack added in a running shell (`ZVM_PACKS+=(case)`) loads at the next
