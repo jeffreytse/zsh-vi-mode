@@ -1596,6 +1596,7 @@ ZVM_PACKS=(argument exchange calc)
 | `calc` | a calculator: `= 2*(3+4)` + Enter, the expression register (`"=2*21<CR>p`, `Ctrl-R =` on the `:` line), `g={motion}` replaces arithmetic with its value |
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
 | `jump` | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |
+| `sort` | `gs{motion}` sorts words, a list's items or lines; `gss` the line |
 | `split` | `gS` splits a long command into lines (after `\|`, `&&`, `\|\|`, `;`, or before each option with ` \`), and joins it back |
 | `subword` | `\w`, `\b`, `\e` move by the parts of a name (`myApiKey`, `user_id`, `--dry-run`); `i\w` and `a\w` select one |
 | `switch` | `Ctrl-A`/`Ctrl-X` also switch words: `true` → `false`, `&&` → `\|\|`, `Monday` → `Tuesday`, `Jan` → `Feb`, `GET` → `POST`, `dev` → `staging`; dates and versions: `2026-12-31` → `2027-01-01`, `v1.2.3` → `v1.3.0` |

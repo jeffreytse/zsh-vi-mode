@@ -20,6 +20,7 @@ section, folded:
 | [calc](#calc) | line hooks, an operator, the expression register |
 | [case](#case) | several keys, one widget, `.` |
 | [jump](#jump) | keys, `:cd` (`ZVM_CD_FUNC`), zsh's `chpwd` hook |
+| [sort](#sort) | an operator on part of a line and on lines |
 | [split](#split) | a key changing the line with the shell's own parser, `.` |
 | [subword](#subword) | motions, an inclusive one after an operator |
 | [switch](#switch) | a keyword switch handler, driven by data |
@@ -252,6 +253,37 @@ hook.
 [On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/jump/jump.plugin.zsh)
 
 <<< ../../packs/jump/jump.plugin.zsh
+:::
+
+## sort: sort words, lists and lines {#sort}
+
+`gs{motion}` sorts the text of a motion: the words of a part of a line,
+the items of a list (with a comma), or lines. `gss` sorts the words of
+the line, and `gs` in visual mode the selection:
+
+```zsh
+apt install zsh git curl      # gs$ on zsh
+apt install curl git zsh
+deploy --only=web,db,api      # gsiW
+deploy --only=api,db,web
+```
+
+Words are the shell's (a quoted one is one), and the blanks between
+them stay where they are: only their order changes. A name and `=`
+before a list stay in front. Lines are sorted as Vim's `:sort` does
+(`gsip`, `3gss`). `.` repeats it.
+
+`ZVM_SORT_FLAGS` sets how: by character codes by default, as Vim's
+`:sort`; `i` ignores case, `n` sorts by the numbers in them (`x2` before
+`x10`), or both (`in`). `ZVM_SORT_KEY` sets another key than `gs`, needed
+with the surround keys on `gs` (`ZVM_VI_SURROUND_PREFIX=gs`).
+
+It shows an operator working on a part of a line and on lines.
+
+::: details Source: packs/sort/sort.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/sort/sort.plugin.zsh)
+
+<<< ../../packs/sort/sort.plugin.zsh
 :::
 
 ## split: split a command into lines {#split}
