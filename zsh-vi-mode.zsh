@@ -1413,10 +1413,10 @@ function zvm_bindkey() {
 
   # If lazy keybindings is enabled, we need to add to the lazy list
   if [[ ${ZVM_LAZY_KEYBINDINGS_LIST+x} && ${keymap} != viins ]]; then
-    keys=${keys//\"/\\\"}
-    keys=${keys//\`/\\\`}
+    # (quoted for the eval that binds them: the keys as given, a \ or $
+    # in them too)
     ZVM_LAZY_KEYBINDINGS_LIST+=(
-      "${keymap} \"${keys}\" ${widget} \"${params}\""
+      "${(q)keymap} ${(q)keys} ${(q)widget} ${(q)params}"
     )
     return
   fi
@@ -4607,6 +4607,10 @@ function zvm_vicmd_motion() {
 function zvm_viopp_widget() {
   local keys=$1 prefix=${2:-false} out line
   local -a words
+  # (the keys in bindkey's notation, where only \ and ^ are special: i\w
+  # is typed i, \ and w)
+  keys=${keys//\\/\\\\}
+  keys=${keys//\^/\\^}
   zvm_bindkey_output -M viopp -- "$keys"
   out=$REPLY
   REPLY=
