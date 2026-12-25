@@ -1,5 +1,5 @@
 # Blank lines above ([<Space>) and below (]<Space>) the cursor line,
-# Neovim's default mappings (from vim-unimpaired, but keeping the column).
+# Neovim's default mappings (but keeping the column).
 @nvim-defaults
 
 ]<Space> 1 ab\ncd

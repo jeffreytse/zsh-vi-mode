@@ -1,6 +1,5 @@
-# replace: replace text with a register, as ReplaceWithRegister does. A
-# zsh-vi-mode pack, which also shows how to write an extension with the
-# registers in an operator.
+# replace: replace text with a register. A zsh-vi-mode pack, which also
+# shows how to write an extension with the registers in an operator.
 #
 #   gr{motion}   replace the text of a motion or text object (griw)
 #   grr          replace the line (3grr: 3 lines)

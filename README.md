@@ -1591,8 +1591,8 @@ ZVM_PACKS=(argument exchange calc)
 | Pack | What it adds |
 | --- | --- |
 | `argument` | `ia`/`aa` text objects for the arguments of a command, quotes and all (`cia`, `daa`) |
-| `exchange` | `cx{motion}` twice swaps two pieces of text, as vim-exchange |
-| `replace` | `gr{motion}` replaces text with a register, as ReplaceWithRegister |
+| `exchange` | `cx{motion}` twice swaps two pieces of text |
+| `replace` | `gr{motion}` replaces text with a register |
 | `calc` | a calculator: `= 2*(3+4)` + Enter, the expression register (`"=2*21<CR>p`, `Ctrl-R =` on the `:` line), `g={motion}` replaces arithmetic with its value |
 | `case` | `crs`, `crc`, `crk`, `cru` convert names to snake_case, camelCase, kebab-case, UPPER_CASE |
 | `jump` | `Ctrl-O`/`Ctrl-I` back and forward through directories, `gf` on a directory, `:cd {keywords}` to the best one you have been to (often and lately), with pick lists; optional `z`/`zi` commands with completion, and an import of your history |

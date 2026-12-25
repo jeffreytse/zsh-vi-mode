@@ -1,6 +1,6 @@
-# exchange: swap two pieces of text, as vim-exchange does. A zsh-vi-mode
-# pack, which also shows how to write an extension with an operator
-# keeping state between two uses, with a highlight, and line hooks.
+# exchange: swap two pieces of text. A zsh-vi-mode pack, which also shows
+# how to write an extension with an operator keeping state between two
+# uses, with a highlight, and line hooks.
 #
 #   cx{motion}   the first time, mark the text (highlighted); the second
 #                time, swap it with the text marked: cxiw on foo, then

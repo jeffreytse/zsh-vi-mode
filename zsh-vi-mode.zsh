@@ -1874,7 +1874,7 @@ function zvm_open_line_above() {
 
 # Add [count] blank lines below ( ]<Space> ) or above ( [<Space> ) the
 # cursor line, staying in normal mode on the same text, as Neovim's
-# defaults (from vim-unimpaired)
+# defaults
 #   zvm_blank_line <below or above>
 function zvm_blank_line() {
   local -i count=${NUMERIC:-1} i=$CURSOR

@@ -47,7 +47,7 @@ shell's own parser (`${(z)}`) does the hard part.
 
 `cxiw` on `foo` marks it, highlighted; `cxiw` on `bar` swaps them:
 `cp foo bar` becomes `cp bar foo`. `cxx` does it on lines, `cxc` forgets
-the text marked. As vim-exchange does.
+the text marked.
 
 It shows an operator that keeps state between two uses, and the
 `line_change` and `line_init` hooks forgetting it when it no longer
@@ -61,8 +61,7 @@ holds.
 
 ## replace: replace text with a register {#replace}
 
-`gr{motion}` replaces text with a register, as Vim's ReplaceWithRegister
-does: `griw`, `"agriw`, `grr`, and `gr` in visual mode. The register
+`gr{motion}` replaces text with a register: `griw`, `"agriw`, `grr`, and `gr` in visual mode. The register
 keeps its text, so you can replace again and again.
 
 It shows `zvm_define_operator` and the register API (`zvm_register_name`,
