@@ -20,6 +20,7 @@ section, folded:
 | [calc](#calc) | line hooks, an operator, the expression register |
 | [case](#case) | several keys, one widget, `.` |
 | [jump](#jump) | keys, `:cd` (`ZVM_CD_FUNC`), zsh's `chpwd` hook |
+| [label](#label) | a motion reading keys, labels drawn over the line |
 | [sort](#sort) | an operator on part of a line and on lines |
 | [split](#split) | a key changing the line with the shell's own parser, `.` |
 | [subword](#subword) | motions, an inclusive one after an operator |
@@ -252,6 +253,34 @@ hook.
 [On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/jump/jump.plugin.zsh)
 
 <<< ../../packs/jump/jump.plugin.zsh
+:::
+
+## label: jump with two characters and a label {#label}
+
+`<Leader>s` (`\s` by default) and two characters: every place where they
+are gets a label, a letter shown over its first character; type it to
+jump there. With one place only, it jumps at once; Esc or another key
+goes nowhere. The places nearest the cursor, on both sides, get the
+first labels.
+
+It's for long commands, a pasted URL or a command on several lines, where
+`f` and `t` take a few tries. After an operator it goes up to the place,
+without it, as Vim's `/` does (`d\sma`), and in visual mode it moves the
+selection.
+
+| Option | Default | |
+| --- | --- | --- |
+| `ZVM_LABEL_KEYS` | `asdfghjklqwertyuiopzxcvbnm` | the labels, in order |
+| `ZVM_LABEL_STYLE` | `fg=black,bg=yellow,bold` | how the labels are highlighted |
+
+It shows a motion that reads keys and draws over the line for a moment:
+labels written in the line and highlighted, the line put back before it
+returns.
+
+::: details Source: packs/label/label.plugin.zsh
+[On GitHub](https://github.com/jeffreytse/zsh-vi-mode/blob/master/packs/label/label.plugin.zsh)
+
+<<< ../../packs/label/label.plugin.zsh
 :::
 
 ## sort: sort words, lists and lines {#sort}
