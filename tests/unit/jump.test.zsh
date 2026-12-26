@@ -92,8 +92,19 @@ test_a_name_never_runs() {
   assert_eq "$REPLY" "\$(touch ran)" "found"
 }
 
+# assert_kept_now <kept> <rank> <path> <since>  -- the line of <path>, with
+# a time from <since> to now (a second may pass while it is written)
+assert_kept_now() {
+  local -i t
+  for (( t = $4; t <= EPOCHSECONDS; t++ )); do
+    [[ $1 == *"$2|$t|$3"* ]] && return 0
+  done
+  zt_fail "${5:-not kept now}"$'\n'"      expected: $2|$4..$EPOCHSECONDS|$3"$'\n'"      actual:  $1"
+}
+
 test_import() {
   : >| $ZVM_JUMP_FILE
+  local -i since=$EPOCHSECONDS
   zvm_jump_add $HOME/code/Api
   print -r -- "$HOME/work/project/api|10|1700000000
 $HOME/a|b|2|1700000001
@@ -106,8 +117,8 @@ garbage" > $T/old
   local db=$(sort -t'|' -k3 $ZVM_JUMP_FILE)
   assert_contains "$db" "10.00|1700000000|$HOME/work/project/api"
   assert_contains "$db" "2.00|1700000001|$HOME/a|b" "a | in the name"
-  assert_contains "$db" "3.50|$EPOCHSECONDS|$HOME/work/proj2/api" "score path"
-  assert_contains "$db" "2.00|$EPOCHSECONDS|$HOME/code/Api" "added to one kept"
+  assert_kept_now "$db" 3.50 $HOME/work/proj2/api $since "score path"
+  assert_kept_now "$db" 2.00 $HOME/code/Api $since "added to one kept"
   assert_not_contains "$db" "gone" "not one gone"
   assert_false zvm_jump_import $T/nothing
 }
@@ -117,8 +128,9 @@ garbage" > $T/old
 test_none_kept() {
   : >| $ZVM_JUMP_FILE
   assert_eq "$(zvm_jump_load 2>&1; print ${#ZVM_JUMP_DIRS})" 0 "an empty file"
+  local -i since=$EPOCHSECONDS
   zvm_jump_add $HOME/code/Api
-  assert_eq "$(<$ZVM_JUMP_FILE)" "1.00|$EPOCHSECONDS|$HOME/code/Api" "then one added"
+  assert_kept_now "$(<$ZVM_JUMP_FILE)" 1.00 $HOME/code/Api $since "then one added"
   keep 1 0 gone/x 1 0 gone/y
   local out=$(query x 2>&1; zvm_jump_query 2>&1; print "n=${#ZVM_JUMP_DIRS}")
   assert_eq "$out" 'n=0' "all gone: forgotten, quietly"
