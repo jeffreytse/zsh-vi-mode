@@ -35,6 +35,9 @@
 
 # The items sorted, in reply, by ZVM_SORT_FLAGS (i and n)
 function zvm_sort_items() {
+  # (by character codes, as Vim's :sort, not as the locale collates:
+  # B _d a b, where en_US.UTF-8 gives _d a b B)
+  local LC_ALL=C
   local flags=${ZVM_SORT_FLAGS//[^in]/}
   case $flags in
     *i*n*|*n*i*) reply=("${(@oin)@}");;
