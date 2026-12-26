@@ -283,6 +283,9 @@ test_exchange_two_words() {
 }
 
 test_exchange_style_with_a_hex_color() {
+  # zsh before 5.7 has no #rrggbb colors: it reads the style back as none
+  autoload -Uz is-at-least
+  is-at-least 5.7 || { skip "zsh before 5.7 has no #rrggbb colors"; return; }
   zs_start 'ZVM_EXCHANGE_STYLE="bg=#3a3a3a"' 'ZVM_PACKS=(exchange)' || return
   zs_reset 'a b c' 0 n
   zs_keys 'cxiw'
