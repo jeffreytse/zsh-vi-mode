@@ -183,6 +183,14 @@ test_plus_and_star_registers_put_the_clipboard() {
   done
 }
 
+test_registers_command_shows_the_star_register() {
+  set_clip 'XY'
+  zs_reset '' 0 n
+  zs_mark
+  zs_keys ':reg *<CR>'
+  assert_contains "$ZS_OUT" '"*   XY'
+}
+
 test_plus_register_put_of_lines() {
   zs_reset $'a\nb' 0 n
   set_clip $'XY\n'

@@ -119,7 +119,7 @@ function zvm_jump_save() {
 function zvm_jump_add() {
   setopt localoptions extendedglob
   local dir=$1 pat
-  [[ $dir == (${(b)HOME:a}|/) ]] && return
+  [[ $dir == ("${HOME:a}"|/) ]] && return
   for pat in $ZVM_JUMP_IGNORE; do
     [[ $dir == ${~pat} ]] && return
   done
@@ -164,7 +164,7 @@ function zvm_jump_query() {
   zvm_jump_load
   # (those matching, found at once; then each one checked)
   local -a dirs=("${(@k)ZVM_JUMP_DIRS}")
-  dirs=("${(@)dirs:#${(b)PWD}}")
+  dirs=("${(@)dirs:#$PWD}")
   [[ -n $last ]] && dirs=("${(@M)dirs:#${~ci}${~pat}}")
   for dir in $dirs; do
     if [[ -n $last ]]; then
@@ -174,7 +174,7 @@ function zvm_jump_query() {
       else
         tail=${dir:t}
       fi
-      [[ $tail == ${~ci}*${(b)last}* ]] || continue
+      [[ $tail == ${~ci}*"$last"* ]] || continue
     fi
     [[ -d $dir ]] || { gone+=($dir); continue; }
     # Often (the rank) and lately: within an hour counts four times,
@@ -330,7 +330,7 @@ function zvm_jump_chpwd() {
   zvm_jump_add $PWD &!
   [[ -n $ZVM_JUMP_MOVING ]] && return
   ZVM_JUMP_LIST=("${(@)ZVM_JUMP_LIST[1,ZVM_JUMP_INDEX]}")
-  ZVM_JUMP_LIST=("${(@)ZVM_JUMP_LIST:#${(b)PWD}}" $PWD)
+  ZVM_JUMP_LIST=("${(@)ZVM_JUMP_LIST:#$PWD}" $PWD)
   ZVM_JUMP_INDEX=$#ZVM_JUMP_LIST
 }
 
@@ -416,7 +416,7 @@ function zvm_jump_import() {
     else
       continue
     fi
-    [[ -d $dir && $dir != (${(b)HOME:a}|/) ]] || continue
+    [[ -d $dir && $dir != ("${HOME:a}"|/) ]] || continue
     value=${ZVM_JUMP_DIRS[$dir]:-0|0}
     r=${value%%\|*} t=${value#*\|}
     (( r += rank, t = t > time ? t : time ))

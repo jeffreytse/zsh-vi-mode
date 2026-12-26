@@ -297,6 +297,16 @@ test_command_line_history() {
   assert_eq "$zs_buffer" 'bbbb' "Down goes forward again"
 }
 
+test_command_line_history_with_a_star() {
+  # (what was typed, a * in it, taken as it is)
+  zs_reset 'aaa' 0 n
+  ex 's/a*/X/'
+  ex 's/X/Y/'
+  zs_reset 'aaa' 0 n
+  zs_keys ':s/a*<Up><CR>'
+  assert_eq "$zs_buffer" 'X' 'the one starting with s/a*'
+}
+
 # User commands (zvm_define_command), defined in the session
 define_user_commands() {
   zs_eval 'upper_cmd() {
