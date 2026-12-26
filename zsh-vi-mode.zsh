@@ -5105,94 +5105,124 @@ function zvm_is_url() {
   return 1
 }
 
-# Check if content is a valid path
+# Check if content is a valid path (~ and $NAME expanded, see
+# zvm_expand_path)
 function zvm_is_path() {
-  local MATCH MBEGIN MEND match mbegin mend
-  local content="$1"
-
-  # Expand ~ if present
-  if [[ "$content" =~ '^~' ]]; then
-    content="${HOME}${content:1}"
-  fi
-
-  # Check if path exists
-  if [[ -e "$content" ]]; then
-    return 0
-  fi
-
-  return 1
+  local REPLY
+  zvm_expand_path "$1"
+  [[ -e $REPLY ]]
 }
 
-# Select a URL or path under the cursor
+# A path as the shell would read it, without running anything: a ~ at
+# its start, $NAME and ${NAME} expanded, in REPLY
+#   zvm_expand_path <path>
+function zvm_expand_path() {
+  setopt localoptions extendedglob
+  local MATCH MBEGIN MEND
+  REPLY=$1
+  [[ $REPLY == '~' || $REPLY == '~/'* ]] && REPLY=$HOME${REPLY:1}
+  REPLY=${REPLY//(#m)\$\{[A-Za-z_][A-Za-z0-9_]#\}/${(P)${MATCH:2:-1}}}
+  REPLY=${REPLY//(#m)\$[A-Za-z_][A-Za-z0-9_]#/${(P)${MATCH:1}}}
+}
+
+# The URL or path under the cursor, as Vim's gx and gf find it: the shell
+# word there (quotes and backslashes taken off, ~ and $NAME expanded), or
+# what follows its last = (--file=x, VAR=x), or it without a :line(:col)
+# after it (a.c:12). An existing path comes first, then a URL. Its place
+# (first and last character) in reply, itself in REPLY; return 1 (the
+# word, if any, in REPLY) for none
+#   zvm_select_url_or_path [cursor] [buffer]
 function zvm_select_url_or_path() {
+  setopt localoptions extendedglob
   local cursor=${1:-$CURSOR}
   local buffer=${2:-$BUFFER}
-  local bpos= epos=
-  local _bpos=0 _epos=$#buffer
-  local content=
-
-  # Find the beginning the current line
-  for ((bpos=$cursor; $bpos>=0; bpos--)); do
-    if [[ "${buffer:$bpos:1}" == $'\n' ]]; then
-      _bpos=$((bpos+1))
-      break
-    fi
+  local -a words=("${(@Z+n+)buffer}") match mbegin mend
+  local w rest prefix found= text
+  local -i pos=0 start end i
+  REPLY= reply=($cursor $cursor)
+  # (the word at the cursor, by the shell's own splitting; "$w": as it
+  # is, a \ or ~ in it too)
+  for w in "${words[@]}"; do
+    rest=${buffer:$pos}
+    prefix=${rest%%"$w"*}
+    start=$(( pos + $#prefix )) end=$(( start + $#w )) pos=end
+    (( cursor < start )) && return 1
+    (( cursor < end )) && { found=1; break }
   done
-
-  # Find the end of current line
-  for ((epos=$cursor; $epos<$#buffer; epos++)); do
-    if [[ "${buffer:$epos:1}" == $'\n' ]]; then
-      _epos=$epos
-      break
+  [[ -n $found ]] || return 1
+  # (the word, then what follows its last =, if any)
+  local -a tries=("$start $w")
+  if [[ $w == *=?* ]]; then
+    i=$(( $#w - ${#w##*=} ))
+    (( start + i <= cursor )) && tries+=("$(( start + i )) ${w:$i}")
+  fi
+  local t
+  for t in "${tries[@]}"; do
+    start=${t%% *} w=${t#* }
+    text=${(Q)w}
+    # (a single-quoted word stays as it is, as the shell keeps it)
+    if [[ $w == *\'* ]]; then
+      REPLY=$text
+    else
+      zvm_expand_path "$text"
     fi
-  done
-
-  # Search for the URL or path
-  for ((bpos=$_bpos; $bpos<=$cursor; bpos++)); do
-    for ((epos=$((_epos-1)); $epos>=$cursor; epos--)); do
-      content=${buffer:$bpos:$((epos-bpos+1))}
-      if zvm_is_url "$content" || zvm_is_path "$content"; then
-        reply=($bpos $epos)
-        return
+    if [[ -e $REPLY ]]; then
+      reply=($start $(( start + $#w - 1 )))
+      return 0
+    fi
+    # (without a :line or :line:column after it)
+    text=$REPLY
+    while [[ $text == *:<-> ]]; do
+      text=${text%:*}
+      if [[ -e $text ]]; then
+        REPLY=$text
+        reply=($start $(( start + $#w - 1 )))
+        return 0
       fi
     done
+    text=${(Q)w}
+    if zvm_is_url "$text"; then
+      REPLY=$text
+      reply=($start $(( start + $#w - 1 )))
+      return 0
+    fi
   done
-
-  reply=($cursor $cursor)
+  REPLY=${(Q)${tries[1]#* }}
+  return 1
 }
 
 # Open URL or folder under cursor (gx command)
 function zvm_open_under_cursor() {
-  # Get the word under the cursor
-  local -a reply; zvm_select_url_or_path $CURSOR $BUFFER
-  local ret=("${reply[@]}")
-  local bpos=${ret[1]} epos=${ret[2]}
-  local content=${BUFFER:$bpos:$((epos-bpos+1))}
-
-  # Check if it's a valid URL
-  if zvm_is_url "$content"; then
-    # Open URL with default browser
-    if [[ -n $ZVM_OPEN_URL_CMD ]]; then
-      local -a cmd
-      cmd=("${(z)ZVM_OPEN_URL_CMD}")
-      "$cmd[@]" "$content"
-    elif zvm_exist_command "open"; then
-      open "$content"
-    elif zvm_exist_command "xdg-open"; then
-      xdg-open "$content"
+  local REPLY
+  local -a reply cmd
+  if ! zvm_select_url_or_path $CURSOR $BUFFER; then
+    if [[ -n $REPLY ]]; then
+      zle -M "E447: Can't find file \"$REPLY\" in path"
+    else
+      zle -M "E446: No file name under cursor"
     fi
-  # Check if it's a valid path
-  elif zvm_is_path "$content"; then
-    if [[ -n $ZVM_OPEN_FILE_CMD ]]; then
-      local -a cmd
-      cmd=("${(z)ZVM_OPEN_FILE_CMD}")
-      "$cmd[@]" "$content"
-    elif zvm_exist_command "open"; then
-      open "$content"
+    return 1
+  fi
+  local content=$REPLY
+
+  if [[ -e $content ]]; then
+    cmd=("${(z)ZVM_OPEN_FILE_CMD}")
+  else
+    cmd=("${(z)ZVM_OPEN_URL_CMD}")
+  fi
+  # (unquoted, as the user wrote them: open -a "Visual Studio Code")
+  cmd=("${(@Q)cmd}")
+  if (( ! $#cmd )); then
+    if zvm_exist_command "open"; then
+      cmd=(open)
     elif zvm_exist_command "xdg-open"; then
-      xdg-open "$content"
+      cmd=(xdg-open)
+    else
+      zle -M "gx: no open or xdg-open; set ZVM_OPEN_FILE_CMD and ZVM_OPEN_URL_CMD"
+      return 1
     fi
   fi
+  "${cmd[@]}" "$content"
 }
 
 # The substitutions ($(...), <(...), >(...), `...`) around a position of

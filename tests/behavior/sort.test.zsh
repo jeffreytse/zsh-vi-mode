@@ -17,6 +17,9 @@ test_words() {
   zs_reset 'c b a' 0 n
   zs_keys 'gss'
   assert_eq "$zs_buffer" 'a b c' 'gss: the line'
+  zs_reset 'ls z\ y b\ x a' 3 n
+  zs_keys 'gs$'
+  assert_eq "$zs_buffer" 'ls a b\ x z\ y' 'words with a \ in them'
 }
 
 test_list_items() {

@@ -416,9 +416,73 @@ test_gx_opens_existing_path() {
 test_gx_ignores_plain_words() {
   zs_start "$OPENER" 'ZVM_OPEN_CMD=fake_open' || return
   zs_reset 'echo nothing-here' 6 n
+  zs_mark
   zs_keys 'gx'
   assert_false test -e $ZS_DIR/opened
   assert_eq "$zs_buffer" 'echo nothing-here'
+  assert_contains "$ZS_OUT" "E447: Can't find file \"nothing-here\""
+}
+
+# gx <buffer> <cursor>  -- gx there, what was opened in REPLY
+gx() {
+  command rm -f $ZS_DIR/opened
+  zs_reset "$1" $2 n
+  zs_keys 'gx'
+  REPLY=$(<$ZS_DIR/opened) 2>/dev/null
+}
+
+test_gx_reads_the_path_as_the_shell_does() {
+  zs_start "$OPENER" 'ZVM_OPEN_CMD=fake_open' || return
+  mkdir -p "$ZS_DIR/a dir"
+  touch $ZS_DIR/main.c
+  gx 'ls $ZT_DIR/a\ dir' 5
+  assert_eq "$REPLY" "$ZS_DIR/a dir" 'a backslash before a space, $NAME'
+  gx 'ls "${ZT_DIR}/a dir"' 5
+  assert_eq "$REPLY" "$ZS_DIR/a dir" 'quotes, ${NAME}'
+  gx 'cc --out=$ZT_DIR/main.c x' 12
+  assert_eq "$REPLY" "$ZS_DIR/main.c" 'after the = of an option'
+  gx 'vim $ZT_DIR/main.c:12:3' 6
+  assert_eq "$REPLY" "$ZS_DIR/main.c" 'without the :line:column after it'
+  gx 'ls ~/a\ dir' 4
+  assert_eq "$REPLY" "$ZS_DIR/a dir" '~, the session HOME'
+}
+
+test_gx_open_command_with_quotes() {
+  zs_start "$OPENER" 'ZVM_OPEN_FILE_CMD='"'"'fake_open -a "Visual Studio Code"'"'"'' || return
+  touch $ZS_DIR/main.c
+  gx 'vim $ZT_DIR/main.c' 5
+  assert_eq "$REPLY" "-a Visual Studio Code $ZS_DIR/main.c" 'the quotes of the command taken off'
+}
+
+test_gx_open_command_is_a_function() {
+  # (as the README shows: a function choosing how each path opens)
+  zs_start 'my_open() { if [[ -d $1 ]]; then print -r -- "dir $1"; else print -r -- "file $1"; fi > $ZT_DIR/opened }' \
+    'ZVM_OPEN_FILE_CMD=my_open' || return
+  mkdir -p $ZS_DIR/sub
+  touch $ZS_DIR/main.c
+  gx 'cd $ZT_DIR/sub' 4
+  assert_eq "$REPLY" "dir $ZS_DIR/sub"
+  gx 'vim $ZT_DIR/main.c' 5
+  assert_eq "$REPLY" "file $ZS_DIR/main.c"
+}
+
+test_gx_never_runs_the_line() {
+  zs_start "$OPENER" 'ZVM_OPEN_CMD=fake_open' || return
+  gx 'echo $(touch $ZT_DIR/ran)/x' 8
+  assert_false test -e $ZS_DIR/ran
+  assert_false test -e $ZS_DIR/opened
+}
+
+test_gx_on_a_long_line_is_quick() {
+  # (it tried every part of the line around the cursor as a path: 20 s
+  # for 400 characters)
+  zs_start "$OPENER" 'ZVM_OPEN_CMD=fake_open' || return
+  zmodload zsh/datetime
+  local -F start=$EPOCHREALTIME
+  gx "echo ${(l:2000::x:)}" 1000
+  local -i took=$(( EPOCHREALTIME - start ))
+  assert_true test $took -lt 3
+  assert_false test -e $ZS_DIR/opened
 }
 
 HISTORY='print -s "echo one"; print -s "echo two"'

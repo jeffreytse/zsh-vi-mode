@@ -876,6 +876,13 @@ In `Normal mode`, you can use `gx` to open the URL or file path under the cursor
 - If the word under the cursor is a URL (starting with `http://`, `https://`, `ftp://`, `file://`), it will open in your default web browser.
 - If the word under the cursor is a valid file or directory path, it will open with your system's default application for that file type.
 
+The path is the shell word under the cursor, read as the shell would,
+without running anything: quotes and backslashes are taken off
+(`a\ file.txt`, `"a file.txt"`), a leading `~` and `$NAME` or `${NAME}`
+are expanded, the part after an `=` is tried (`--out=build/a.o`), and so
+is the path without a `:line` or `:line:column` after it (`main.c:12`).
+When there is no such file, it says so: `E447: Can't find file "..."`.
+
 The plugin automatically detects whether the text under the cursor is a URL or a file path and opens it accordingly using your system's default opener:
 
 - **macOS**: `open`
@@ -910,6 +917,26 @@ ZVM_OPEN_FILE_CMD='powershell.exe -Command "Start-Process code"'
 # Override the open command for files on Windows using cmd
 ZVM_OPEN_FILE_CMD='start code'
 ```
+
+The command may also be a shell function of yours, given the path or URL
+as its last argument, to choose how each one opens:
+
+```zsh
+function my_open() {
+  if [[ -d $1 ]]; then
+    open -a Finder "$1"
+  elif [[ $1 == *.(png|jpg|pdf) ]]; then
+    open -a Preview "$1"
+  else
+    code "$1"
+  fi
+}
+ZVM_OPEN_FILE_CMD=my_open
+```
+
+It runs inside the line editor: to run a program in the terminal (an
+editor, a pager), start it with `zle -I` and give it `</dev/tty`, then
+`zle reset-prompt`.
 
 For Windows users, you can create a script for opening on Windows, for example,
 a script `/usr/local/bin/xdg-open` with content:

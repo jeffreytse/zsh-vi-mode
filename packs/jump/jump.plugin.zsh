@@ -296,13 +296,21 @@ function zvm_jump_move() {
   ZVM_JUMP_INDEX=$to
 }
 
-# gf: the directory under the cursor (~ expanded, relative to this one),
-# else the file, opened with $EDITOR
+# gf: the directory under the cursor (as the shell reads the word there:
+# quotes, ~ and $NAME, relative to this directory), else the file, opened
+# with $EDITOR
 function zvm_jump_goto_file() {
   local -a reply
-  zvm_select_url_or_path $CURSOR $BUFFER
-  local file=${BUFFER:$reply[1]:$(( reply[2] - reply[1] + 1 ))}
-  file=${file/#\~/$HOME}
+  local REPLY
+  if ! zvm_select_url_or_path $CURSOR $BUFFER; then
+    if [[ -n $REPLY ]]; then
+      zle -M "E447: Can't find file \"$REPLY\" in path"
+    else
+      zle -M "E446: No file name under cursor"
+    fi
+    return 1
+  fi
+  local file=$REPLY
   if [[ -d $file ]]; then
     zvm_cd "$file"
   elif [[ -f $file ]]; then

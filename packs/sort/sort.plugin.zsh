@@ -52,7 +52,8 @@ function zvm_sort_between() {
   local -a seps reply
   shift
   for item in "$@"; do
-    prefix=${rest%%${(b)item}*}
+    # ("$item": as it is, a \ or ~ in it too)
+    prefix=${rest%%"$item"*}
     seps+=("$prefix")
     rest=${rest:$(( $#prefix + $#item ))}
   done
