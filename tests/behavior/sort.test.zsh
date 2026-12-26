@@ -22,6 +22,16 @@ test_words() {
   assert_eq "$zs_buffer" 'ls a b\ x z\ y' 'words with a \ in them'
 }
 
+test_by_character_codes() {
+  # (as Vim's :sort, whatever the locale: the session's is UTF-8)
+  zs_reset 'ls b a B _d' 3 n
+  zs_keys 'gs$'
+  assert_eq "$zs_buffer" 'ls B _d a b'
+  zs_reset 'ls é z' 3 n
+  zs_keys 'gs$'
+  assert_eq "$zs_buffer" 'ls z é' 'é after z, as its code'
+}
+
 test_list_items() {
   zs_reset 'deploy --only=web,db,api' 9 n
   zs_keys 'gsiW'
