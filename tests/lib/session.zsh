@@ -151,6 +151,12 @@ $setup
 source ${(q)ZT_PLUGIN}
 $post_setup
 _zt_seq=0
+# For a failure's context: how many times zvm's redraw hook has run
+_zt_redraws=0
+if (( \${+functions[zvm_zle-line-pre-redraw]} )); then
+  functions[_zt_zvm_pre_redraw]=\$functions[zvm_zle-line-pre-redraw]
+  zvm_zle-line-pre-redraw() { (( _zt_redraws++ )); _zt_zvm_pre_redraw "\$@" }
+fi
 # Count prompts, so zs_reset knows when ^C has started a new line
 _zt_lines=0
 _zt_count_line() { (( _zt_lines++ )); print -r -- \$_zt_lines > \$ZT_DIR/lines }
@@ -171,12 +177,16 @@ _zt_dump() {
   # get to them. A hook bound as the widget itself, as zvm's is, is run
   # too: zvm draws its highlight there, which a ^T queued behind the
   # last keys would otherwise read stale.)
+  # (for a failure's context: the state as the last redraw left it)
+  local _zt_hl_before=\${(j:|:)region_highlight} _zt_runs=\$_zt_redraws
+  local -i _zt_hook_status=-1
   local -a _zt_hooks; local _zt_hook
   zstyle -a zle-line-pre-redraw widgets _zt_hooks
   for _zt_hook in \${(@on)_zt_hooks}; do zle \${_zt_hook#*:}; done
   if [[ \${widgets[zle-line-pre-redraw]} == user:* &&
     \${widgets[zle-line-pre-redraw]} != user:azhw:* ]]; then
     zle zle-line-pre-redraw
+    _zt_hook_status=\$?
   fi
   local v
   {
@@ -190,12 +200,24 @@ _zt_dump() {
     print -r -- "zs_last_widget=\${(qq)_zt_last}"
     print -r -- "zs_redraw_hook=\${(qq)widgets[zle-line-pre-redraw]}"
     print -r -- "zs_region_highlight=(\${(@qq)region_highlight})"
+    print -r -- "zs_diag=\${(qq)\$(_zt_diag)}"
     print -r -- "zs_v=()"
     for v in \$_zt_dump_vars; do
       print -r -- "zs_v[\$v]=\${(qq)\${(j: :)\${(P)v}}}"
     done
     print -r -- "zs_seq=\$_zt_seq"
   } > \$ZT_DIR/state.tmp && command mv -f \$ZT_DIR/state.tmp \$ZT_DIR/state
+}
+# For a failure's context: what zvm's redraw hook had and computes
+_zt_diag() {
+  local -a reply
+  print -rn -- "redraw hook runs \$_zt_runs (now \$_zt_redraws, status \$_zt_hook_status);"
+  print -rn -- " before it: \$_zt_hl_before; zvm's: \${(j:|:)ZVM_REGION_HIGHLIGHT};"
+  print -rn -- " reset-prompt postponed \$ZVM_POSTPONE_RESET_PROMPT"
+  if [[ \$ZVM_MODE == \$ZVM_MODE_VISUAL_BLOCK ]]; then
+    zvm_visual_block_region
+    print -rn -- "; block now: \$reply"
+  fi
 }
 zle -N _zt_dump
 _zt_after_init() {
@@ -409,4 +431,5 @@ zt_fail_context() {
   REPLY+=" last widget=$zs_last_widget redraw hook=${zs_redraw_hook:-none}"
   REPLY+=" | state #$zs_seq, prompt lines $lines,"
   REPLY+=" ^C resent $ZS_RESET_RESENT, ^T resent $ZS_DUMP_RESENT"
+  [[ -n $zs_diag ]] && REPLY+=$'\n'"      $zs_diag"
 }
