@@ -26,7 +26,8 @@ function zvm_argument_find() {
   local -i pos=0 start end
   for w in "${words[@]}"; do
     rest=${BUFFER:$pos}
-    prefix=${rest%%${(b)w}*}
+    # ("$w": as it is, a \ or ~ in it too)
+    prefix=${rest%%"$w"*}
     start=$(( pos + $#prefix )) end=$(( start + $#w )) pos=end
     if (( CURSOR < end )); then
       reply=($start $end)

@@ -85,6 +85,12 @@ test_argument_text_objects() {
   zs_reset 'echo foo bar' 5 n
   zs_keys 'diw'
   assert_eq "$zs_buffer" 'echo  bar' "the built-in iw still works"
+  zs_reset 'cat a\ b ~/x end' 9 n
+  zs_keys 'daa'
+  assert_eq "$zs_buffer" 'cat a\ b end' 'daa after a word with a \, on one with a ~'
+  zs_reset 'cat a\ b end' 5 n
+  zs_keys 'ciax<Esc>'
+  assert_eq "$zs_buffer" 'cat x end' 'cia on a word with a \'
 }
 
 # --- calc ----------------------------------------------------------------
