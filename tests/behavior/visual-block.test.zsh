@@ -137,6 +137,13 @@ test_ctrl_v_in_insert_mode_still_quotes() {
   assert_eq "$zs_mode" i
 }
 
+test_block_insert_after_a_star() {
+  # (the text before the block, a * in it, taken as it is)
+  zs_reset $'a*bc\na*bc' 2 n
+  zs_keys '<C-v>jIX<Esc>'
+  assert_eq "$zs_buffer" $'a*Xbc\na*Xbc'
+}
+
 test_block_insert_is_undone_at_once() {
   zs_reset $'abcd\nefgh\nijkl' 0 n
   zs_keys '<C-v>2jIXY<Esc>'

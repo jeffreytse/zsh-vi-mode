@@ -42,7 +42,7 @@ typeset -g DANGER_SHOWN=
 function danger_check() {
   setopt localoptions extendedglob
   local -a match mbegin mend
-  region_highlight=("${(@)region_highlight:#<-> <-> ${(b)DANGER_STYLE}}")
+  region_highlight=("${(@)region_highlight:#<-> <-> $DANGER_STYLE}")
   local -i i
   for (( i = 1; i < $#DANGER_RULES; i += 2 )); do
     # (the part of the line matching the rule: highlighted)

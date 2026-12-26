@@ -23,7 +23,7 @@ function zvm_exchange_clear() {
   setopt localoptions extendedglob
   ZVM_EXCHANGE_MARKED=
   # (zle moves highlights as the text changes: they are found by style)
-  region_highlight=("${(@)region_highlight:#<-> <-> ${(b)ZVM_EXCHANGE_STYLE}}")
+  region_highlight=("${(@)region_highlight:#<-> <-> $ZVM_EXCHANGE_STYLE}")
   return 0
 }
 

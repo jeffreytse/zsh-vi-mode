@@ -2219,7 +2219,7 @@ function zvm_store_cut() {
   fi
   # (text cut otherwise is no block any more)
   if (( $#ZVM_VISUAL_BLOCK_CUTS )) && ! $ZVM_VISUAL_BLOCK_CUTTING; then
-    ZVM_VISUAL_BLOCK_CUTS=("${(@)ZVM_VISUAL_BLOCK_CUTS:#${(b)CUTBUFFER}}")
+    ZVM_VISUAL_BLOCK_CUTS=("${(@)ZVM_VISUAL_BLOCK_CUTS:#$CUTBUFFER}")
   fi
   if [[ $reg == [+*] ]]; then
     zvm_clipboard_copy_buffer force
@@ -2419,7 +2419,7 @@ function zvm_record_visual_change() {
 function zvm_insert_finish() {
   local -i count=${1:-1} k=0
   local start=$ZVM_INSERT_START
-  if [[ $LBUFFER == ${(b)start}* ]]; then
+  if [[ $LBUFFER == "$start"* ]]; then
     k=$#start
   else
     while (( k < $#start )) && [[ ${start[k+1]} == ${LBUFFER[k+1]} ]]; do
@@ -5601,14 +5601,14 @@ function zvm_ex_read() {
         case $k in
           A)
             for (( n = hist - 1; n > 0; n-- )); do
-              [[ ${history_[n]} == ${(b)typed}* ]] || continue
+              [[ ${history_[n]} == "$typed"* ]] || continue
               hist=$n input=${history_[n]}
               break
             done
             ;;
           B)
             for (( n = hist + 1; n <= $#history_; n++ )); do
-              [[ ${history_[n]} == ${(b)typed}* ]] && break
+              [[ ${history_[n]} == "$typed"* ]] && break
             done
             hist=$n
             if (( n > $#history_ )); then
@@ -6037,7 +6037,7 @@ function zvm_ex_registers() {
   local -i width=$(( ${COLUMNS:-80} - 11 ))
   (( width < 10 )) && width=10
   for name in '"' {0..9} {a..z} - + '*' =; do
-    [[ -z $names || ${(L)names} == *${(b)name}* ]] || continue
+    [[ -z $names || ${(L)names} == *"$name"* ]] || continue
     # (the clipboard only when asked for, or when there is a tool for it)
     if [[ $name == [+*] && -z $names ]]; then
       zvm_clipboard_available 2>/dev/null || continue
@@ -7901,7 +7901,7 @@ function zvm_visual_block_insert_finish() {
   local -a ins=("${ZVM_VISUAL_BLOCK_INSERT[@]}")
   ZVM_VISUAL_BLOCK_INSERT=()
   local start=$ZVM_INSERT_START nl=$'\n'
-  [[ $LBUFFER == ${(b)start}* && $RBUFFER == "${ins[3]}" ]] || return 1
+  [[ $LBUFFER == "$start"* && $RBUFFER == "${ins[3]}" ]] || return 1
   local text=${LBUFFER:$#start}
   if [[ -z $text ]]; then
     [[ ${ins[1]} == I ]] && ZVM_VISUAL_BLOCK_UNDO=()

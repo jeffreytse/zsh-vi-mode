@@ -53,6 +53,14 @@ test_cd_keywords_go_to_the_best() {
   here; assert_eq "$REPLY" "$D/work/project/api" "a / in the last one: its last parts"
 }
 
+test_cd_keyword_with_a_bracket() {
+  mkdir -p "$D/x/c[1]"
+  keep 2 'x/c[1]'
+  zs_reset '' 0 n
+  ex 'cd c[1]'
+  here; assert_eq "$REPLY" "$D/x/c[1]" 'the keyword taken as it is'
+}
+
 test_cd_a_directory_as_it_is() {
   zs_reset '' 0 n
   ex 'cd a'
