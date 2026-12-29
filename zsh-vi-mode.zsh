@@ -1428,10 +1428,10 @@ function zvm_bindkey() {
 
   # If lazy keybindings is enabled, we need to add to the lazy list
   if [[ ${ZVM_LAZY_KEYBINDINGS_LIST+x} && ${keymap} != viins ]]; then
-    # (quoted for the eval that binds them: the keys as given, a \ or $
-    # in them too)
+    # (in single quotes for the eval that binds them: the keys as given,
+    # a \ or $ in them too, and no alias expanded, e.g. a global alias P)
     ZVM_LAZY_KEYBINDINGS_LIST+=(
-      "${(q)keymap} ${(q)keys} ${(q)widget} ${(q)params}"
+      "${(qq)keymap} ${(qq)keys} ${(qq)widget} ${(qq)params}"
     )
     return
   fi

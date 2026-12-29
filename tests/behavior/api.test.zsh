@@ -25,6 +25,25 @@ test_lazy_keybindings_wait_for_normal_mode() {
   assert_eq "${zs_v[bound]}" zvm_open_under_cursor "bound on entering normal mode"
 }
 
+test_lazy_keybindings_with_global_aliases() {
+  # Global aliases named as keys zvm binds lazily (P and G, as Oh My
+  # Zsh's common-aliases has them) are not expanded by the eval that
+  # binds them on the first Esc
+  ZS_DUMP_VARS=(bound)
+  zs_start "alias -g P='| print -r -- P-alias-ran'" \
+    "alias -g G='| print -r -- G-alias-ran'" || return
+  zs_reset 'abc' 0 i
+  zs_mark
+  zs_keys '<Esc>'
+  assert_not_contains "$ZS_OUT" 'alias-ran' 'no alias run on the first Esc'
+  # (P quoted here too: the alias is there in the session)
+  zs_eval "bound=\${\${(z)\$(bindkey -M vicmd 'P')}[-1]}"
+  assert_eq "${zs_v[bound]}" zvm_vi_put_before 'P bound'
+  zs_reset 'abc' 0 n
+  zs_keys 'G'
+  assert_eq "$zs_mode" n 'G still works'
+}
+
 test_lazy_keybindings_disabled_binds_at_init() {
   ZS_DUMP_VARS=(bound)
   zs_start 'ZVM_LAZY_KEYBINDINGS=false' || return
