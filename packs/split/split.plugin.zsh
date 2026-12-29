@@ -32,7 +32,8 @@
 # Whether a line goes on in the next one: ends in \ or an operator
 function zvm_split_goes_on() {
   setopt localoptions extendedglob
-  [[ $1 == (*[^\\]|)\\ || $1 == *(\||\|\&|\&\&|\|\|)[[:blank:]]# ]]
+  # ((*) and not *: with ksh_glob set, *( starts ksh's "zero or more")
+  [[ $1 == (*[^\\]|)\\ || $1 == (*)(\||\|\&|\&\&|\|\|)[[:blank:]]# ]]
 }
 
 # The line split, in reply (one each), indented as line is. It is cut

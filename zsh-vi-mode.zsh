@@ -4724,7 +4724,9 @@ function zvm_range_read() {
 
   zvm_escape_keys "$keys"
   local escaped=$REPLY
-  [[ $escaped == *${~ZVM_ESCAPE_PATTERNS[oppend]}* ]] && return 1
+  # ((*) and not *: with ksh_glob set, *( starts ksh's "zero or more",
+  # and the pattern, in parentheses, would match any keys)
+  [[ $escaped == (*)${~ZVM_ESCAPE_PATTERNS[oppend]}* ]] && return 1
   reply=($op "$typed" "$rest" "$widget" "$force")
 }
 
