@@ -67,6 +67,18 @@ For long commands, press `vv` in normal mode. The line opens in `$EDITOR`
 (for example Vim). Save and quit, and the edited line comes back to your
 prompt.
 
+## Learn more vi keys
+
+For a guided course in the basics, run `vimtutor` in your terminal. It
+comes with Vim and takes about 30 minutes. The keys it teaches work here
+too, with a few differences on a command line:
+
+- `j` and `k` move between the lines of a multi-line command. `k` on the
+  first line goes to the previous command in your history, and `j` on the
+  last line to the next one.
+- There are no files or windows: what you edit is the command line, and
+  `Enter` runs it.
+
 ## Next steps
 
 - Make `jk` leave insert mode instead of `ESC`:
