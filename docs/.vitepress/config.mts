@@ -177,8 +177,8 @@ export default defineConfig({
     outline: [2, 3],
 
     footer: {
-      message: 'Released under the MIT License.',
-      copyright: 'Copyright © Jeffrey Tse',
+      message: `©2020 Project <a href="${repo}">Zsh Vi Mode</a>. Released under the <a href="${repo}/blob/master/LICENSE">MIT License</a>.`,
+      copyright: `Built with ❤︎ by <a href="https://github.com/jeffreytse">jeffreytse</a> and <a href="${repo}/graphs/contributors">contributors</a>`,
     },
   },
 })

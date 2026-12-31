@@ -62,3 +62,12 @@
   margin-top: 32px;
   font-size: 17px;
 }
+
+/* Footer links: colored, and underlined only on hover. */
+.VPFooter .container a {
+  color: var(--vp-c-brand-1);
+  text-decoration: none;
+}
+.VPFooter .container a:hover {
+  text-decoration: underline;
+}
