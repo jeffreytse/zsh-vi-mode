@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.15.0](https://github.com/jeffreytse/zsh-vi-mode/compare/v0.14.0...v0.15.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* the exchange pack's EXCHANGE_STYLE is now ZVM_EXCHANGE_STYLE, and the switch pack's SWITCH_GROUPS is now ZVM_SWITCH_GROUPS.
+* Ctrl-A and Ctrl-X no longer switch true/false, &&/||, weekdays or months; add ZVM_PACKS+=(switch) for them. The handlers zvm_switch_boolean, zvm_switch_operator, zvm_switch_weekday and zvm_switch_month are gone.
+* argument, exchange and replace moved from examples/ to packs/. Instead of sourcing examples/<name>/<name>.plugin.zsh, add the name to ZVM_PACKS.
+
+### ✨ Features
+
+* :cd and :pwd, and the jump pack: Ctrl-O/Ctrl-I, gf, :cd keywords, z and zi ([#556](https://github.com/jeffreytse/zsh-vi-mode/issues/556)) ([ffb1479](https://github.com/jeffreytse/zsh-vi-mode/commit/ffb14795090e70aa760cd896f88626a3eb8518cd))
+* :registers and :display, as Vim's ([#559](https://github.com/jeffreytse/zsh-vi-mode/issues/559)) ([d9a9bfa](https://github.com/jeffreytse/zsh-vi-mode/commit/d9a9bfa248dbbfa559673652298fa3472760b473))
+* &lt;Leader&gt; in the keys of zvm_bindkey, set by ZVM_LEADER ([#567](https://github.com/jeffreytse/zsh-vi-mode/issues/567)) ([1fe1b70](https://github.com/jeffreytse/zsh-vi-mode/commit/1fe1b705832c966d9a48227f9dd09bdfe5ff9ade))
+* a calculator in the calc pack: = lines, Vim's expression register, units ([#555](https://github.com/jeffreytse/zsh-vi-mode/issues/555)) ([2f66793](https://github.com/jeffreytse/zsh-vi-mode/commit/2f667932e2dff410bd703d707dbcac9a2ebad33e))
+* a label pack, jump with two characters and a label ([#570](https://github.com/jeffreytse/zsh-vi-mode/issues/570)) ([2c1de61](https://github.com/jeffreytse/zsh-vi-mode/commit/2c1de61aec492b35319cdac483507d9603838dd4))
+* a sort pack, gs{motion} sorts words, list items or lines ([#566](https://github.com/jeffreytse/zsh-vi-mode/issues/566)) ([ae82b81](https://github.com/jeffreytse/zsh-vi-mode/commit/ae82b815984f31cf40ce3549fa80e49b3a6ba82f))
+* a subword pack, motions and text objects for the parts of a name ([#568](https://github.com/jeffreytse/zsh-vi-mode/issues/568)) ([75d73b6](https://github.com/jeffreytse/zsh-vi-mode/commit/75d73b65b84c5e199fa8f5faecf1dec372510ed5))
+* Ctrl-A and Ctrl-X as Vim's, with ZVM_NRFORMATS; words in the switch pack ([#551](https://github.com/jeffreytse/zsh-vi-mode/issues/551)) ([d9c376e](https://github.com/jeffreytse/zsh-vi-mode/commit/d9c376e97f0264ad8d9f358ca7479cb8041c0145))
+* dates and versions with Ctrl-A in the switch pack ([#560](https://github.com/jeffreytse/zsh-vi-mode/issues/560)) ([f8ac821](https://github.com/jeffreytse/zsh-vi-mode/commit/f8ac82140372fda437956e450212b5b31c1f07e6))
+* name the packs' functions and globals zvm_&lt;pack&gt;_ and ZVM_&lt;PACK&gt;_ ([#553](https://github.com/jeffreytse/zsh-vi-mode/issues/553)) ([f9809cb](https://github.com/jeffreytse/zsh-vi-mode/commit/f9809cbd4e27fbf8aa1d3066273ea8b7a4d79b8a))
+* packs, extensions that come with zsh-vi-mode, turned on with ZVM_PACKS ([#550](https://github.com/jeffreytse/zsh-vi-mode/issues/550)) ([7061945](https://github.com/jeffreytse/zsh-vi-mode/commit/7061945c04e654b716841773b97998a5fe16dc4b))
+* the split pack: gS splits a command into lines, and joins it back ([#561](https://github.com/jeffreytse/zsh-vi-mode/issues/561)) ([f092167](https://github.com/jeffreytse/zsh-vi-mode/commit/f092167133b06466287af9882f162acb0d8aa060))
+
+
+### 🐛 Bug Fixes
+
+* crs, crc, crk and cru convert the name under the cursor at once ([#562](https://github.com/jeffreytse/zsh-vi-mode/issues/562)) ([df903b9](https://github.com/jeffreytse/zsh-vi-mode/commit/df903b9b617722f7c315488fa6fcb142998615f4))
+* guu and gUU in a terminal, and g, d, c, y waiting for their rest ([#563](https://github.com/jeffreytse/zsh-vi-mode/issues/563)) ([e5b7cb2](https://github.com/jeffreytse/zsh-vi-mode/commit/e5b7cb2ab666cb48011a24da4b544098d2f9a855))
+* gx and gf read the path under the cursor as the shell does, at once ([#571](https://github.com/jeffreytse/zsh-vi-mode/issues/571)) ([e4016d7](https://github.com/jeffreytse/zsh-vi-mode/commit/e4016d7966fd0848d7c32e6dd89d1cdc704c532e))
+* keep the selection's background over bold characters ([#554](https://github.com/jeffreytse/zsh-vi-mode/issues/554)) ([bdd2958](https://github.com/jeffreytse/zsh-vi-mode/commit/bdd2958495b7a8959dd04afc3567c8bdc79f42cb))
+* keys with a \ or $ in them, bound before normal mode starts ([#565](https://github.com/jeffreytse/zsh-vi-mode/issues/565)) ([08b3ed7](https://github.com/jeffreytse/zsh-vi-mode/commit/08b3ed799ab31998510eeb444784aad071a45dc8))
+* lazy key bindings with global aliases named as keys (P, G) ([#577](https://github.com/jeffreytse/zsh-vi-mode/issues/577)) ([46f4fcf](https://github.com/jeffreytse/zsh-vi-mode/commit/46f4fcfc3123df19cc7ff152056bbedbde749130))
+* operators and the split pack's join with ksh_glob set ([#579](https://github.com/jeffreytse/zsh-vi-mode/issues/579)) ([78555ab](https://github.com/jeffreytse/zsh-vi-mode/commit/78555abe13d2338810e46eacc6386c97bee1cae7)), refs [#578](https://github.com/jeffreytse/zsh-vi-mode/issues/578)
+* patterns with ${(b)...} where the text is already literal ([#575](https://github.com/jeffreytse/zsh-vi-mode/issues/575)) ([46a2fa6](https://github.com/jeffreytse/zsh-vi-mode/commit/46a2fa6e691028dabfebff43307b7c1d7d392f08))
+* the docs site builds with Vite 6.4.6, clearing its security alerts ([#580](https://github.com/jeffreytse/zsh-vi-mode/issues/580)) ([e57cceb](https://github.com/jeffreytse/zsh-vi-mode/commit/e57cceb0afd851bae7a629c42e9850cd992ae602))
+* the sort pack sorts by character codes, as its docs and Vim say ([#574](https://github.com/jeffreytse/zsh-vi-mode/issues/574)) ([ed58722](https://github.com/jeffreytse/zsh-vi-mode/commit/ed587224e2071972f7ba6b1367e883bd1410d132))
+* two flaky tests, the async cancels and a visual block's highlight ([#564](https://github.com/jeffreytse/zsh-vi-mode/issues/564)) ([6c9ff53](https://github.com/jeffreytse/zsh-vi-mode/commit/6c9ff53d8211503f5a83e1833b67dd094812caf0))
+* zsh-vi-mode.zsh back to mode 644, as the other sourced files ([#558](https://github.com/jeffreytse/zsh-vi-mode/issues/558)) ([6a9ca3f](https://github.com/jeffreytse/zsh-vi-mode/commit/6a9ca3f65d9678e6785c889f867b38f958665a11))
+
 ## [0.14.0](https://github.com/jeffreytse/zsh-vi-mode/compare/v0.13.0...v0.14.0) (2026-12-20)
 
 
