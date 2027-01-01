@@ -1,5 +1,6 @@
 # Living with other plugins: add-zle-hook-widget users, user key bindings,
-# zsh-syntax-highlighting and zsh-autosuggestions (pinned, cloned into
+# zsh-syntax-highlighting, zsh-autosuggestions, zsh-autocomplete and
+# fast-syntax-highlighting (pinned, cloned into
 # tests/.deps on first use; skipped when offline).
 
 source $ZT_ROOT/tests/lib/session.zsh
@@ -7,6 +8,8 @@ source $ZT_ROOT/tests/lib/deps.zsh
 
 ZSH_SYNTAX_HIGHLIGHTING=zsh-users/zsh-syntax-highlighting@db085e4661f6aafd24e5acb5b2e17e4dd5dddf3e # 0.8.0
 ZSH_AUTOSUGGESTIONS=zsh-users/zsh-autosuggestions@e52ee8ca55bcc56a17c828767a3f98f22a68d4eb # v0.7.1
+ZSH_AUTOCOMPLETE=marlonrichert/zsh-autocomplete@52ce8176d280d58a4a2af6a829d2266fffae568c # 26.08.04
+FAST_SYNTAX_HIGHLIGHTING=zdharma-continuum/fast-syntax-highlighting@5ecd353c81214f82bdeca5483fab6ccc5a2d5494 # v1.56
 
 teardown() {
   ZS_POST_SETUP=() ZS_DUMP_VARS=()
@@ -623,4 +626,50 @@ test_no_global_parameters_created() {
   [[ -f $ZS_DIR/warnings ]] &&
     warnings=${(F)${(M)${(f)"$(<$ZS_DIR/warnings)"}:#*created globally*}}
   assert_eq "$warnings" '' "parameters created globally"
+}
+
+# The cursor shape follows the mode with zsh-autocomplete and
+# zsh-autosuggestions loaded before zvm (#199: the cursors were lost in
+# that order)
+test_cursor_shapes_with_autocomplete_and_autosuggestions_loaded_first() {
+  local complete suggest
+  need_plugin $ZSH_AUTOCOMPLETE || return; complete=$REPLY
+  need_plugin $ZSH_AUTOSUGGESTIONS || return; suggest=$REPLY
+  local ZS_TERM=xterm-256color
+  ZS_DUMP_VARS=(loaded)
+  zs_start "source ${(q)complete}/zsh-autocomplete.plugin.zsh" \
+    "source ${(q)suggest}/zsh-autosuggestions.zsh" || return
+  zs_eval 'loaded=${+functions[_zsh_autosuggest_start]}${#${(Mk)functions:#.autocomplete:*}}'
+  [[ ${zs_v[loaded]} == 1<1-> ]] ||
+    zt_fail "both plugins should be loaded (loaded=${zs_v[loaded]})"
+  zs_reset 'echo hi' 0 i
+  zs_mark
+  zs_keys '<Esc>'
+  assert_eq "$zs_mode" n
+  assert_contains "$ZS_OUT" $'\e[2 q' "block cursor in normal mode"
+  zs_mark
+  zs_keys 'i'
+  assert_eq "$zs_mode" i
+  assert_contains "$ZS_OUT" $'\e[6 q' "beam cursor in insert mode"
+}
+
+# fast-syntax-highlighting's bracket pair stays in region_highlight in
+# normal mode: both the bracket under the cursor and its pair (#284; only
+# the pair is seen because a block cursor covers the other)
+test_fast_syntax_highlighting_keeps_both_brackets() {
+  need_plugin $FAST_SYNTAX_HIGHLIGHTING || return
+  zs_start "zvm_after_init_commands+=('source ${(q)REPLY}/fast-syntax-highlighting.plugin.zsh')" || return
+  zs_reset '' 0 i
+  zs_keys 'cat ({})'
+  zs_keys '<Esc>'
+  assert_eq "$zs_cursor" 7 "on the last )"
+  local i
+  for (( i = 0; i < 5; i++ )); do
+    (( ${zs_region_highlight[(I)4 5 *]} && ${zs_region_highlight[(I)7 8 *]} )) && break
+    zs_dump
+  done
+  (( ${zs_region_highlight[(I)4 5 *]} )) ||
+    zt_fail "the ( paired with the cursor's ) isn't highlighted: $(zt_show "${(j: | :)zs_region_highlight}")"
+  (( ${zs_region_highlight[(I)7 8 *]} )) ||
+    zt_fail "the ) under the cursor isn't highlighted: $(zt_show "${(j: | :)zs_region_highlight}")"
 }
