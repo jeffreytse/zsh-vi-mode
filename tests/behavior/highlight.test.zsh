@@ -323,3 +323,15 @@ zle -N reset-prompt record_reset'
   zs_keys '<Esc>'
   zs_eval 'zle -N reset-prompt $reset_was'
 }
+
+# Leaving visual mode with A or I clears the selection (#329)
+test_selection_cleared_by_append_and_insert() {
+  local k
+  for k in A I; do
+    zs_reset 'echo hello' 8 n
+    zs_keys "vhh$k"
+    assert_eq "$zs_mode" i "v...$k enters insert mode"
+    zvm_entries
+    assert_eq "${(j:|:)reply}" '' "no selection left after v...$k"
+  done
+}
