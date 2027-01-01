@@ -633,11 +633,14 @@ test_no_global_parameters_created() {
 # that order)
 test_cursor_shapes_with_autocomplete_and_autosuggestions_loaded_first() {
   local complete suggest
+  is-at-least 5.8 || { skip "zsh-autocomplete needs zsh 5.8"; return }
   need_plugin $ZSH_AUTOCOMPLETE || return; complete=$REPLY
   need_plugin $ZSH_AUTOSUGGESTIONS || return; suggest=$REPLY
   local ZS_TERM=xterm-256color
   ZS_DUMP_VARS=(loaded)
-  zs_start "source ${(q)complete}/zsh-autocomplete.plugin.zsh" \
+  # compinit -u: no question about group-writable directories (CI's)
+  zs_start "zstyle ':autocomplete::compinit' arguments -u" \
+    "source ${(q)complete}/zsh-autocomplete.plugin.zsh" \
     "source ${(q)suggest}/zsh-autosuggestions.zsh" || return
   zs_eval 'loaded=${+functions[_zsh_autosuggest_start]}${#${(Mk)functions:#.autocomplete:*}}'
   [[ ${zs_v[loaded]} == 1<1-> ]] ||
